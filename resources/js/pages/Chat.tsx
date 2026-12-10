@@ -346,11 +346,12 @@ function MessageView({ message, changes, onChange, streaming }: { message: Messa
         <div className="aia-message-in aia:flex aia:gap-3">
             <Avatar />
             <div className="aia:min-w-0 aia:flex-1 aia:space-y-3 aia:pt-0.5">
-                {message.parts.map((part, index) => {
+                {/* Tools first, then the reply: the same order live and when a chat is reopened (history keeps text before tools). */}
+                {[...message.parts].sort((a, b) => Number(a.type === 'text') - Number(b.type === 'text')).map((part, index) => {
                     if (part.type === 'text') {
                         return (
-                            <div key={index} className={refused ? 'aia:rounded-lg aia:border aia:border-border aia:bg-muted/50 aia:px-3 aia:py-2 aia:text-sm' : 'aia:text-sm aia:leading-relaxed'}>
-                                <Streamdown prefix="aia" isAnimating={streaming} mode={streaming ? 'streaming' : 'static'} linkSafety={{ enabled: false }}>{part.text}</Streamdown>
+                            <div key={index} className={refused ? 'aia-md aia:rounded-lg aia:border aia:border-border aia:bg-muted/50 aia:px-3 aia:py-2 aia:text-sm' : 'aia-md aia:text-sm'}>
+                                <Streamdown prefix="aia" controls={false} isAnimating={streaming} mode={streaming ? 'streaming' : 'static'} linkSafety={{ enabled: false }}>{part.text}</Streamdown>
                             </div>
                         );
                     }

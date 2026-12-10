@@ -61,7 +61,7 @@ it('undoes a draft-only change without publishing anything', function () {
     superAdmin();
     $product = product('Meja Kopi');
 
-    runTool(UpdateProduct::class, ['id' => $product->entry_id, 'title' => 'Meja Kopi Jati']);
+    runTool(UpdateProduct::class, ['id' => $product->entry_id, 'title' => 'Meja Kopi Jati', 'publish' => false]);
     expect($product->fresh()->title)->toBe('Meja Kopi')->and($product->fresh()->draft_title)->toBe('Meja Kopi Jati');
 
     $this->postJson('/admin/ai-assistant/changes/'.AssistantChange::query()->sole()->id.'/undo')->assertOk();
@@ -88,4 +88,29 @@ it('won\'t change pages with the product tool, nor products with the content too
     $result = runTool(UpdateContent::class, ['id' => $product->entry_id, 'title' => 'x']);
     expect($result['error'])->toBe('That entry is a product; use update_product.');
     expect(AssistantChange::query()->count())->toBe(0);
+});
+
+it('puts an edit of a published product live at once, and undo puts the old live text back', function () {
+    superAdmin();
+    $product = product('Sofa Senja', 4500000);
+    $data = $product->fresh()->data;
+
+    $result = runTool(UpdateProduct::class, ['id' => $product->entry_id, 'data' => ['excerpt' => 'Washable linen covers.']]);
+
+    expect($result['live'])->toBeTrue()->and($result['change']['after']['live'])->toBeTrue()
+        ->and($product->fresh()->data['excerpt'] ?? null)->toBe('Washable linen covers.');
+
+    $this->postJson("/admin/ai-assistant/changes/{$result['change_id']}/undo")->assertOk();
+    expect($product->fresh()->data['excerpt'] ?? null)->toBe($data['excerpt'] ?? null)
+        ->and($product->fresh()->status)->toBe('published');
+});
+
+it('keeps the change a draft when asked to', function () {
+    superAdmin();
+    $product = product('Sofa Draft', 4500000);
+
+    $result = runTool(UpdateProduct::class, ['id' => $product->entry_id, 'title' => 'Sofa Draft 2', 'publish' => false]);
+
+    expect($result['live'])->toBeFalse()->and($product->fresh()->title)->toBe('Sofa Draft')
+        ->and($product->fresh()->draft_title)->toBe('Sofa Draft 2');
 });

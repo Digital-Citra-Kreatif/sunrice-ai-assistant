@@ -16,6 +16,7 @@ export function ChangeCard({ change, onChange, compact = false }: { change: Chan
     const [busy, setBusy] = useState(false);
     const Icon = change.area === 'products' ? Package : ICONS[change.kind as keyof typeof ICONS] ?? FileText;
     const url = typeof change.after?.url === 'string' ? change.after.url : null;
+    const draft = change.after?.live === false;
 
     const undo = async () => {
         setBusy(true);
@@ -38,7 +39,7 @@ export function ChangeCard({ change, onChange, compact = false }: { change: Chan
                 <div className="aia:min-w-0 aia:flex-1">
                     <div className="aia:truncate aia:text-sm aia:font-medium">{change.label}</div>
                     <div className="aia:text-xs aia:text-muted-foreground">
-                        {change.reverted ? t('Undone :when', { when: when(change.reverted_at) }) : t('Applied :when · live now', { when: when(change.created_at) })}
+                        {change.reverted ? t('Undone :when', { when: when(change.reverted_at) }) : draft ? t('Saved :when as a draft · not on the site yet', { when: when(change.created_at) }) : t('Applied :when · live now', { when: when(change.created_at) })}
                     </div>
                 </div>
                 {change.reverted

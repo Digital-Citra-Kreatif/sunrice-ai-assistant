@@ -44,7 +44,7 @@ abstract class EntryWriteTool extends AssistantTool
             'slug' => $schema->string(),
             'data' => $schema->object()->description('Field handle => new value. Only the fields sent change.'),
             Seo::KEY => $schema->object()->description('SEO: title, description, image (a media id), noindex.'),
-            'publish' => $schema->boolean()->description('Publish too, so the site shows it now. Without it the change is saved as a draft.'),
+            'publish' => $schema->boolean()->description('Leave out to keep it as it is: a published entry goes live with the change, a draft stays a draft. true publishes a draft too; false saves a published entry\'s change as a draft only.'),
         ];
     }
 
@@ -67,7 +67,10 @@ abstract class EntryWriteTool extends AssistantTool
         if ($locale !== '') {
             $arguments['locale'] = $locale;
         }
-        if ($request->boolean('publish')) {
+        // Changes apply directly: a live entry goes live again with the edit,
+        // a draft stays a draft, unless the admin asked otherwise.
+        $publish = isset($request['publish']) ? $request->boolean('publish') : $before['status'] === EntryTranslation::PUBLISHED;
+        if ($publish) {
             $arguments['publish'] = true;
         }
         $saved = $this->bridged(app(McpBridge::class)->call(SaveEntry::class, $arguments));
@@ -82,12 +85,14 @@ abstract class EntryWriteTool extends AssistantTool
             (string) $this->area(), 'entry', $this->name(), "entry:{$entry->id}:{$translation->locale}",
             $this->noun().' “'.$title.'”'.($translation->isMain() ? '' : " ({$translation->locale})"),
             ['rows' => $rows, 'published' => $before['status'] === EntryTranslation::PUBLISHED],
-            ['published' => $after['status'] === EntryTranslation::PUBLISHED, 'url' => is_array($saved) ? ($saved['url'] ?? null) : null],
+            ['published' => $after['status'] === EntryTranslation::PUBLISHED, 'live' => $publish, 'url' => is_array($saved) ? ($saved['url'] ?? null) : null],
             $before,
         );
 
         return ['saved' => true, 'changed' => true, 'published' => $after['status'] === EntryTranslation::PUBLISHED,
             'changes' => $rows, 'change_id' => $change->id, 'change' => $change->card(),
-            'note' => 'Done. The admin sees this change with an Undo button.'];
+            'live' => $publish,
+            'note' => $publish ? 'Done and live on the site. The admin sees this change with an Undo button.'
+                : 'Saved as a draft: the site doesn\'t show it until it\'s published. The admin sees this change with an Undo button.'];
     }
 }
