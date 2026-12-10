@@ -174,3 +174,13 @@ it('ends the reminder with the admin\'s next message: another call then gets its
         ->and($gate->justApproved(auth()->user()))->toBeFalse()
         ->and(useTool('cms_publish_entry', ['id' => $product->entry_id, 'locale' => 'en']))->toHaveKey('needs_confirmation', true);
 });
+
+it('takes a confirmed call with an empty argument added as the same call, and runs what the card showed', function () {
+    $product = product();
+    editedDraft($product, 'Sofa Oslo Grande');
+    $asked = useTool('cms_publish_entry', ['id' => $product->entry_id]);
+    $this->postJson("/admin/ai-assistant/confirmations/{$asked['confirmation']['id']}/approve")->assertOk();
+
+    expect(useTool('cms_publish_entry', ['id' => $product->entry_id, 'published_at' => '', 'locale' => null, 'confirm' => true]))->toHaveKey('changed', true)
+        ->and($product->fresh()->hasUnpublishedChanges())->toBeFalse();
+});

@@ -94,14 +94,15 @@ final class McpTool extends AssistantTool
             if (! $user instanceof Authenticatable) {
                 throw new ToolRefusal('This needs the admin\'s Confirm in the chat; nothing was changed.');
             }
-            if (! $gate->consume($user, $this->name(), $arguments)) {
+            $approved = $gate->consume($user, $this->name(), $arguments);
+            if ($approved === null) {
                 $this->repeatConfirmed($gate, $user, $arguments);
                 $title = $this->confirmTitle($arguments);
 
                 return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $title, $title), $arguments);
             }
-            // The admin agreed to exactly this: a tool's own "ask first" (publishing over editor changes) is answered too.
-            $arguments['confirm'] = true;
+            // What runs is the call the admin confirmed; a tool's own "ask first" (publishing over editor changes) is answered too.
+            $arguments = [...$approved, 'confirm' => true];
         } elseif ($asks === 'trash') {
             // Into the trash only after the admin's own Confirm on the card for exactly this call.
             unset($arguments['confirm']);
@@ -113,17 +114,19 @@ final class McpTool extends AssistantTool
                 throw new ToolRefusal(ToolPolicy::NEVER_DELETE);
             }
             // The admin's Confirm on the card for exactly this call is what counts, whether or not the model also sent confirm: true.
-            if (! $gate->consume($user, $this->name(), $arguments)) {
+            $approved = $gate->consume($user, $this->name(), $arguments);
+            if ($approved === null) {
                 $this->repeatConfirmed($gate, $user, $arguments);
 
                 return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $this->trashWhat($arguments), $this->confirmTitle($arguments)), $arguments);
             }
+            $arguments = $approved;
         } elseif ($user instanceof Authenticatable) {
             // Only the admin confirms, on the card: a call matching a card they confirmed runs (confirm: true),
             // any other confirm: true from the model is dropped, and the tool asks again.
             $approved = $gate->consume($user, $this->name(), $arguments);
-            if ($approved) {
-                $arguments['confirm'] = true;
+            if ($approved !== null) {
+                $arguments = [...$approved, 'confirm' => true];
             } elseif (array_key_exists('confirm', $arguments) && filter_var($arguments['confirm'], FILTER_VALIDATE_BOOL)) {
                 $arguments['confirm'] = false;
             }

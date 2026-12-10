@@ -114,20 +114,24 @@ final class ConfirmationGate
     }
 
     /**
-     * Whether the admin approved exactly this call; the approval is used up.
+     * The call the admin approved, if it is this one (empty arguments the
+     * model added aside): its arguments as the card showed them, which are
+     * what runs. The approval is used up.
      *
      * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>|null
      */
-    public function consume(Authenticatable $user, string $tool, array $arguments): bool
+    public function consume(Authenticatable $user, string $tool, array $arguments): ?array
     {
         $card = $this->find($user, self::id($tool, $arguments));
         if ($card === null || $card['status'] !== self::APPROVED) {
-            return false;
+            return null;
         }
         $card['status'] = self::USED;
         $this->put($user, $card);
+        $call = Cache::get(self::key($user, $card['id']).':call');
 
-        return true;
+        return is_array($call) ? $call : $arguments;
     }
 
     /** Whether a tool's error asks for confirm: true. */
@@ -137,13 +141,15 @@ final class ConfirmationGate
     }
 
     /**
-     * The same call gets the same id: the tool and its arguments, without confirm, keys sorted.
+     * The same call gets the same id: the tool and its arguments, without
+     * confirm or empty ones (null, "": as if left out), keys sorted.
      *
      * @param  array<string, mixed>  $arguments
      */
     public static function id(string $tool, array $arguments): string
     {
         unset($arguments['confirm']);
+        $arguments = array_filter($arguments, fn (mixed $value): bool => $value !== null && $value !== '');
 
         return sha1($tool.'|'.json_encode(self::sorted($arguments), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
