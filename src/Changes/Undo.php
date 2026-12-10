@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Validation\ValidationException;
 use Sunrice\Admin\Activity\ActivityLog;
+use Sunrice\Admin\Ai\CodeBackupFailed;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Permissions;
 use Sunrice\AiAssistant\Templates\TemplateFiles;
@@ -57,11 +58,11 @@ final class Undo
 
         try {
             match ($change->kind) {
-                'journal' => $this->journal(Journal::fromArray($snapshot), $user),
+                'journal' => $this->journal(Journal::fromArray($snapshot), $user, $change),
                 'entry' => $this->entry($snapshot, $user),
                 'menu' => $this->bridged(app(McpBridge::class)->call(CmsSaveMenu::class, ['handle' => $snapshot['handle'], 'items' => $snapshot['items']], asAssistant: false)),
                 'settings' => $this->bridged(app(McpBridge::class)->call(UpdateStoreSettingsTool::class, ['section' => $snapshot['section'], 'values' => $snapshot['values']], asAssistant: false)),
-                TemplateFiles::TEMPLATE, TemplateFiles::STYLESHEET => $this->file($change->kind, $snapshot),
+                TemplateFiles::TEMPLATE, TemplateFiles::STYLESHEET => $this->file($change, $snapshot),
                 default => throw new UndoFailed('This kind of change can\'t be undone.'),
             };
         } catch (ValidationException $e) {
@@ -74,10 +75,10 @@ final class Undo
         app(ActivityLog::class)->record('undid AI change', $change->kind, $change->subject, $change->label, ['note' => 'AI assistant change #'.$change->id]);
     }
 
-    private function journal(Journal $journal, Authorizable $user): void
+    private function journal(Journal $journal, Authorizable $user, AssistantChange $change): void
     {
         $this->authorizeJournal($journal, $user);
-        app(JournalUndo::class)->handle($journal);
+        app(JournalUndo::class)->handle($journal, $change->id);
     }
 
     /** Recheck native CMS/Commerce/Admin permissions before applying a journal directly to models or settings. */
@@ -143,12 +144,26 @@ final class Undo
         app(SaveDraft::class)->handle($translation->fresh(), ['title' => $draft['title'], 'slug' => $draft['slug'], 'data' => $draft['data']]);
     }
 
-    /** @param  array<string, mixed>  $snapshot */
-    private function file(string $kind, array $snapshot): void
+    /**
+     * Puts the file back; the version it replaces (or removes, when the
+     * assistant had created it) is backed up first.
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    private function file(AssistantChange $change, array $snapshot): void
     {
         $files = app(TemplateFiles::class);
-        $path = $files->check($kind, (string) $snapshot['path']);
-        $files->put($path, is_string($snapshot['content'] ?? null) ? $snapshot['content'] : null);
+        $path = $files->check($change->kind, (string) $snapshot['path']);
+        $content = is_string($snapshot['content'] ?? null) ? $snapshot['content'] : null;
+        $now = $files->read($path);
+        if ($now !== null || $content !== null) {
+            try {
+                app(CodeBackup::class)->before('undo', $path, $now, $content, ['change_id' => $change->id]);
+            } catch (CodeBackupFailed $e) {
+                throw new UndoFailed($e->getMessage());
+            }
+        }
+        $files->put($path, $content);
     }
 
     private function bridged(BridgeResult $result): void

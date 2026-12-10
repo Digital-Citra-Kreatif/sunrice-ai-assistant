@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Sunrice\AiAssistant\Templates;
 
+use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
 use Illuminate\View\FileViewFinder;
+use Sunrice\Admin\Ai\CodeBackups;
+use Sunrice\AiAssistant\Permissions;
 use Sunrice\AiAssistant\Tools\ToolRefusal;
 use Symfony\Component\Process\Process;
 
@@ -285,6 +288,13 @@ final class TemplateFiles
             file_put_contents($temp, $content);
             rename($temp, $absolute);
         }
+        $this->refresh($path);
+    }
+
+    /** After a file changed on disk: the view finder, OPcache, the compiled Blade and the page cache forget the old version. */
+    public function refresh(string $path): void
+    {
+        $absolute = base_path($path);
         clearstatcache(true, $absolute);
         View::getFinder()->flush();
         if (function_exists('opcache_invalidate')) {
@@ -302,6 +312,49 @@ final class TemplateFiles
             }
         }
         $this->clearPageCache();
+    }
+
+    /**
+     * Lets Sunrice's code_backups tool put the assistant's backed-up
+     * templates and stylesheets back: in these folders, for admins who
+     * may change the layout with the assistant, checked first.
+     */
+    public function restorable(CodeBackups $backups): void
+    {
+        foreach ([self::TEMPLATE, self::STYLESHEET] as $kind) {
+            foreach ($this->roots($kind) as $root) {
+                $backups->restorable(
+                    $root,
+                    fn (Authorizable $user): bool => $user->can(Permissions::USE) && $user->can(Permissions::LAYOUT),
+                    $kind === self::TEMPLATE ? $this->syntaxError(...) : $this->stylesheetError(...),
+                    function (string $relative): void {
+                        $this->refresh($relative);
+                    },
+                );
+            }
+        }
+    }
+
+    /** A template's Blade or PHP syntax error, or null. */
+    public function syntaxError(string $blade): ?string
+    {
+        try {
+            return $this->lint(Blade::compileString($blade));
+        } catch (\Throwable $e) {
+            return $e->getMessage();
+        }
+    }
+
+    /** Why a stylesheet can't be saved, or null. */
+    public function stylesheetError(string $css): ?string
+    {
+        try {
+            $this->validateStylesheet($css);
+
+            return null;
+        } catch (ToolRefusal $e) {
+            return $e->getMessage();
+        }
     }
 
     /** Pages cached whole (spatie/laravel-responsecache) would hide the change. */

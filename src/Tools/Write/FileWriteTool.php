@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Sunrice\AiAssistant\Tools\Write;
 
 use Laravel\Ai\Tools\Request;
+use Sunrice\Admin\Ai\CodeBackupFailed;
 use Sunrice\AiAssistant\Changes\ChangeRecorder;
+use Sunrice\AiAssistant\Changes\CodeBackup;
 use Sunrice\AiAssistant\Templates\PageCheck;
 use Sunrice\AiAssistant\Templates\TemplateFiles;
 use Sunrice\AiAssistant\Tools\AssistantTool;
 use Sunrice\AiAssistant\Tools\ToolRefusal;
 
 /**
- * Writes a template or stylesheet: checked first, the old version kept
- * (so it can be undone), then the site's pages loaded; a page that breaks
+ * Writes a template or stylesheet: checked first, the old version backed
+ * up on disk (CodeBackup: storage/app/ai-backups/…, no backup, no change)
+ * and kept for Undo, then the site's pages loaded; a page that breaks
  * puts the old version straight back. Logged in the activity log.
  */
 abstract class FileWriteTool extends AssistantTool
@@ -43,6 +46,11 @@ abstract class FileWriteTool extends AssistantTool
         $paths = array_values(array_filter([...(array) config('ai-assistant.templates.check_paths', ['/']), $checkPath], fn ($p) => is_string($p) && str_starts_with($p, '/')));
         // A page that's already broken isn't this change's doing.
         $brokenBefore = app(PageCheck::class)->broken($paths);
+        try {
+            $backup = app(CodeBackup::class)->before($this->name(), $path, $before, $content);
+        } catch (CodeBackupFailed $e) {
+            throw new ToolRefusal($e->getMessage().' Tell the admin the file was left as it was.');
+        }
         $files->put($path, $content);
         $broken = array_diff_key(app(PageCheck::class)->broken($paths), $brokenBefore);
         if ($broken !== []) {
@@ -54,12 +62,12 @@ abstract class FileWriteTool extends AssistantTool
 
         $verb = $before === null ? 'created' : 'edited';
         $change = app(ChangeRecorder::class)->record('layout', $kind, $this->name(), $path, ucfirst($kind).' '.$path,
-            ['content' => self::excerpt($before), 'exists' => $before !== null], ['content' => self::excerpt($content)],
-            ['path' => $path, 'content' => $before]);
+            ['content' => self::excerpt($before), 'exists' => $before !== null], ['content' => self::excerpt($content), 'backup' => $backup],
+            ['path' => $path, 'content' => $before, 'backup' => $backup]);
         app(ChangeRecorder::class)->activity("{$verb} {$kind}", $kind, $path, $label, ['note' => 'Via the AI assistant (change #'.$change->id.')']);
 
-        return ['saved' => true, 'changed' => true, 'path' => $path, 'checked_pages' => $paths, 'change_id' => $change->id,
-            'change' => $change->card(), 'note' => 'Done and live; the checked pages still load. The admin sees this change with an Undo button.'];
+        return ['saved' => true, 'changed' => true, 'path' => $path, 'backup' => $backup, 'checked_pages' => $paths, 'change_id' => $change->id,
+            'change' => $change->card(), 'note' => "Done and live; the checked pages still load. The admin sees this change with an Undo button. The old version is backed up in {$backup}: tell the admin."];
     }
 
     private static function excerpt(?string $content): ?string

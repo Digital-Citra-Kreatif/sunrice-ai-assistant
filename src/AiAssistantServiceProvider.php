@@ -8,6 +8,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
+use Sunrice\Admin\Ai\CodeBackups;
 use Sunrice\Admin\Support\PackageConfig;
 use Sunrice\AiAssistant\Agent\Instructions;
 use Sunrice\AiAssistant\Agent\ModelChain;
@@ -66,6 +67,8 @@ class AiAssistantServiceProvider extends PackageServiceProvider
         });
         $this->publishes([__DIR__.'/../config/ai-assistant.php' => config_path('ai-assistant.php')], 'ai-assistant-config');
         $this->publishes([dirname(__DIR__).'/dist' => public_path('vendor/ai-assistant')], ['ai-assistant-assets', 'laravel-assets']);
+        // Sunrice's code_backups tool may put the assistant's backed-up theme files back.
+        $this->callAfterResolving(CodeBackups::class, fn (CodeBackups $backups) => $this->app->make(TemplateFiles::class)->restorable($backups));
         $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule->command('ai-assistant:prune')->daily()->withoutOverlapping());
     }
 }

@@ -88,7 +88,7 @@ it('reports a call that changed nothing without a card', function () {
     expect($result['changed'])->toBeFalse()->and(AssistantChange::query()->count())->toBe(0);
 });
 
-it('undoes a new entry by removing it', function () {
+it('undoes a new entry by moving it to the trash, never for good', function () {
     superAdmin();
     product('Seed');
 
@@ -97,7 +97,8 @@ it('undoes a new entry by removing it', function () {
     expect(Entry::query()->whereKey($id)->exists())->toBeTrue();
 
     $this->postJson("/admin/ai-assistant/changes/{$result['change_id']}/undo")->assertOk();
-    expect(Entry::withTrashed()->whereKey($id)->exists())->toBeFalse();
+    expect(Entry::query()->whereKey($id)->exists())->toBeFalse()
+        ->and(Entry::onlyTrashed()->whereKey($id)->exists())->toBeTrue();
 });
 
 it('refuses to undo a newly created entry when it was edited later', function () {
