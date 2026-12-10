@@ -48,8 +48,31 @@ class AssistantProtocol extends VercelDataProtocol
     {
         $this->response = $response;
 
-        yield from parent::parts($response);
+        foreach (parent::parts($response) as $part) {
+            // A reply that would end with no text at all (every line led to a tool call, e.g. out of steps): its last line after all.
+            if (is_array($part) && ($part['type'] ?? null) === 'finish') {
+                yield from $this->lastLine();
+            }
+            yield $part;
+        }
     }
+
+    /** @return list<array<string, string>> the last dropped line, when no reply text went out (and no Confirm card asks) */
+    protected function lastLine(): array
+    {
+        if ($this->textSent || $this->confirmShown || trim($this->lastDropped) === '') {
+            return [];
+        }
+        $id = 'aia-last-line';
+
+        return [['type' => 'text-start', 'id' => $id], ['type' => 'text-delta', 'id' => $id, 'delta' => Redactor::text(trim($this->lastDropped))], ['type' => 'text-end', 'id' => $id]];
+    }
+
+    /** Whether any reply text went out. */
+    protected bool $textSent = false;
+
+    /** The last text dropped as narration: sent when the reply would otherwise have none. */
+    protected string $lastDropped = '';
 
     /** Characters of a step's text held back until it's clear it isn't narration before a tool call. */
     public const HOLD_CHARS = 280;
@@ -67,6 +90,9 @@ class AssistantProtocol extends VercelDataProtocol
     {
         if ($event instanceof ToolInputStart || $event instanceof ToolCall) {
             // The text so far in this step leads to a tool call: narration.
+            foreach ($this->narration as $dropped) {
+                $this->lastDropped = trim($dropped) !== '' ? $dropped : $this->lastDropped;
+            }
             $this->narration = [];
         }
         if ($event instanceof ToolResult && is_string($event->toolResult->result) && str_contains($event->toolResult->result, '"needs_confirmation":true')) {
@@ -143,9 +169,11 @@ class AssistantProtocol extends VercelDataProtocol
     protected function yieldPart(array $part): Generator
     {
         foreach ($this->pending as $pending) {
+            $this->textSent = $this->textSent || $pending['type'] === 'text-delta';
             yield from parent::yieldPart($pending);
         }
         $this->pending = [];
+        $this->textSent = $this->textSent || $part['type'] === 'text-delta';
         if ($part['type'] === 'start') {
             $part['messageMetadata'] = $this->metadata();
         }

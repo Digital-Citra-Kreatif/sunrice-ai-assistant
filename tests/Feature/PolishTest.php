@@ -34,8 +34,15 @@ function sentText(array $events): string
             $part = $this->mapEvent($event);
             $parts = [...$this->pending, ...($part === null ? [] : [$part])];
             $this->pending = [];
+            $this->textSent = $this->textSent || collect($parts)->contains('type', 'text-delta');
 
             return $parts;
+        }
+
+        /** @return list<array<string, string>> */
+        public function end(): array
+        {
+            return $this->lastLine();
         }
     };
     $text = '';
@@ -43,6 +50,9 @@ function sentText(array $events): string
         foreach ($protocol->map($event) as $part) {
             $text .= $part['type'] === 'text-delta' ? $part['delta'] : '';
         }
+    }
+    foreach ($protocol->end() as $part) {
+        $text .= $part['type'] === 'text-delta' ? $part['delta'] : '';
     }
 
     return $text;
@@ -99,6 +109,19 @@ describe('the reply text', function () {
         ]);
 
         expect($text)->toBe('17 products are published.');
+    });
+
+    it('still says its last line when every line led to a tool call (out of steps)', function () {
+        $text = sentText([
+            delta('t1', 'Checking the products.'),
+            new ToolInputStart('e', 'call_1', 'commerce_list_products', 0),
+            new TextEnd('e', 't1', 0),
+            delta('t2', 'No product by that name; checking vouchers.'),
+            new ToolInputStart('e', 'call_2', 'find_tools', 0),
+            new TextEnd('e', 't2', 0),
+        ]);
+
+        expect($text)->toBe('No product by that name; checking vouchers.');
     });
 
     it('streams a long answer as it comes', function () {
