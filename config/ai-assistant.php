@@ -40,21 +40,35 @@ return [
         ],
     ],
 
-    // The model used unless the admin picks another in the model picker.
+    /*
+     * The model used unless the admin picks another in the model picker:
+     * AI_ASSISTANT_PROVIDER (a name from "providers") and AI_ASSISTANT_MODEL
+     * (that provider's model id, e.g. meta/muse-ember-1.1:free on OpenRouter).
+     */
     'default' => [
         'provider' => env('AI_ASSISTANT_PROVIDER', 'openrouter'),
         'model' => env('AI_ASSISTANT_MODEL', 'anthropic/claude-sonnet-5.5'),
     ],
 
-    // Tried in order when the chosen model's provider is down, rate limited or out of credit.
-    'fallbacks' => [
-        ['provider' => 'openrouter', 'model' => 'openai/gpt-6.2-sol'],
-        ['provider' => 'openrouter', 'model' => 'google/gemini-4-hydrogen'],
-    ],
+    /*
+     * Tried in order when the chosen model's provider is down, rate limited
+     * or out of credit. AI_ASSISTANT_FALLBACKS is a comma-separated list of
+     * provider:model (split at the first colon, so "openrouter:x/y:free"
+     * works); a model without "provider:" uses the default provider. Empty
+     * means no fallbacks.
+     */
+    'fallbacks' => array_values(array_filter(array_map(
+        fn (string $item): ?array => ($item = trim($item)) === '' ? null
+            : (str_contains($item, ':') && ! str_contains(explode(':', $item, 2)[0], '/')
+                ? ['provider' => explode(':', $item, 2)[0], 'model' => explode(':', $item, 2)[1]]
+                : ['provider' => env('AI_ASSISTANT_PROVIDER', 'openrouter'), 'model' => $item]),
+        explode(',', (string) env('AI_ASSISTANT_FALLBACKS', 'openrouter:openai/gpt-6.2-sol,openrouter:google/gemini-4-hydrogen')),
+    ))),
 
     // What the model picker offers (the default is always offered). label => [provider, model].
     'models' => [
         'Claude Sonnet 5.5' => ['provider' => 'openrouter', 'model' => 'anthropic/claude-sonnet-5.5'],
+        'Muse Ember 1.1 (free)' => ['provider' => 'openrouter', 'model' => 'meta/muse-ember-1.1:free'],
         'Claude Haiku 5.5' => ['provider' => 'openrouter', 'model' => 'anthropic/claude-haiku-5.5'],
         'GPT-6.2 Sol' => ['provider' => 'openrouter', 'model' => 'openai/gpt-6.2-sol'],
         'Gemini 4 Hydrogen' => ['provider' => 'openrouter', 'model' => 'google/gemini-4-hydrogen'],
@@ -103,6 +117,7 @@ return [
         'anthropic/claude-haiku-5.5' => [0.10, 0.50],
         'openai/gpt-6.2-sol' => [2.00, 10.00],
         'google/gemini-4-hydrogen' => [1.50, 7.50],
+        'meta/muse-ember-1.1:free' => [0.00, 0.00],
         '*' => [4.00, 20.00],
     ],
 
