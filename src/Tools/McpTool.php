@@ -80,14 +80,28 @@ final class McpTool extends AssistantTool
         $arguments = $request->all();
         $this->policy->refuseDeleting($this->name(), $arguments);
         $bridge = app(McpBridge::class);
-        if ($this->readOnly() && ! $this->policy->trashes($this->name(), $arguments)) {
+        $asks = $this->policy->asksFirst($this->name(), $arguments);
+        if ($this->readOnly() && $asks === null) {
             return $this->bridged($bridge->call($this->tool::class, $arguments));
         }
 
         $this->policy->refuseSecrets($arguments);
         $user = app(AssistantContext::class)->user ?? auth()->user();
         $gate = app(ConfirmationGate::class);
-        if ($this->policy->trashes($this->name(), $arguments)) {
+        if ($asks === 'restore' || $asks === 'publish') {
+            // Out of the trash, or public, only after the admin's own Confirm on the card for exactly this call.
+            unset($arguments['confirm']);
+            if (! $user instanceof Authenticatable) {
+                throw new ToolRefusal('This needs the admin\'s Confirm in the chat; nothing was changed.');
+            }
+            if (! $gate->consume($user, $this->name(), $arguments)) {
+                $title = $this->confirmTitle($arguments);
+
+                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $title, $title), $arguments);
+            }
+            // The admin agreed to exactly this: a tool's own "ask first" (publishing over editor changes) is answered too.
+            $arguments['confirm'] = true;
+        } elseif ($asks === 'trash') {
             // Into the trash only after the admin's own Confirm on the card for exactly this call.
             unset($arguments['confirm']);
             // "restore": false is the same call as no restore (only true restores): models add it on the confirmed call.
@@ -172,7 +186,7 @@ final class McpTool extends AssistantTool
     /** @param  array<string, mixed>  $arguments */
     private function confirmTitle(array $arguments, ?string $error = null): string
     {
-        return app(ConfirmLabel::class)->for($this->name(), $arguments, $error, app(AssistantContext::class)->language);
+        return app(ConfirmLabel::class)->for($this->name(), $arguments, $error, app(AssistantContext::class)->language, $this->policy->asksFirst($this->name(), $arguments));
     }
 
     /**

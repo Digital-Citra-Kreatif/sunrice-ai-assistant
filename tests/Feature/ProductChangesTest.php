@@ -14,7 +14,7 @@ it('changes a product with the CMS tool, records before and after, and logs it a
     $user = superAdmin();
     $product = product('Sofa Oslo', 4500000);
 
-    $result = useTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'Sofa Oslo 3-seater', 'publish' => true]);
+    $result = useConfirmedTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'Sofa Oslo 3-seater', 'publish' => true]);
 
     expect($result['result']['saved'])->toBeTrue()->and($result['changed'])->toBeTrue()
         ->and($result['change']['label'])->toContain('Sofa Oslo 3-seater')
@@ -39,7 +39,7 @@ it('undoes a published product change: the live product, its variants and its dr
     $data = $product->fresh()->draft_data;
     $data['product']['variants'][0]['price'] = 3900000;
 
-    useTool('cms_save_entry', ['id' => $product->entry_id, 'data' => ['product' => $data['product']], 'publish' => true]);
+    useConfirmedTool('cms_save_entry', ['id' => $product->entry_id, 'data' => ['product' => $data['product']], 'publish' => true]);
     expect(Variant::query()->where('sku', 'SOFA-OSLO')->value('price'))->toBe(3900000);
 
     $change = AssistantChange::query()->sole();
@@ -115,7 +115,7 @@ it('refuses to undo a newly created entry when it was edited later', function ()
 it('rechecks native CMS permissions before undoing a journal change', function () {
     superAdmin();
     $product = product('Lemari', 3500000);
-    $result = useTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'Lemari Jati', 'publish' => true]);
+    $result = useConfirmedTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'Lemari Jati', 'publish' => true]);
 
     admin('ai-assistant.use', 'ai-assistant.logs.view', 'ai-assistant.edit.products');
     $this->postJson("/admin/ai-assistant/changes/{$result['change_id']}/undo")->assertStatus(422);
@@ -126,7 +126,7 @@ it('omits revision snapshots and index book-keeping rows from the change card wh
     superAdmin();
     $product = product('Senja Sofa', 4500000);
 
-    $result = useTool('cms_save_entry', [
+    $result = useConfirmedTool('cms_save_entry', [
         'id' => $product->entry_id,
         'data' => ['excerpt' => 'A low, deep linen sofa — Limited showroom preview'],
         'publish' => true,

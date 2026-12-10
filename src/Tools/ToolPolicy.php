@@ -44,6 +44,12 @@ final class ToolPolicy
     /** Argument names that ask to delete (when true). */
     private const DELETING_KEYS = ['delete', 'destroy', 'trash', 'force', 'force_delete', 'forcedelete', 'purge', 'permanent', 'permanently', 'empty_trash', 'wipe'];
 
+    /** A tool or action name that takes something out of the trash. */
+    private const RESTORING = '/(^|[_-])(restore|restores|untrash|undelete|recover)([_-]|$)/';
+
+    /** A tool or action name that makes something public ("unpublish" doesn't match). */
+    private const PUBLISHING = '/(^|[_-])(publish|publishes)([_-]|$)/';
+
     /** Argument names that pick what a tool does. */
     private const ACTION_KEYS = ['action', 'operation', 'mode', 'do'];
 
@@ -67,6 +73,59 @@ final class ToolPolicy
             'manage_media' => ($arguments['action'] ?? null) === 'trash',
             'delete_record' => true,
             default => false,
+        };
+    }
+
+    /**
+     * Whether this call takes something out of the trash (or puts a backup
+     * back): cms_trash_entry with restore, manage_media "restore",
+     * code_backups "restore", a resource's restore action, or a tool named
+     * for restoring. It runs only after the admin's Confirm on the card.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    public function restores(string $name, array $arguments): bool
+    {
+        $action = is_string($arguments['action'] ?? null) ? strtolower($arguments['action']) : '';
+
+        return match ($name) {
+            'cms_trash_entry' => ($arguments['restore'] ?? false) === true,
+            'manage_media', 'code_backups' => $action === 'restore',
+            'run_action' => preg_match(self::RESTORING, $action) === 1,
+            default => preg_match(self::RESTORING, $name) === 1 || filter_var($arguments['restore'] ?? false, FILTER_VALIDATE_BOOL),
+        };
+    }
+
+    /**
+     * Whether this call makes something public: cms_publish_entry, a save
+     * with publish: true (cms_save_entry, commerce_update_product…), a
+     * resource's publish action, or a tool named for publishing. It runs
+     * only after the admin's Confirm on the card. Unpublishing doesn't ask.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    public function publishes(string $name, array $arguments): bool
+    {
+        if ($name === 'run_action') {
+            return is_string($arguments['action'] ?? null) && preg_match(self::PUBLISHING, strtolower($arguments['action'])) === 1;
+        }
+
+        return preg_match(self::PUBLISHING, $name) === 1 || filter_var($arguments['publish'] ?? false, FILTER_VALIDATE_BOOL);
+    }
+
+    /**
+     * What the admin must confirm on a card before this call runs: "trash",
+     * "restore", "publish", or null (it runs directly, as draft edits do).
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    public function asksFirst(string $name, array $arguments): ?string
+    {
+        return match (true) {
+            $this->restores($name, $arguments) => 'restore',
+            $this->trashes($name, $arguments) => 'trash',
+            $this->publishes($name, $arguments) => 'publish',
+            default => null,
         };
     }
 

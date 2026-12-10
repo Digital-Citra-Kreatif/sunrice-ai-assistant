@@ -45,7 +45,7 @@ it('changes a product from a JSON-text field map, and refuses text that isn\'t J
     superAdmin();
     $product = product('Sofa Senja', 4500000);
 
-    $result = useTool('cms_save_entry', ['id' => $product->entry_id, 'data' => '{"excerpt": "Washable linen covers."}', 'publish' => true]);
+    $result = useConfirmedTool('cms_save_entry', ['id' => $product->entry_id, 'data' => '{"excerpt": "Washable linen covers."}', 'publish' => true]);
     expect($result['changed'])->toBeTrue()->and($product->fresh()->data['excerpt'] ?? null)->toBe('Washable linen covers.');
 
     expect(useTool('cms_save_entry', ['id' => $product->entry_id, 'data' => 'excerpt = nice'])['error'])->toContain('must be JSON text');

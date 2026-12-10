@@ -95,3 +95,15 @@ function useTool(string $name, array $arguments): array
 
     return json_decode((string) $tool->handle(new Request($arguments)), true);
 }
+
+/** A call the admin must confirm (trash, restore, publish): the card, their Confirm, then the call again. */
+function useConfirmedTool(string $name, array $arguments): array
+{
+    $asked = useTool($name, $arguments);
+    if (! ($asked['needs_confirmation'] ?? false)) {
+        return $asked;
+    }
+    test()->postJson("/admin/ai-assistant/confirmations/{$asked['confirmation']['id']}/approve")->assertOk();
+
+    return useTool($name, $asked['call_after_confirm']);
+}

@@ -112,7 +112,7 @@ it('runs tools in a chat, logs the calls, and streams the change card', function
     $product = product('Rak Buku');
     StoreAssistant::fake([
         new ToolCall('call_0', 'find_tools', ['groups' => ['content']]),
-        new ToolCall('call_1', 'cms_save_entry', ['id' => $product->entry_id, 'title' => 'Rak Buku Jati', 'publish' => true]),
+        new ToolCall('call_1', 'cms_save_entry', ['id' => $product->entry_id, 'title' => 'Rak Buku Jati']),
         'I renamed it to Rak Buku Jati.',
     ]);
 
