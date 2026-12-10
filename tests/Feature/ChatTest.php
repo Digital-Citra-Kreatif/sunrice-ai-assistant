@@ -71,7 +71,10 @@ it('offers tier labels only, never the models behind them', function () {
     $this->get('/admin/ai-assistant')->assertOk()->assertInertia(fn ($page) => $page
         ->where('tiers', [['key' => 'fast', 'label' => 'Fast', 'available' => true], ['key' => 'smart', 'label' => 'Smart', 'available' => true]])
         ->where('defaultTier', 'smart')
+        ->where('showToolCalls', false)
         ->missing('models'));
+    config(['ai-assistant.tools.show_calls' => true]);
+    $this->get('/admin/ai-assistant')->assertOk()->assertInertia(fn ($page) => $page->where('showToolCalls', true));
     // Meta has no key here, so the chain skips it.
     expect(app(ModelChain::class)->chain('smart'))->toBe([['provider' => 'openrouter', 'model' => 'anthropic/claude-opus-5.5']]);
 });

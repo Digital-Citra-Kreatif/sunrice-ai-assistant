@@ -142,6 +142,9 @@ return [
 
         // Minutes an admin's "Confirm" on a confirmation card stays valid.
         'confirm_minutes' => 30,
+
+        // Show raw tool-call cards in the chat (change and confirmation cards always show).
+        'show_calls' => (bool) env('AI_ASSISTANT_SHOW_TOOL_CALLS', false),
     ],
 
     // What a change card leaves out: columns that change with every save.

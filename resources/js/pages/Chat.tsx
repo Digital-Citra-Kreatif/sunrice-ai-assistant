@@ -25,6 +25,7 @@ type Props = {
     hasProvider: boolean;
     areas: Record<Area, boolean>;
     tools: { name: string; area: Area | null }[];
+    showToolCalls: boolean;
     usage: Usage;
     canViewLogs: boolean;
     conversations: ConversationSummary[];
@@ -142,7 +143,7 @@ function UsageFooter({ usage }: { usage: Usage }) {
 
 type PaneProps = Props & { tier: string; onTier: (key: string) => void; onSaved: () => void };
 
-function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, hasProvider, attachments, areas }: PaneProps) {
+function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, hasProvider, attachments, areas, showToolCalls }: PaneProps) {
     const idRef = useRef<string | null>(conversation?.id ?? null);
     const tierRef = useRef(tier);
     tierRef.current = tier;
@@ -242,7 +243,7 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, h
                     {messages.length === 0 && <Welcome areas={areas} onPick={(text) => { setInput(text); textarea.current?.focus(); }} />}
                     {messages.map((message) => (
                         <MessageView key={message.id} message={message} changes={changes} onChange={updateChange} confirmations={confirmations} onAnswer={answered}
-                            streaming={busy && message === messages[messages.length - 1]} />
+                            showToolCalls={showToolCalls} streaming={busy && message === messages[messages.length - 1]} />
                     ))}
                     {status === 'submitted' && (
                         <div className="aia:flex aia:items-center aia:gap-2 aia:text-sm aia:text-muted-foreground">
@@ -335,9 +336,9 @@ function Avatar() {
     );
 }
 
-function MessageView({ message, changes, onChange, confirmations, onAnswer, streaming }: {
+function MessageView({ message, changes, onChange, confirmations, onAnswer, showToolCalls, streaming }: {
     message: Message; changes: Record<number, Change>; onChange: (c: Change) => void;
-    confirmations: Record<string, string>; onAnswer: (card: Confirmation, approved: boolean) => void; streaming: boolean;
+    confirmations: Record<string, string>; onAnswer: (card: Confirmation, approved: boolean) => void; showToolCalls: boolean; streaming: boolean;
 }) {
     if (message.role === 'user') {
         const text = message.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n');
@@ -355,34 +356,40 @@ function MessageView({ message, changes, onChange, confirmations, onAnswer, stre
     }
 
     const refused = message.metadata?.refused || message.metadata?.blocked;
+    // Tools first, then the reply: the same order live and when a chat is reopened (history keeps text before tools).
+    const rendered = [...message.parts].sort((a, b) => Number(a.type === 'text') - Number(b.type === 'text')).map((part, index) => {
+        if (part.type === 'text') {
+            if (!part.text) return null;
+            return (
+                <div key={index} className={refused ? 'aia-md aia:rounded-lg aia:border aia:border-border aia:bg-muted/50 aia:px-3 aia:py-2 aia:text-sm' : 'aia-md aia:text-sm'}>
+                    <Streamdown prefix="aia" controls={false} isAnimating={streaming} mode={streaming ? 'streaming' : 'static'} linkSafety={{ enabled: false }}>{part.text}</Streamdown>
+                </div>
+            );
+        }
+        if (part.type.startsWith('tool-') || part.type === 'dynamic-tool') {
+            const tool = part as unknown as ToolPart;
+            const output = parseOutput(tool.output);
+            const card = output?.change as Change | undefined;
+            const ask = output?.confirmation as Confirmation | undefined;
+            if (!showToolCalls && !card?.id && !ask?.id) return null;
+            return (
+                <div key={tool.toolCallId ?? index} className="aia:space-y-2">
+                    {showToolCalls && <ToolCard part={tool} output={output} />}
+                    {card?.id && <ChangeCard change={changes[card.id] ?? card} onChange={onChange} />}
+                    {ask?.id && <ConfirmationCard confirmation={{ ...ask, status: confirmations[ask.id] ?? ask.status }} onAnswer={onAnswer} />}
+                </div>
+            );
+        }
+        return null;
+    }).filter(Boolean);
+
+    if (rendered.length === 0 && !streaming) return null;
+
     return (
         <div className="aia-message-in aia:flex aia:gap-3">
             <Avatar />
             <div className="aia:min-w-0 aia:flex-1 aia:space-y-3 aia:pt-0.5">
-                {/* Tools first, then the reply: the same order live and when a chat is reopened (history keeps text before tools). */}
-                {[...message.parts].sort((a, b) => Number(a.type === 'text') - Number(b.type === 'text')).map((part, index) => {
-                    if (part.type === 'text') {
-                        return (
-                            <div key={index} className={refused ? 'aia-md aia:rounded-lg aia:border aia:border-border aia:bg-muted/50 aia:px-3 aia:py-2 aia:text-sm' : 'aia-md aia:text-sm'}>
-                                <Streamdown prefix="aia" controls={false} isAnimating={streaming} mode={streaming ? 'streaming' : 'static'} linkSafety={{ enabled: false }}>{part.text}</Streamdown>
-                            </div>
-                        );
-                    }
-                    if (part.type.startsWith('tool-') || part.type === 'dynamic-tool') {
-                        const tool = part as unknown as ToolPart;
-                        const output = parseOutput(tool.output);
-                        const card = output?.change as Change | undefined;
-                        const ask = output?.confirmation as Confirmation | undefined;
-                        return (
-                            <div key={tool.toolCallId ?? index} className="aia:space-y-2">
-                                <ToolCard part={tool} output={output} />
-                                {card?.id && <ChangeCard change={changes[card.id] ?? card} onChange={onChange} />}
-                                {ask?.id && <ConfirmationCard confirmation={{ ...ask, status: confirmations[ask.id] ?? ask.status }} onAnswer={onAnswer} />}
-                            </div>
-                        );
-                    }
-                    return null;
-                })}
+                {rendered.length > 0 ? rendered : <span className="aia:text-sm aia:text-muted-foreground aia:animate-pulse">{t('Thinking…')}</span>}
             </div>
         </div>
     );

@@ -1,4 +1,4 @@
-import{u as a,j as e,c as s}from"./lib-D3bpmNck.js";import{a as i,t}from"./admin-COvAHOrY.js";function l({month:l,usage:d,days:o,byUser:h,byModel:c,statuses:m}){a.useBreadcrumbs([{label:t("AI assistant"),href:i("ai-assistant")},{label:t("Usage")}]);const{limits:u}=d,x=Math.max(...o.map(a=>a.tokens),1),b=(m.refused??0)+(m.blocked??0);/* @__PURE__ */
+import{u as a,j as e,c as s}from"./lib-hAZ54yHt.js";import{a as i,t}from"./admin-BQwd4xs2.js";function l({month:l,usage:d,days:o,byUser:h,byModel:c,statuses:m}){a.useBreadcrumbs([{label:t("AI assistant"),href:i("ai-assistant")},{label:t("Usage")}]);const{limits:u}=d,x=Math.max(...o.map(a=>a.tokens),1),b=(m.refused??0)+(m.blocked??0);/* @__PURE__ */
 return e.jsxs("div",{children:[
 /* @__PURE__ */e.jsx(a.PageHeader,{title:t("AI usage"),description:t("Tokens and requests used by the AI assistant against the limits in config/ai-assistant.php."),menu:[{label:t("Assistant log"),href:i("ai-assistant/logs")},{label:t("Open the assistant"),href:i("ai-assistant")}]}),
 /* @__PURE__ */e.jsxs("div",{className:"aia:grid aia:gap-4 aia:sm:grid-cols-3 aia:mb-4",children:[
