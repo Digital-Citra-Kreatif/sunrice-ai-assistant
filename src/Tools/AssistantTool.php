@@ -207,6 +207,12 @@ abstract class AssistantTool implements Tool
         return $user->can(Permissions::USE) && ($area === null || $user->can(Permissions::forArea($area)));
     }
 
+    /** Maximum encoded output size for read-only tools; null exempts full-file readers. */
+    protected function maxOutputChars(): ?int
+    {
+        return self::MAX_OUTPUT_CHARS;
+    }
+
     final public function handle(Request $request): string
     {
         $context = app(AssistantContext::class);
@@ -230,11 +236,12 @@ abstract class AssistantTool implements Tool
                 return $this->encode(Redactor::data($data));
             }
             $encoded = $this->encode(['store_data' => Redactor::data($data), 'note' => self::DATA_NOTE]);
-            if (mb_strlen($encoded) > self::MAX_OUTPUT_CHARS) {
+            $limit = $this->maxOutputChars();
+            if ($limit !== null && mb_strlen($encoded) > $limit) {
                 $raw = $this->encode(Redactor::data($data));
 
                 return $this->encode([
-                    'store_data' => mb_substr($raw, 0, self::MAX_OUTPUT_CHARS - 200).'…',
+                    'store_data' => mb_substr($raw, 0, $limit - 200).'…',
                     'truncated' => true,
                     'note' => self::DATA_NOTE.' Output truncated; narrow your query or request specific fields.',
                 ]);
