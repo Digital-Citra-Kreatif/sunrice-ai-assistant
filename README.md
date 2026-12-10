@@ -77,6 +77,7 @@ API keys live in `.env` only. They are never stored in the database, shown in th
 | `AI_ASSISTANT_PROVIDER`, `AI_ASSISTANT_MODEL` | `openrouter`, `meta/muse-ember-1.1:free` | Provider and model for the default `general` tier. |
 | `AI_ASSISTANT_TOPIC_PROVIDER`, `AI_ASSISTANT_TOPIC_MODEL`, `AI_ASSISTANT_TOPIC_CHECK` | `openrouter`, `meta/muse-ember-1.1:free`, `true` | The small model of the topic check, and whether it runs. |
 | `AI_ASSISTANT_ENABLED` | `true` | Kill switch: `false` refuses every request with a clear message. |
+| `AI_ASSISTANT_SHOW_TOOL_CALLS` | `false` | Show raw tool-call cards in the chat (`tools.show_calls`). Change and confirmation cards always show. |
 
 A provider without a key is skipped when resolving a tier's primary model and fallbacks. With no usable key at all, the chat says so instead of calling anything.
 
@@ -91,7 +92,7 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `default` | The default tier key from `tiers` (`AI_ASSISTANT_TIER`, default `general`). |
 | `tiers` | Named tiers as plain PHP arrays (`label`, `provider`, `model`, `fallbacks`). Admins only ever see tier labels—never model names. With one tier configured, the tier picker is hidden. Fallbacks may mix providers (e.g. `meta` first, `openrouter` as fallback) and are tried in order on outage, rate limit or out-of-credit before the first streamed token. The log (behind `ai-assistant.logs.view`) records the real provider and model. |
 | `timeout`, `max_steps` | Seconds per provider call, and the most tool rounds per reply. |
-| `tools` | MCP exclusions (`except`), write-tool permission areas (`areas`), irreversible tools without Undo (`irreversible`), and confirmation expiry (`confirm_minutes`). |
+| `tools` | MCP exclusions (`except`), write-tool permission areas (`areas`), irreversible tools without Undo (`irreversible`), confirmation expiry (`confirm_minutes`), and whether raw tool-call cards show in chat (`show_calls`, default `false`). |
 | `limits` | Tokens per reply, per-minute rate, per-admin daily tokens, store-wide monthly tokens, attachment size and types. `null` turns a limit off. |
 | `guard` | The cheap topic check before each request: on/off, and its provider and model. |
 | `templates`, `styles` | The folders the assistant may edit. See [Templates and stylesheets](#templates-and-stylesheets). |

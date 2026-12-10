@@ -41,6 +41,7 @@ final class ConversationController
             'hasProvider' => $chain->chain() !== [],
             'areas' => collect(Permissions::AREAS)->map(fn (string $permission) => $user->can($permission))->all(),
             'tools' => collect($registry->for($user))->map(fn ($tool) => ['name' => $tool->name(), 'area' => $tool->area()])->values(),
+            'showToolCalls' => (bool) config('ai-assistant.tools.show_calls', false),
             'usage' => $limiter->usage($user),
             'canViewLogs' => $user->can(Permissions::LOGS),
             'conversations' => $this->list($user),
