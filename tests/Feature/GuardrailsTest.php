@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use Laravel\Ai\Enums\Lab;
+use Laravel\Ai\Responses\Data\Meta;
+use Laravel\Ai\Responses\Data\TextUsage;
+use Laravel\Ai\Responses\TextResponse;
 use Sunrice\AiAssistant\Agent\Instructions;
 use Sunrice\AiAssistant\Agent\StoreAssistant;
 use Sunrice\AiAssistant\Guard\Redactor;
@@ -139,7 +142,10 @@ it('gives reasoning models headroom on the topic check and retries when empty', 
         ->and($agent->providerOptions(Lab::OpenAI))->toBe([]);
 
     config(['ai-assistant.guard.topic_check' => true]);
-    TopicCheckAgent::fake(['', 'OFFTOPIC']);
+    TopicCheckAgent::fake([
+        new TextResponse('', new TextUsage(200, 16), new Meta),
+        new TextResponse('OFFTOPIC', new TextUsage(200, 80), new Meta),
+    ]);
     StoreAssistant::fake(['should not be used']);
     admin('ai-assistant.use');
 
@@ -147,5 +153,8 @@ it('gives reasoning models headroom on the topic check and retries when empty', 
 
     expect(streamedText($body))->toStartWith('Sorry, I can only help with running this store');
     StoreAssistant::assertNeverPrompted();
-    expect(AssistantRequest::query()->sole()->status)->toBe('refused');
+    $log = AssistantRequest::query()->sole();
+    expect($log->status)->toBe('refused')
+        ->and($log->tokens_in)->toBe(400)
+        ->and($log->tokens_out)->toBe(96);
 });

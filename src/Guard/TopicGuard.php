@@ -104,7 +104,12 @@ final class TopicGuard
         foreach ([true, false] as $minimalReasoning) {
             try {
                 $response = (new TopicCheckAgent($providers, $minimalReasoning))->prompt($prompt);
-                $this->usage = $response->usage;
+                $this->usage = $this->usage === null
+                    ? $response->usage
+                    : new TextUsage(
+                        $this->usage->inputTokens + $response->usage->inputTokens,
+                        $this->usage->outputTokens + $response->usage->outputTokens,
+                    );
                 $this->model = $step[0]['model'];
                 $answer = strtoupper(trim((string) $response->text));
                 if ($answer !== '') {

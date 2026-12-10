@@ -37,6 +37,11 @@ final class McpTool extends AssistantTool
         return self::compact((string) $this->tool->description(), 140);
     }
 
+    protected function maxOutputChars(): ?int
+    {
+        return $this->name() === 'cms_read_template' ? null : parent::maxOutputChars();
+    }
+
     protected function parameters(JsonSchema $schema): array
     {
         return $this->tool->schema($schema);

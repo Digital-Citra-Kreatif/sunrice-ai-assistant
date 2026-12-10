@@ -30,6 +30,11 @@ final class ReadTemplate extends AssistantTool
         ];
     }
 
+    protected function maxOutputChars(): ?int
+    {
+        return null;
+    }
+
     /** @return array<string, mixed> */
     protected function run(Request $request): array
     {

@@ -27,6 +27,11 @@ final class ReadStylesheet extends AssistantTool
         return ['path' => $schema->string()->required()];
     }
 
+    protected function maxOutputChars(): ?int
+    {
+        return null;
+    }
+
     /** @return array<string, mixed> */
     protected function run(Request $request): array
     {
