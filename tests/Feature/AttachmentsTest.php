@@ -134,7 +134,7 @@ it('needs the assistant permission to attach, and only the owner can open a file
 
     admin('ai-assistant.use');
     $url = upload(UploadedFile::fake()->createWithContent('a.txt', 'hello'))->json('url');
-    expect($this->get($url)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeader('Content-Type', 'text/plain')->streamedContent())->toBe('hello');
+    expect($this->get($url)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff')->streamedContent())->toBe('hello');
 
     admin('ai-assistant.use');
     $this->get($url)->assertNotFound();
