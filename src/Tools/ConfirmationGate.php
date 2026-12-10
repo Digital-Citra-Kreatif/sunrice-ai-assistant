@@ -33,6 +33,11 @@ final class ConfirmationGate
     public function request(Authenticatable $user, string $tool, array $arguments, string $what): array
     {
         $card = ['id' => self::id($tool, $arguments), 'tool' => $tool, 'what' => $what, 'status' => self::PENDING];
+        // Asked again (the call without confirm) after the admin pressed Confirm: the approval stands.
+        $existing = $this->find($user, $card['id']);
+        if ($existing !== null && $existing['status'] === self::APPROVED) {
+            return $existing;
+        }
         $this->put($user, $card);
 
         return $card;

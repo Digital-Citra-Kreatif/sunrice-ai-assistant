@@ -95,7 +95,7 @@ final class McpTool extends AssistantTool
                 throw new ToolRefusal(ToolPolicy::NEVER_DELETE);
             }
             if (! $confirmed || ! $gate->consume($user, $this->name(), $arguments)) {
-                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $this->trashWhat($arguments)));
+                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $this->trashWhat($arguments)), $arguments);
             }
         } elseif (array_key_exists('confirm', $arguments) && filter_var($arguments['confirm'], FILTER_VALIDATE_BOOL)
             && ! ($user instanceof Authenticatable && $gate->consume($user, $this->name(), $arguments))) {
@@ -108,7 +108,7 @@ final class McpTool extends AssistantTool
 
         if (! $result->ok && $journal->isEmpty()) {
             if ($user instanceof Authenticatable && ConfirmationGate::asksToConfirm($result->error)) {
-                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, (string) $result->error));
+                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, (string) $result->error), $arguments);
             }
             throw new ToolRefusal((string) $result->error);
         }
@@ -142,15 +142,20 @@ final class McpTool extends AssistantTool
 
     /**
      * @param  array{id: string, tool: string, what: string, status: string}  $card
+     * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>
      */
-    private function askToConfirm(array $card): array
+    private function askToConfirm(array $card, array $arguments): array
     {
+        unset($arguments['confirm']);
+
         return [
             'needs_confirmation' => true,
             'what' => $card['what'],
             'confirmation' => $card,
-            'note' => 'Nothing was done yet. The admin now sees a card with Confirm and Cancel for exactly this call. Tell them in one sentence what will happen and stop. After they press Confirm you get a message saying so: then call this tool again with the same arguments and confirm: true.',
+            // The card is for exactly these arguments: one added after Confirm (even a default) makes it another call.
+            'call_after_confirm' => [...$arguments, 'confirm' => true],
+            'note' => 'Nothing was done yet. The admin now sees a card with Confirm and Cancel for exactly this call. Tell them in one sentence what will happen and stop. After they press Confirm you get a message saying so: then call this tool again with exactly the arguments in call_after_confirm, nothing added or left out.',
         ];
     }
 
