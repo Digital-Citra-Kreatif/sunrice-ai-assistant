@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\AiAssistant\Guard;
 
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Sunrice\AiAssistant\Agent\ModelChain;
@@ -98,15 +99,27 @@ final class TopicGuard
             config(["ai.providers.{$topicAlias}" => ['name' => $topicAlias] + (array) config("ai.providers.{$alias}")]);
             $providers[$topicAlias] = $m;
         }
-        try {
-            $response = (new TopicCheckAgent($providers))->prompt(Str::limit($text, 2000, preserveWords: true));
-            $this->usage = $response->usage;
-            $this->model = $step[0]['model'];
-            $answer = strtoupper(trim((string) $response->text));
-        } catch (Throwable $e) {
-            report($e);
+        $prompt = Str::limit($text, 2000, preserveWords: true);
+        $answer = '';
+        foreach ([true, false] as $minimalReasoning) {
+            try {
+                $response = (new TopicCheckAgent($providers, $minimalReasoning))->prompt($prompt);
+                $this->usage = $response->usage;
+                $this->model = $step[0]['model'];
+                $answer = strtoupper(trim((string) $response->text));
+                if ($answer !== '') {
+                    break;
+                }
+            } catch (Throwable $e) {
+                if (! $minimalReasoning) {
+                    report($e);
 
-            return self::ALLOW;
+                    return self::ALLOW;
+                }
+            }
+        }
+        if ($answer === '') {
+            Log::warning('AI assistant topic check returned empty verdict', ['model' => $this->model]);
         }
 
         return match (true) {

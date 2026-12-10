@@ -3,8 +3,11 @@
 declare(strict_types=1);
 
 use Sunrice\Admin\Activity\Activity;
+use Sunrice\AiAssistant\Changes\Journal;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\Cms\Models\Entry;
+use Sunrice\Cms\Models\EntryTranslation;
+use Sunrice\Cms\Models\Revision;
 use Sunrice\Commerce\Catalog\Models\Variant;
 
 it('changes a product with the CMS tool, records before and after, and logs it as the AI assistant', function () {
@@ -116,4 +119,63 @@ it('rechecks native CMS permissions before undoing a journal change', function (
     admin('ai-assistant.use', 'ai-assistant.logs.view', 'ai-assistant.edit.products');
     $this->postJson("/admin/ai-assistant/changes/{$result['change_id']}/undo")->assertStatus(422);
     expect($product->fresh()->title)->toBe('Lemari Jati');
+});
+
+it('omits revision snapshots and index book-keeping rows from the change card while keeping them for undo', function () {
+    superAdmin();
+    $product = product('Senja Sofa', 4500000);
+
+    $result = useTool('cms_save_entry', [
+        'id' => $product->entry_id,
+        'data' => ['excerpt' => 'A low, deep linen sofa — Limited showroom preview'],
+        'publish' => true,
+    ]);
+
+    expect($result['changed'])->toBeTrue()
+        ->and(Revision::query()->where('entry_translation_id', $product->id)->exists())->toBeTrue();
+    $fields = collect($result['change']['before']['rows'])->pluck('field')->all();
+    expect($fields)->toBe(['excerpt'])
+        ->and(collect($fields)->filter(fn (string $f) => str_contains($f, 'Revision') || str_contains($f, 'data.product.')))->toBeEmpty();
+
+    // Also verify directly with a Journal containing Revision + media_usages + references alongside an EntryTranslation diff.
+    $journal = new Journal(models: [
+        [
+            'class' => EntryTranslation::class,
+            'connection' => null,
+            'table' => 'sunrice_entry_translations',
+            'key_name' => 'id',
+            'key' => 5,
+            'op' => 'updated',
+            'before' => ['draft_data' => ['excerpt' => 'Old excerpt']],
+            'after' => ['draft_data' => ['excerpt' => 'New excerpt']],
+        ],
+        [
+            'class' => Revision::class,
+            'connection' => null,
+            'table' => 'sunrice_revisions',
+            'key_name' => 'id',
+            'key' => 57,
+            'op' => 'created',
+            'before' => null,
+            'after' => ['user_id' => 3, 'title' => 'Senja Sofa', 'data' => ['product' => ['type' => 'variable', 'sku' => 'SENJA-1']]],
+        ],
+        [
+            'class' => null,
+            'connection' => null,
+            'table' => 'sunrice_media_usages',
+            'key_name' => 'id',
+            'key' => 331,
+            'op' => 'deleted',
+            'before' => ['id' => 331, 'media_id' => 9],
+            'after' => null,
+        ],
+    ]);
+
+    expect($journal->rows())->toBe([
+        ['field' => 'excerpt', 'before' => 'Old excerpt', 'after' => 'New excerpt'],
+    ]);
+
+    // Undo still works cleanly on the real entry edit.
+    $this->postJson("/admin/ai-assistant/changes/{$result['change_id']}/undo")->assertOk();
+    expect($product->fresh()->data['excerpt'] ?? null)->not->toBe('A low, deep linen sofa — Limited showroom preview');
 });

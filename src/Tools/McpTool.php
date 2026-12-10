@@ -34,7 +34,7 @@ final class McpTool extends AssistantTool
 
     public function description(): string
     {
-        return (string) $this->tool->description();
+        return self::compact((string) $this->tool->description(), 140);
     }
 
     protected function parameters(JsonSchema $schema): array

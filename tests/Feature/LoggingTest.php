@@ -160,3 +160,34 @@ it('prunes log entries older than the retention period', function () {
 
     expect(AssistantRequest::query()->count())->toBe(1);
 });
+
+it('matches the usage page summary totals with the sum of the by-admin and by-model tables', function () {
+    $viewer = admin('ai-assistant.use', 'ai-assistant.logs.view');
+    $other = admin('ai-assistant.use');
+    $this->actingAs($viewer);
+
+    // Counted requests this month across two admins and two models.
+    AssistantRequest::query()->create(['user_id' => $viewer->id, 'user_name' => $viewer->name, 'status' => 'ok', 'model' => 'meta/muse-ember-1.1:free', 'tokens_in' => 12000, 'tokens_out' => 500, 'counts_toward_limits' => true]);
+    AssistantRequest::query()->create(['user_id' => $viewer->id, 'user_name' => $viewer->name, 'status' => 'refused', 'model' => 'meta/muse-ember-1.1:free', 'tokens_in' => 220, 'tokens_out' => 80, 'counts_toward_limits' => true]);
+    AssistantRequest::query()->create(['user_id' => $other->id, 'user_name' => $other->name, 'status' => 'ok', 'model' => 'openai/gpt-6.2-sol', 'tokens_in' => 8000, 'tokens_out' => 400, 'counts_toward_limits' => true]);
+
+    // Reset requests this month (counts_toward_limits = false) must not cause a mismatch.
+    AssistantRequest::query()->create(['user_id' => $viewer->id, 'user_name' => $viewer->name, 'status' => 'ok', 'model' => 'meta/muse-ember-1.1:free', 'tokens_in' => 50000, 'tokens_out' => 2000, 'counts_toward_limits' => false]);
+
+    // Last month's request must not be included in this month's totals.
+    AssistantRequest::query()->create(['user_id' => $viewer->id, 'user_name' => $viewer->name, 'status' => 'ok', 'model' => 'meta/muse-ember-1.1:free', 'tokens_in' => 99000, 'tokens_out' => 1000, 'counts_toward_limits' => true, 'created_at' => now()->subMonth()->startOfMonth()]);
+
+    $this->get('/admin/ai-assistant/usage')->assertOk()->assertInertia(function ($page) {
+        $props = $page->toArray()['props'];
+        $byUser = collect($props['byUser']);
+        $byModel = collect($props['byModel']);
+
+        expect($props['usage']['month']['requests'])->toBe(3)
+            ->and($props['usage']['month']['tokens'])->toBe(21200)
+            ->and($props['excluded'])->toBe(1)
+            ->and($byUser->sum('requests'))->toBe($props['usage']['month']['requests'])
+            ->and($byUser->sum(fn ($r) => $r['tokens_in'] + $r['tokens_out']))->toBe($props['usage']['month']['tokens'])
+            ->and($byModel->sum('requests'))->toBe($props['usage']['month']['requests'])
+            ->and($byModel->sum(fn ($r) => $r['tokens_in'] + $r['tokens_out']))->toBe($props['usage']['month']['tokens']);
+    });
+});

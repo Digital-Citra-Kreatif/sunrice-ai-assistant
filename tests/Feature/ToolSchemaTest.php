@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\ObjectSchema;
 use Sunrice\AiAssistant\Tools\AssistantTool;
+use Sunrice\AiAssistant\Tools\McpTool;
 use Sunrice\AiAssistant\Tools\ToolRegistry;
 
 /** Whether a JSON schema still has an object nothing can be put in (no properties, closed). */
@@ -59,4 +60,18 @@ it('stops a tool called over and over with the same input in one reply', functio
         expect($call()['changed'])->toBeFalse();
     }
     expect($call()['error'])->toContain('Stop repeating it');
+});
+
+it('compacts verbose MCP tool descriptions and parameter schemas to keep token burn low', function () {
+    foreach (app(ToolRegistry::class)->all() as $name => $tool) {
+        if ($tool instanceof McpTool) {
+            expect(mb_strlen($tool->description()))->toBeLessThanOrEqual(141, "{$name} description should be compacted");
+        }
+        $schema = (new ObjectSchema($tool->schema(new JsonSchemaTypeFactory)))->toSchema();
+        foreach ($schema['properties'] ?? [] as $param => $def) {
+            if (in_array($param, $tool->jsonParameters(), true)) {
+                expect($def['description'] ?? '')->not->toContain('"description":');
+            }
+        }
+    }
 });

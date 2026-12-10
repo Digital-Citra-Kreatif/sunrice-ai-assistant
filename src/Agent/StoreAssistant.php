@@ -67,6 +67,6 @@ class StoreAssistant implements Agent, Conversational, HasTools
 
     protected function maxConversationMessages(): int
     {
-        return 40;
+        return 20;
     }
 }

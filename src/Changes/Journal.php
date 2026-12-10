@@ -50,6 +50,9 @@ final class Journal
     {
         $groups = [];
         foreach ($this->models as $model) {
+            if (self::hiddenModel($model)) {
+                continue;
+            }
             [$before, $after] = self::visible($model);
             $rows = Diff::rows(Redactor::data($before), Redactor::data($after));
             if ($model['op'] === 'deleted' && $rows === []) {
@@ -74,6 +77,26 @@ final class Journal
         }
 
         return array_slice($out, 0, Diff::MAX_ROWS);
+    }
+
+    /**
+     * Book-keeping models (revision snapshots, media/reference indexes) kept in
+     * the undo snapshot but omitted from the change card's diff rows.
+     *
+     * @param  array<string, mixed>  $model
+     */
+    public static function hiddenModel(array $model): bool
+    {
+        $class = (string) ($model['class'] ?? '');
+        foreach ((array) config('ai-assistant.journal.hidden_models', ['Sunrice\\Cms\\Models\\Revision']) as $hiddenClass) {
+            if (is_string($hiddenClass) && $hiddenClass !== '' && $class !== '' && is_a($class, $hiddenClass, true)) {
+                return true;
+            }
+        }
+        $table = (string) preg_replace('/^.*\./', '', (string) ($model['table'] ?? ''));
+        $hiddenTables = (array) config('ai-assistant.journal.hidden_tables', ['sunrice_revisions', 'sunrice_media_usages', 'sunrice_references']);
+
+        return $table !== '' && in_array($table, $hiddenTables, true);
     }
 
     /**
