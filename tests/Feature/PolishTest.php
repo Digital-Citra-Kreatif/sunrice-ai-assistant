@@ -60,6 +60,9 @@ describe('the Confirm card', function () {
         $title = app(ConfirmLabel::class)->for('cms_trash_entry', ['id' => product('Sofa Oslo')->entry_id]);
 
         expect($title)->toBe('Move to trash: product “Sofa Oslo”');
+        $draft = product('Meja');
+        $draft->forceFill(['title' => null, 'draft_title' => 'QA AI assistant test'])->save();
+        expect(app(ConfirmLabel::class)->for('cms_trash_entry', ['id' => $draft->entry_id]))->toBe('Move to trash: product “QA AI assistant test”');
         expect(app(ConfirmLabel::class)->for('cms_trash_entry', ['id' => product('Kursi')->entry_id], null, 'id'))->toStartWith('Pindahkan ke sampah: ');
     });
 

@@ -67,7 +67,10 @@ final class ConfirmLabel
             $collection = (string) $entry->collection->title;
             $kind = $collection !== '' ? Str::lower(Str::singular($collection)) : 'entry';
 
-            return [$kind, $entry->mainTranslation()?->title];
+            $translation = $entry->mainTranslation();
+
+            // A draft that was never published has only its draft title.
+            return [$kind, $translation === null ? null : ($translation->draft_title ?: $translation->title)];
         } catch (Throwable) {
             return null;
         }
