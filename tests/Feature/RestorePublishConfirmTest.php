@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Sunrice\Admin\Media\Media;
 use Sunrice\AiAssistant\Models\AssistantChange;
+use Sunrice\AiAssistant\Tools\ConfirmationGate;
 use Sunrice\AiAssistant\Tools\ConfirmLabel;
 use Sunrice\AiAssistant\Tools\ToolPolicy;
 use Sunrice\Cms\Actions\Entries\TrashEntry as Trash;
@@ -147,7 +148,7 @@ it('labels the cards in Indonesian too', function () {
         ->and($label->for('cms_save_entry', ['collection' => 'products', 'title' => 'Kursi Baru', 'publish' => true], null, 'en', 'publish'))->toBe('Publish: product “Kursi Baru”');
 });
 
-it('tells the model the exact confirmed call once when it repeats it with arguments added, instead of a second card', function () {
+it('tells the model the exact confirmed call when it repeats it with arguments added, instead of a second card', function () {
     $product = product();
     editedDraft($product, 'Sofa Oslo Grande');
     $asked = useTool('cms_publish_entry', ['id' => $product->entry_id]);
@@ -156,8 +157,20 @@ it('tells the model the exact confirmed call once when it repeats it with argume
     $drifted = useTool('cms_publish_entry', ['id' => $product->entry_id, 'locale' => 'en', 'confirm' => true]);
     expect($drifted)->not->toHaveKey('needs_confirmation')
         ->and($drifted['error'] ?? '')->toContain('exactly these arguments')->toContain('"id":'.$product->entry_id)
-        ->and($product->fresh()->hasUnpublishedChanges())->toBeTrue();
+        ->and($product->fresh()->hasUnpublishedChanges())->toBeTrue()
+        ->and(useTool('cms_publish_entry', ['id' => $product->entry_id, 'locale' => 'true']))->not->toHaveKey('needs_confirmation');
 
     expect(useTool('cms_publish_entry', $asked['call_after_confirm']))->toHaveKey('changed', true)
         ->and($product->fresh()->hasUnpublishedChanges())->toBeFalse();
+});
+
+it('ends the reminder with the admin\'s next message: another call then gets its own card', function () {
+    $product = product();
+    $asked = useTool('cms_publish_entry', ['id' => $product->entry_id]);
+    $this->postJson("/admin/ai-assistant/confirmations/{$asked['confirmation']['id']}/approve")->assertOk();
+    $gate = app(ConfirmationGate::class);
+
+    expect($gate->justApproved(auth()->user()))->toBeTrue()
+        ->and($gate->justApproved(auth()->user()))->toBeFalse()
+        ->and(useTool('cms_publish_entry', ['id' => $product->entry_id, 'locale' => 'en']))->toHaveKey('needs_confirmation', true);
 });

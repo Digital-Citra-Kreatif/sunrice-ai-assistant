@@ -46,16 +46,16 @@ final class ConfirmationGate
 
     /**
      * The call the admin just confirmed for this tool, still unused, when
-     * the model repeats it with other arguments (a "locale" or date added):
-     * given back once, so the model can repeat exactly that call instead
-     * of the admin getting a second card.
+     * the model repeats it with other arguments (a "locale" or date added)
+     * in the turn after Confirm: given back, so the model repeats exactly
+     * that call instead of the admin getting a second card.
      *
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>|null
      */
     public function confirmedOther(Authenticatable $user, string $tool, array $arguments): ?array
     {
-        $id = Cache::pull(self::approvedKey($user).':last');
+        $id = Cache::get(self::approvedKey($user).':last');
         $card = is_string($id) ? $this->find($user, $id) : null;
         if ($card === null || $card['tool'] !== $tool || $card['status'] !== self::APPROVED || $card['id'] === self::id($tool, $arguments)) {
             return null;
@@ -99,10 +99,18 @@ final class ConfirmationGate
         return $card;
     }
 
-    /** Whether the admin just pressed Confirm on a card (once: it is cleared). */
+    /**
+     * Whether the admin just pressed Confirm on a card (once: it is cleared).
+     * Any other message ends that Confirm's turn (confirmedOther()).
+     */
     public function justApproved(Authenticatable $user): bool
     {
-        return (bool) Cache::pull(self::approvedKey($user));
+        $approved = (bool) Cache::pull(self::approvedKey($user));
+        if (! $approved) {
+            Cache::forget(self::approvedKey($user).':last');
+        }
+
+        return $approved;
     }
 
     /**
