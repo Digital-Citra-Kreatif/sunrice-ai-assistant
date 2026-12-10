@@ -106,3 +106,13 @@ it('undoes a created entry into the trash, not for good', function () {
     expect(Entry::query()->find($copy))->toBeNull()
         ->and(Entry::onlyTrashed()->find($copy))->not->toBeNull();
 });
+
+it('takes the confirmed trash call with "restore": false added, the same call', function () {
+    $entry = product()->entry_id;
+    $asked = useTool('cms_trash_entry', ['id' => $entry]);
+    $this->postJson("/admin/ai-assistant/confirmations/{$asked['confirmation']['id']}/approve")->assertOk();
+
+    expect(useTool('cms_trash_entry', ['id' => $entry, 'restore' => false, 'confirm' => true]))->toHaveKey('changed', true)
+        ->and(Entry::query()->find($entry))->toBeNull()
+        ->and(Entry::withTrashed()->find($entry)?->trashed())->toBeTrue();
+});

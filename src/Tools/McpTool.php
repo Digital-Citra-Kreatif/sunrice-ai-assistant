@@ -91,6 +91,10 @@ final class McpTool extends AssistantTool
             // Into the trash only after the admin's own Confirm on the card for exactly this call.
             $confirmed = filter_var($arguments['confirm'] ?? false, FILTER_VALIDATE_BOOL);
             unset($arguments['confirm']);
+            // "restore": false is the same call as no restore (only true restores): models add it on the confirmed call.
+            if (($arguments['restore'] ?? null) === false) {
+                unset($arguments['restore']);
+            }
             if (! $user instanceof Authenticatable) {
                 throw new ToolRefusal(ToolPolicy::NEVER_DELETE);
             }
