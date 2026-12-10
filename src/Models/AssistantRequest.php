@@ -28,7 +28,6 @@ use Illuminate\Support\Carbon;
  * @property string|null $error
  * @property int $tokens_in
  * @property int $tokens_out
- * @property string $cost
  * @property int|null $latency_ms
  * @property bool $counts_toward_limits
  * @property Carbon $created_at

@@ -21,16 +21,14 @@ export type Tier = { key: string; label: string; available: boolean };
 /** A card asking the admin before a tool that needs confirming runs. */
 export type Confirmation = { id: string; tool: string; what: string; status: 'pending' | 'approved' | 'cancelled' | 'used' | 'expired' | string };
 
-export type Totals = { tokens: number; cost: number; requests: number };
+export type Totals = { tokens: number; requests: number };
 
 export type Usage = {
     today: Totals;
     month: Totals;
     limits: {
         user_daily_tokens: number | null;
-        user_daily_cost: number | null;
         monthly_tokens: number | null;
-        monthly_cost: number | null;
         per_minute: number;
         max_tokens_per_reply: number;
     };
@@ -61,10 +59,6 @@ export async function request<T>(url: string, init: RequestInit = {}): Promise<T
         throw new Error((data as { message?: string }).message || t('Something went wrong.'));
     }
     return data as T;
-}
-
-export function money(value: number): string {
-    return '$' + (value < 1 && value > 0 ? value.toFixed(4) : value.toFixed(2));
 }
 
 export function compact(value: number): string {

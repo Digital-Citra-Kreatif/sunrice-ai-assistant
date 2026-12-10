@@ -12,7 +12,7 @@ import { ChangeCard } from '../components/ChangeCard';
 import { ConfirmationCard } from '../components/ConfirmationCard';
 import { ToolCard, type ToolPart } from '../components/ToolCard';
 import {
-    type Area, type Change, type Confirmation, type ConversationSummary, type Tier, type Usage, compact, money, parseOutput, request, when, xsrfToken,
+    type Area, type Change, type Confirmation, type ConversationSummary, type Tier, type Usage, compact, parseOutput, request, when, xsrfToken,
 } from '../lib';
 
 type Metadata = { conversationId?: string | null; requestId?: number; refused?: string; blocked?: boolean };
@@ -81,7 +81,7 @@ export default function Chat(props: Props) {
     const menu = [
         ...(props.canViewLogs ? [
             { label: t('Assistant log'), href: adminUrl('ai-assistant/logs') },
-            { label: t('Usage and spend'), href: adminUrl('ai-assistant/usage') },
+            { label: t('Usage'), href: adminUrl('ai-assistant/usage') },
         ] : []),
     ];
 
@@ -129,7 +129,7 @@ function UsageFooter({ usage }: { usage: Usage }) {
         <div className="aia:border-t aia:border-border aia:px-3 aia:py-2 aia:text-xs aia:text-muted-foreground">
             <div className="aia:flex aia:justify-between">
                 <span>{t('Today')}</span>
-                <span>{compact(usage.today.tokens)}{cap ? ` / ${compact(cap)}` : ''} {t('tokens')} · {money(usage.today.cost)}</span>
+                <span>{compact(usage.today.tokens)}{cap ? ` / ${compact(cap)}` : ''} {t('tokens')}</span>
             </div>
             {share !== null && (
                 <div className="aia:mt-1.5 aia:h-1 aia:rounded-full aia:bg-muted aia:overflow-hidden">

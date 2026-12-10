@@ -16,7 +16,6 @@ use Sunrice\AiAssistant\Changes\ChangeRecorder;
 use Sunrice\AiAssistant\Console\PruneCommand;
 use Sunrice\AiAssistant\Console\ResetUsageCommand;
 use Sunrice\AiAssistant\Guard\TopicGuard;
-use Sunrice\AiAssistant\Limits\CostEstimator;
 use Sunrice\AiAssistant\Limits\UsageLimiter;
 use Sunrice\AiAssistant\Support\AssistantContext;
 use Sunrice\AiAssistant\Templates\CodeScanner;
@@ -38,7 +37,7 @@ class AiAssistantServiceProvider extends PackageServiceProvider
 
     public function packageRegistered(): void
     {
-        PackageConfig::merge($this->app, __DIR__.'/../config/ai-assistant.php', 'ai-assistant', whole: ['providers', 'tiers', 'tools', 'pricing']);
+        PackageConfig::merge($this->app, __DIR__.'/../config/ai-assistant.php', 'ai-assistant', whole: ['providers', 'tiers', 'tools']);
         $this->app->singleton(ToolRegistry::class);
         $this->app->singleton(ChangeJournal::class);
         $this->app->bind(ToolPolicy::class);
@@ -49,7 +48,6 @@ class AiAssistantServiceProvider extends PackageServiceProvider
         $this->app->bind(ModelChain::class);
         $this->app->bind(TopicGuard::class);
         $this->app->bind(UsageLimiter::class);
-        $this->app->bind(CostEstimator::class);
         $this->app->bind(McpBridge::class);
         $this->app->bind(TemplateFiles::class);
         $this->app->bind(CodeScanner::class);

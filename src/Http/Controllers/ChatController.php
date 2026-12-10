@@ -21,7 +21,6 @@ use Sunrice\AiAssistant\Guard\Redactor;
 use Sunrice\AiAssistant\Guard\TopicGuard;
 use Sunrice\AiAssistant\Http\Stream\AssistantProtocol;
 use Sunrice\AiAssistant\Http\Stream\CannedReply;
-use Sunrice\AiAssistant\Limits\CostEstimator;
 use Sunrice\AiAssistant\Limits\UsageLimiter;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Models\AssistantRequest;
@@ -97,7 +96,6 @@ final class ChatController
         if ($guard->usage !== null) {
             $log->tokens_in += $guard->usage->inputTokens;
             $log->tokens_out += $guard->usage->outputTokens;
-            $log->cost = (string) app(CostEstimator::class)->estimate($guard->model, $guard->usage->inputTokens, $guard->usage->outputTokens);
         }
         if ($verdict !== TopicGuard::ALLOW) {
             $reply = TopicGuard::refusal($verdict, $language);
@@ -141,7 +139,6 @@ final class ChatController
                 $model = $response->meta->model ?? ($start instanceof StreamStart ? $start->model : null) ?? ($steps[$index]['model'] ?? null);
                 $in = $log->tokens_in + $response->usage->inputTokens;
                 $out = $log->tokens_out + $response->usage->outputTokens;
-                $cost = (float) $log->cost + app(CostEstimator::class)->estimate($model, $response->usage->inputTokens, $response->usage->outputTokens);
                 $conversation = $response->conversationId ?? $context->conversationId;
                 $log->fill([
                     'status' => AssistantRequest::OK,
@@ -154,7 +151,6 @@ final class ChatController
                     'error' => $failovers === [] ? null : 'Failed over: '.implode('; ', $failovers),
                     'tokens_in' => $in,
                     'tokens_out' => $out,
-                    'cost' => (string) round($cost, 6),
                     'latency_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
                 ])->save();
                 if ($conversation !== null) {

@@ -154,35 +154,20 @@ return [
         'max_tokens_per_reply' => (int) env('AI_ASSISTANT_MAX_TOKENS', 4000),
         // Requests per admin per minute.
         'per_minute' => (int) env('AI_ASSISTANT_PER_MINUTE', 10),
-        // Per admin per day (null for no cap): tokens in + out, and estimated cost in USD.
+        // Per admin per day (null for no cap): tokens in + out.
         'user_daily_tokens' => env('AI_ASSISTANT_USER_DAILY_TOKENS', 300000),
-        'user_daily_cost' => env('AI_ASSISTANT_USER_DAILY_COST', 2.00),
         // The whole store per calendar month.
         'monthly_tokens' => env('AI_ASSISTANT_MONTHLY_TOKENS', 10000000),
-        'monthly_cost' => env('AI_ASSISTANT_MONTHLY_COST', 50.00),
         // Largest attachment in KB, and the types accepted.
         'attachment_kb' => 4096,
         'attachment_types' => ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
-    ],
-
-    /*
-     * USD per million tokens, to estimate cost: model => [input, output].
-     * "*" is used for models not listed. Check your provider's prices.
-     */
-    'pricing' => [
-        'anthropic/claude-sonnet-5.5' => [2.00, 10.00],
-        'anthropic/claude-haiku-5.5' => [0.10, 0.50],
-        'openai/gpt-6.2-sol' => [2.00, 10.00],
-        'google/gemini-4-hydrogen' => [1.50, 7.50],
-        'meta/muse-ember-1.1:free' => [0.00, 0.00],
-        '*' => [4.00, 20.00],
     ],
 
     'guard' => [
         // A short, cheap check of each message before the assistant answers it: is it about running the store?
         'topic_check' => (bool) env('AI_ASSISTANT_TOPIC_CHECK', true),
         // The model for that check (null: the default model). A small one is enough.
-        'topic_model' => ['provider' => env('AI_ASSISTANT_TOPIC_PROVIDER', 'openrouter'), 'model' => env('AI_ASSISTANT_TOPIC_MODEL', 'anthropic/claude-haiku-5.5')],
+        'topic_model' => ['provider' => env('AI_ASSISTANT_TOPIC_PROVIDER', 'openrouter'), 'model' => env('AI_ASSISTANT_TOPIC_MODEL', 'meta/muse-ember-1.1:free')],
     ],
 
     'templates' => [

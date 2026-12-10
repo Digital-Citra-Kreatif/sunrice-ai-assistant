@@ -6,12 +6,12 @@ import {
     SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useBreadcrumbs,
 } from '@imajiner/admin-sdk/ui';
 import { ChangeCard } from '../components/ChangeCard';
-import { type Change, compact, money, request } from '../lib';
+import { type Change, compact, request } from '../lib';
 
 type Row = {
     id: number; user: string | null; user_id: number | null; ip: string | null; status: string; provider: string | null; model: string | null;
     requested_model: string | null; fallback: number | null; prompt: string | null; error: string | null; tokens_in: number; tokens_out: number;
-    cost: number; latency_ms: number | null; created_at: string;
+    latency_ms: number | null; created_at: string;
 };
 type Detail = Row & { user_agent: string | null; conversation_id: string | null; response: string | null; tool_calls: unknown[]; changes: Change[] };
 type Filters = { status?: string; user?: number; model?: string; search?: string; from?: string; to?: string };
@@ -45,8 +45,8 @@ export default function Logs({ filters, requests, users, models, keepDays }: Pro
     return (
         <div>
             <PageHeader title={t('AI assistant log')}
-                description={keepDays ? t('Every request to the assistant: who asked, what it answered, the tools it used and what it cost. Kept for :days days.', { days: keepDays }) : t('Every request to the assistant: who asked, what it answered, the tools it used and what it cost.')}
-                menu={[{ label: t('Usage and spend'), href: adminUrl('ai-assistant/usage') }, { label: t('Open the assistant'), href: adminUrl('ai-assistant') }]} />
+                description={keepDays ? t('Every request to the assistant: who asked, what it answered, the tools it used and the tokens used. Kept for :days days.', { days: keepDays }) : t('Every request to the assistant: who asked, what it answered, the tools it used and the tokens used.')}
+                menu={[{ label: t('Usage'), href: adminUrl('ai-assistant/usage') }, { label: t('Open the assistant'), href: adminUrl('ai-assistant') }]} />
             <Card>
                 <CardContent>
                     <div className="aia:flex aia:flex-wrap aia:items-center aia:gap-2 aia:mb-3">
@@ -73,13 +73,12 @@ export default function Logs({ filters, requests, users, models, keepDays }: Pro
                                 <TableHead>{t('Status')}</TableHead>
                                 <TableHead>{t('Model')}</TableHead>
                                 <TableHead className="aia:text-right">{t('Tokens')}</TableHead>
-                                <TableHead className="aia:text-right">{t('Cost')}</TableHead>
                                 <TableHead className="aia:text-right">{t('Time')}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {requests.data.length === 0 && (
-                                <TableRow><TableCell colSpan={8} className="aia:py-10 aia:text-center aia:text-muted-foreground">{t('Nothing logged yet.')}</TableCell></TableRow>
+                                <TableRow><TableCell colSpan={7} className="aia:py-10 aia:text-center aia:text-muted-foreground">{t('Nothing logged yet.')}</TableCell></TableRow>
                             )}
                             {requests.data.map((r, index) => (
                                 <TableRow key={r.id} className="sunrice-row-in aia:cursor-pointer" style={{ '--i': index } as CSSProperties} onClick={() => show(r.id)}>
@@ -98,7 +97,6 @@ export default function Logs({ filters, requests, users, models, keepDays }: Pro
                                         {(r.fallback ?? 0) > 0 && <div className="aia:text-amber-600">{t('fallback #:n', { n: r.fallback ?? 0 })}</div>}
                                     </TableCell>
                                     <TableCell className="aia:text-right aia:tabular-nums">{compact(r.tokens_in)} / {compact(r.tokens_out)}</TableCell>
-                                    <TableCell className="aia:text-right aia:tabular-nums">{money(r.cost)}</TableCell>
                                     <TableCell className="aia:text-right aia:tabular-nums aia:text-muted-foreground">{r.latency_ms ? `${(r.latency_ms / 1000).toFixed(1)}s` : '—'}</TableCell>
                                 </TableRow>
                             ))}
@@ -145,7 +143,6 @@ function DetailView({ detail }: { detail: Detail }) {
         [t('Model'), `${detail.model ?? '—'}${detail.requested_model && detail.requested_model !== `${detail.provider}:${detail.model}` ? ` (${t('asked for :model', { model: detail.requested_model })})` : ''}`],
         [t('Fallback'), detail.fallback ? t('yes, #:n in the chain', { n: detail.fallback }) : t('no')],
         [t('Tokens in / out'), `${detail.tokens_in} / ${detail.tokens_out}`],
-        [t('Estimated cost'), money(detail.cost)],
         [t('Latency'), detail.latency_ms ? `${detail.latency_ms} ms` : '—'],
         [t('Conversation'), detail.conversation_id ?? '—'],
     ];

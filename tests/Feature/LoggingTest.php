@@ -13,15 +13,14 @@ use Sunrice\AiAssistant\Agent\StoreAssistant;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Models\AssistantRequest;
 
-it('logs tokens and the estimated cost', function () {
-    config(['ai-assistant.pricing' => ['meta/muse-ember-1.1:free' => [2.00, 10.00]]]);
+it('logs tokens without estimating cost', function () {
     StoreAssistant::fake([new TextResponse('Hello', new TextUsage(1000, 500), new Meta)]);
     admin('ai-assistant.use');
 
     $this->post('/admin/ai-assistant/chat', chatBody('Hi'))->streamedContent();
 
     $log = AssistantRequest::query()->sole();
-    expect($log->tokens_in)->toBe(1000)->and($log->tokens_out)->toBe(500)->and((float) $log->cost)->toBe(0.007);
+    expect($log->tokens_in)->toBe(1000)->and($log->tokens_out)->toBe(500);
 });
 
 it('fails over to the next model and logs which one served', function () {
@@ -133,8 +132,23 @@ it('shows the log and one request\'s details to those who may see them', functio
     $this->post('/admin/ai-assistant/chat', chatBody('Hi'))->streamedContent();
     $id = AssistantRequest::query()->sole()->id;
 
-    $this->get('/admin/ai-assistant/logs?status=ok')->assertOk()->assertInertia(fn ($page) => $page->has('requests.data', 1)->where('requests.data.0.prompt', 'Hi'));
-    $this->getJson("/admin/ai-assistant/logs/{$id}")->assertOk()->assertJsonPath('response', 'Hello there')->assertJsonPath('user_agent', 'Symfony');
+    $this->get('/admin/ai-assistant/logs?status=ok')->assertOk()->assertInertia(fn ($page) => $page
+        ->has('requests.data', 1)
+        ->where('requests.data.0.prompt', 'Hi')
+        ->missing('requests.data.0.cost'));
+    $this->getJson("/admin/ai-assistant/logs/{$id}")->assertOk()
+        ->assertJsonPath('response', 'Hello there')
+        ->assertJsonPath('user_agent', 'Symfony')
+        ->assertJsonMissingPath('cost');
+    $this->get('/admin/ai-assistant/usage')->assertOk()->assertInertia(fn ($page) => $page
+        ->where('usage.today.requests', 1)
+        ->missing('usage.today.cost')
+        ->missing('usage.month.cost')
+        ->missing('usage.limits.user_daily_cost')
+        ->missing('usage.limits.monthly_cost')
+        ->missing('days.0.cost')
+        ->missing('byUser.0.cost')
+        ->missing('byModel.0.cost'));
 });
 
 it('prunes log entries older than the retention period', function () {
