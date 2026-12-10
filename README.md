@@ -29,17 +29,10 @@ An AI assistant inside the Sunrice admin for a Sunrice Commerce store. Admins as
 
 ## Install
 
-The package is installed from its Git repository, like the starter themes:
-
-```json
-// composer.json
-"repositories": [
-    { "type": "vcs", "url": "git@github.com:Digital-Citra-Kreatif/sunrice-ai-assistant.git", "no-api": true }
-]
-```
+Install from [Packagist](https://packagist.org/packages/sunrice/ai-assistant):
 
 ```bash
-composer require sunrice/ai-assistant:dev-main
+composer require sunrice/ai-assistant:dev-main   # or sunrice/ai-assistant once a release tag is published
 php artisan migrate                  # its tables, and laravel/ai's conversation tables when missing
 php artisan vendor:publish --tag=ai-assistant-config           # config/ai-assistant.php, to read and change the settings
 php artisan vendor:publish --tag=ai-assistant-assets --force   # the admin page's JS/CSS (also published with laravel-assets)
