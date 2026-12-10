@@ -184,3 +184,26 @@ it('takes a confirmed call with an empty argument added as the same call, and ru
     expect(useTool('cms_publish_entry', ['id' => $product->entry_id, 'published_at' => '', 'locale' => null, 'confirm' => true]))->toHaveKey('changed', true)
         ->and($product->fresh()->hasUnpublishedChanges())->toBeFalse();
 });
+
+it('titles the change card in plain past tense, never with a tool name', function () {
+    $id = product()->entry_id;
+    $label = app(ConfirmLabel::class);
+
+    expect($label->done('cms_trash_entry', ['id' => $id], 'trash'))->toBe('Moved to trash: product “Sofa Oslo”')
+        ->and($label->done('cms_trash_entry', ['id' => $id, 'restore' => true], 'restore'))->toBe('Restored from trash: product “Sofa Oslo”')
+        ->and($label->done('cms_publish_entry', ['id' => $id], 'publish'))->toBe('Published: product “Sofa Oslo”')
+        ->and($label->done('cms_unpublish_entry', ['id' => $id], null))->toBe('Unpublished: product “Sofa Oslo”')
+        ->and($label->done('cms_save_entry', ['id' => $id], null))->toBe('Updated: product “Sofa Oslo”')
+        ->and($label->done('code_backups', ['action' => 'restore', 'id' => '2026-12-01'], 'restore'))->toBe('Restored backup: “2026-12-01”')
+        ->and($label->done('cms_trash_entry', ['id' => $id, 'restore' => true], 'restore', 'id'))->toBe('Dipulihkan dari sampah: product “Sofa Oslo”')
+        ->and($label->done('cms_trash_entry', ['id' => $id], 'trash', 'id'))->toBe('Dipindahkan ke sampah: product “Sofa Oslo”')
+        ->and($label->done('cms_publish_entry', ['id' => $id], 'publish', 'id'))->toBe('Diterbitkan: product “Sofa Oslo”');
+});
+
+it('falls back to "Changed: …" for a tool it does not know', function () {
+    $label = app(ConfirmLabel::class);
+
+    expect($label->done('commerce_sync_widgets', [], null, 'en', 'Header menu'))->toBe('Changed: “Header menu”')
+        ->and($label->done('commerce_sync_widgets', [], null, 'id'))->toBe('Diubah:')
+        ->and($label->done('commerce_sync_widgets', [], null))->not->toContain('sync')->not->toContain('_');
+});

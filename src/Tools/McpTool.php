@@ -151,7 +151,7 @@ final class McpTool extends AssistantTool
         $data = $result->data;
         $named = is_array($data) ? ($data['title'] ?? $data['name'] ?? $data['label'] ?? null) : null;
         $labels = $labels !== '' ? $labels : (is_string($named) ? Str::limit($named, 80) : '');
-        $label = $this->title().($labels !== '' ? ': '.$labels : '');
+        $label = app(ConfirmLabel::class)->done($this->name(), $arguments, $this->policy->asksFirst($this->name(), $arguments), app(AssistantContext::class)->language, $labels);
         $undoable = ! $this->policy->irreversible($this->name());
         $url = is_array($data) && is_string($data['url'] ?? null) ? $data['url'] : null;
         // A CMS entry saved as a draft isn't on the site yet.
@@ -227,14 +227,6 @@ final class McpTool extends AssistantTool
         };
 
         return "Move {$what} to the trash? It is not deleted permanently: it can be restored from the trash, or with Undo on the change card.";
-    }
-
-    /** "cms_save_entry" → "Save entry". */
-    private function title(): string
-    {
-        $words = preg_replace('/^(commerce|cms|account)_/', '', $this->name()) ?? $this->name();
-
-        return Str::ucfirst(str_replace('_', ' ', $words));
     }
 
     /**

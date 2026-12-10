@@ -42,6 +42,46 @@ final class ConfirmLabel
     }
 
     /**
+     * The change card's title once it has happened, in the same words as
+     * the Confirm card but past tense: "Moved to trash: page “About us”",
+     * "Restored from trash: …", "Published: …", "Unpublished: …",
+     * "Updated: …", "Restored backup: “…”". A tool it doesn't know reads
+     * "Changed: <what it touched>", never the tool name.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @param  string  $names  what the change touched (activity labels), when the call itself doesn't say
+     */
+    public function done(string $tool, array $arguments, ?string $kind, string $language = 'en', string $names = ''): string
+    {
+        $id = $language === 'id';
+        $action = is_string($arguments['action'] ?? null) ? strtolower($arguments['action']) : '';
+        $verb = match (true) {
+            $kind === 'restore' && $tool === 'code_backups' => $id ? 'Cadangan dipulihkan' : 'Restored backup',
+            $kind === 'restore' => $id ? 'Dipulihkan dari sampah' : 'Restored from trash',
+            $kind === 'trash' => $id ? 'Dipindahkan ke sampah' : 'Moved to trash',
+            $kind === 'publish' => $id ? 'Diterbitkan' : 'Published',
+            preg_match('/unpublish/', strtolower($tool).' '.$action) === 1 => $id ? 'Tidak lagi diterbitkan' : 'Unpublished',
+            preg_match('/(^|_)(save|update|edit|set|write|rename|reorder)(_|$)/', $tool) === 1 => $id ? 'Diperbarui' : 'Updated',
+            default => $id ? 'Diubah' : 'Changed',
+        };
+
+        if ($tool === 'code_backups') {
+            $what = ['', is_string($arguments['id'] ?? null) ? $arguments['id'] : null];
+        } else {
+            $what = $this->what($tool, $arguments);
+            $title = $arguments['title'] ?? null;
+            if (($what === null || $what[1] === null || $what[1] === '') && is_string($title) && $title !== '') {
+                $what = [$what[0] ?? $this->collection($arguments['collection'] ?? null) ?? '', $title];
+            }
+        }
+        if (($what === null || $what[1] === null || $what[1] === '') && $names !== '') {
+            $what = [$what[0] ?? '', $names];
+        }
+
+        return $this->trashing($verb, $what, '');
+    }
+
+    /**
      * "Restore from trash: page “About us”" ("Restore backup: “…”" for code backups).
      *
      * @param  array<string, mixed>  $arguments
