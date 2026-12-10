@@ -99,7 +99,7 @@ final class McpTool extends AssistantTool
             }
             // The admin's Confirm on the card for exactly this call is what counts, whether or not the model also sent confirm: true.
             if (! $gate->consume($user, $this->name(), $arguments)) {
-                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $this->trashWhat($arguments)), $arguments);
+                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $this->trashWhat($arguments), $this->confirmTitle($arguments)), $arguments);
             }
         } elseif ($user instanceof Authenticatable) {
             // Only the admin confirms, on the card: a call matching a card they confirmed runs (confirm: true),
@@ -119,7 +119,7 @@ final class McpTool extends AssistantTool
 
         if (! $result->ok && $journal->isEmpty()) {
             if ($user instanceof Authenticatable && ConfirmationGate::asksToConfirm($result->error)) {
-                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, (string) $result->error), $arguments);
+                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, (string) $result->error, $this->confirmTitle($arguments, $result->error)), $arguments);
             }
             throw new ToolRefusal((string) $result->error);
         }
@@ -152,7 +152,7 @@ final class McpTool extends AssistantTool
     }
 
     /**
-     * @param  array{id: string, tool: string, what: string, status: string}  $card
+     * @param  array{id: string, tool: string, what: string, title?: string, status: string}  $card
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>
      */
@@ -162,12 +162,17 @@ final class McpTool extends AssistantTool
 
         return [
             'needs_confirmation' => true,
-            'what' => $card['what'],
-            'confirmation' => $card,
             // The card is for exactly these arguments: one added after Confirm (even a default) makes it another call.
             'call_after_confirm' => [...$arguments, 'confirm' => true],
-            'note' => 'Nothing was done yet. The admin now sees a card with Confirm and Cancel for exactly this call. Tell them in one sentence what will happen and stop. After they press Confirm you get a message saying so: then call this tool again with exactly the arguments in call_after_confirm, nothing added or left out.',
+            'note' => 'Nothing done yet. The admin already sees a Confirm/Cancel card for this call: don\'t ask again or explain; reply with nothing (or one short line, no question) and stop. After their Confirm message, call this tool again with exactly call_after_confirm.',
+            'confirmation' => $card,
         ];
+    }
+
+    /** @param  array<string, mixed>  $arguments */
+    private function confirmTitle(array $arguments, ?string $error = null): string
+    {
+        return app(ConfirmLabel::class)->for($this->name(), $arguments, $error, app(AssistantContext::class)->language);
     }
 
     /**

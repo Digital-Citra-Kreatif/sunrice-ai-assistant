@@ -85,7 +85,7 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `default` | The default tier key from `tiers` (`AI_ASSISTANT_TIER`, default `general`). |
 | `tiers` | Named tiers as plain PHP arrays (`label`, `provider`, `model`, `fallbacks`). Admins only ever see tier labels—never model names. With one tier configured, the tier picker is hidden. Fallbacks may mix providers (e.g. `meta` first, `openrouter` as fallback) and are tried in order on outage, rate limit or out-of-credit before the first streamed token. The log (behind `ai-assistant.logs.view`) records the real provider and model. |
 | `timeout`, `max_steps` | Seconds per provider call, and the most tool rounds per reply. |
-| `tools` | MCP exclusions (`except`), write-tool permission areas (`areas`), irreversible tools without Undo (`irreversible`), confirmation expiry (`confirm_minutes`), and whether raw tool-call cards show in chat (`show_calls`, default `false`). |
+| `tools` | MCP exclusions (`except`), tools sent with every request (`core`), the groups `find_tools` loads (`groups`), write-tool permission areas (`areas`), irreversible tools without Undo (`irreversible`), confirmation expiry (`confirm_minutes`), and whether raw tool-call cards show in chat (`show_calls`, default `false`). |
 | `limits` | Tokens per reply, per-minute rate, per-admin daily tokens, store-wide monthly tokens. `null` turns a limit off. |
 | `attachments` | Files attached in the chat: types, files and size per message, size per file, how much text the model gets per file, which models take images and PDFs, and the private disk they are kept on. |
 | `guard` | The cheap topic check before each request: on/off, and its provider and model. |
@@ -111,6 +111,8 @@ These permissions only decide what the assistant may attempt. Each tool then run
 ## What the assistant can do
 
 The assistant builds its toolset at runtime from the **Sunrice MCP registry** (every tool and the combined instructions that Sunrice Admin, CMS, Commerce and other installed plugins register), plus its own theme template and stylesheet tools. New MCP tools added by plugins appear automatically.
+
+To keep input tokens low, each request sends only a small core set (`tools.core`) and `find_tools`. When the model needs more, `find_tools` loads a group (products, orders, content, media, design, settings, other; `tools.groups`) or the tools matching a search, with the parts of the tools guide that cover them. Loaded tools and tools already called stay available for the rest of the conversation. Tool results from earlier turns are shortened before they go back to the model. Permissions are unchanged: `find_tools` only lists tools this admin may use, and every tool still checks when it runs.
 
 Every change:
 

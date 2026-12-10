@@ -16,7 +16,8 @@ function trashConfirmed(string $tool, array $arguments): array
 {
     $asked = useTool($tool, $arguments);
     expect($asked['needs_confirmation'] ?? null)->toBeTrue()
-        ->and($asked['what'])->toContain('trash')->toContain('restored');
+        ->and($asked['confirmation']['what'])->toContain('trash')->toContain('restored')
+        ->and($asked['confirmation']['title'])->toStartWith('Move to trash: ')->not->toContain('_');
     test()->postJson("/admin/ai-assistant/confirmations/{$asked['confirmation']['id']}/approve")->assertOk();
 
     return useTool($tool, [...$arguments, 'confirm' => true]);

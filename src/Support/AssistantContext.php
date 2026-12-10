@@ -15,6 +15,9 @@ final class AssistantContext
 {
     public ?int $requestId = null;
 
+    /** The reply language: "en" or "id". */
+    public string $language = 'en';
+
     public ?string $conversationId = null;
 
     public ?Authorizable $user = null;

@@ -28,11 +28,11 @@ final class ConfirmationGate
      * A card for this call, waiting for the admin.
      *
      * @param  array<string, mixed>  $arguments
-     * @return array{id: string, tool: string, what: string, status: string}
+     * @return array{id: string, tool: string, what: string, title?: string, status: string}
      */
-    public function request(Authenticatable $user, string $tool, array $arguments, string $what): array
+    public function request(Authenticatable $user, string $tool, array $arguments, string $what, ?string $title = null): array
     {
-        $card = ['id' => self::id($tool, $arguments), 'tool' => $tool, 'what' => $what, 'status' => self::PENDING];
+        $card = ['id' => self::id($tool, $arguments), 'tool' => $tool, 'what' => $what, 'title' => $title ?? $what, 'status' => self::PENDING];
         // Asked again (the call without confirm) after the admin pressed Confirm: the approval stands.
         $existing = $this->find($user, $card['id']);
         if ($existing !== null && $existing['status'] === self::APPROVED) {
@@ -46,7 +46,7 @@ final class ConfirmationGate
     /**
      * The card, if it's the admin's.
      *
-     * @return array{id: string, tool: string, what: string, status: string}|null
+     * @return array{id: string, tool: string, what: string, title?: string, status: string}|null
      */
     public function find(Authenticatable $user, string $id): ?array
     {
@@ -58,7 +58,7 @@ final class ConfirmationGate
     /**
      * The admin's answer on the card: approve or cancel a card still waiting.
      *
-     * @return array{id: string, tool: string, what: string, status: string}|null
+     * @return array{id: string, tool: string, what: string, title?: string, status: string}|null
      */
     public function answer(Authenticatable $user, string $id, bool $approve): ?array
     {
@@ -129,7 +129,7 @@ final class ConfirmationGate
         return array_map(self::sorted(...), $value);
     }
 
-    /** @param  array{id: string, tool: string, what: string, status: string}  $card */
+    /** @param  array{id: string, tool: string, what: string, title?: string, status: string}  $card */
     private function put(Authenticatable $user, array $card): void
     {
         Cache::put(self::key($user, $card['id']), $card, now()->addMinutes(max(1, (int) config('ai-assistant.tools.confirm_minutes', 30))));

@@ -19,7 +19,7 @@ export type Change = {
 export type Tier = { key: string; label: string; available: boolean };
 
 /** A card asking the admin before a tool that needs confirming runs. */
-export type Confirmation = { id: string; tool: string; what: string; status: 'pending' | 'approved' | 'cancelled' | 'used' | 'expired' | string };
+export type Confirmation = { id: string; tool: string; what: string; title?: string; status: 'pending' | 'approved' | 'cancelled' | 'used' | 'expired' | string };
 
 export type Totals = { tokens: number; requests: number };
 

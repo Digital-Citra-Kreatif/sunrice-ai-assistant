@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\AiAssistant\Http\Stream;
 
 use Generator;
+use Illuminate\Support\Str;
 use Laravel\Ai\Exceptions\InsufficientCreditsException;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
@@ -13,6 +14,9 @@ use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Streaming\Events\StreamEvent;
 use Laravel\Ai\Streaming\Events\TextDelta;
 use Laravel\Ai\Streaming\Events\TextEnd;
+use Laravel\Ai\Streaming\Events\ToolCall;
+use Laravel\Ai\Streaming\Events\ToolInputStart;
+use Laravel\Ai\Streaming\Events\ToolResult;
 use Laravel\Ai\Streaming\Protocols\VercelDataProtocol;
 use Sunrice\AiAssistant\Guard\Redactor;
 use Sunrice\AiAssistant\Support\AssistantContext;
@@ -22,6 +26,11 @@ use Sunrice\AiAssistant\Support\AssistantContext;
  * reply's text checked for secrets before it leaves (held back to the
  * last space, so a key split across chunks is still caught), and the
  * conversation and log ids in the message metadata.
+ *
+ * A step's text is held back at first: text followed by a tool call is
+ * the model narrating its steps ("First I'll look up…") and is dropped;
+ * past HOLD_CHARS it is the answer and streams. After a Confirm card the
+ * card asks: the text is cut to one short line, none if it asks again.
  */
 class AssistantProtocol extends VercelDataProtocol
 {
@@ -42,15 +51,49 @@ class AssistantProtocol extends VercelDataProtocol
         yield from parent::parts($response);
     }
 
+    /** Characters of a step's text held back until it's clear it isn't narration before a tool call. */
+    public const HOLD_CHARS = 280;
+
+    /** @var array<string, string> a step's text held back, by text part id */
+    protected array $narration = [];
+
+    /** @var array<string, true> text parts past the hold, streaming */
+    protected array $live = [];
+
+    /** Whether this reply showed a Confirm card. */
+    protected bool $confirmShown = false;
+
     protected function mapEvent(StreamEvent $event): ?array
     {
-        if ($event instanceof TextDelta) {
-            $buffer = ($this->held[$event->messageId] ?? '').$event->delta;
-            $cut = self::safeCut($buffer);
-            $this->held[$event->messageId] = substr($buffer, $cut);
-            $out = Redactor::text(substr($buffer, 0, $cut));
+        if ($event instanceof ToolInputStart || $event instanceof ToolCall) {
+            // The text so far in this step leads to a tool call: narration.
+            $this->narration = [];
+        }
+        if ($event instanceof ToolResult && is_string($event->toolResult->result) && str_contains($event->toolResult->result, '"needs_confirmation":true')) {
+            $this->confirmShown = true;
+        }
+        if ($event instanceof TextDelta && ! isset($this->live[$event->messageId])) {
+            $held = ($this->narration[$event->messageId] ?? '').$event->delta;
+            if ($this->confirmShown || mb_strlen($held) <= self::HOLD_CHARS) {
+                $this->narration[$event->messageId] = $held;
 
-            return $out === '' ? null : ['type' => 'text-delta', 'id' => $event->messageId, 'delta' => $out];
+                return null;
+            }
+            unset($this->narration[$event->messageId]);
+            $this->live[$event->messageId] = true;
+
+            return $this->textDelta($event->messageId, $held);
+        }
+        if ($event instanceof TextDelta) {
+            return $this->textDelta($event->messageId, $event->delta);
+        }
+        if ($event instanceof TextEnd && isset($this->narration[$event->messageId])) {
+            $text = $this->narration[$event->messageId];
+            unset($this->narration[$event->messageId]);
+            $text = $this->confirmShown ? self::afterConfirmCard($text) : $text;
+            if ($text !== '' && ($part = $this->textDelta($event->messageId, $text)) !== null) {
+                $this->pending[] = $part;
+            }
         }
         if ($event instanceof TextEnd && ($this->held[$event->messageId] ?? '') !== '') {
             // The rest of the text goes out before its end; mapEvent returns one part, so send the rest as part of the end.
@@ -64,6 +107,38 @@ class AssistantProtocol extends VercelDataProtocol
 
     /** @var list<array<string, mixed>> parts to send before the next one */
     protected array $pending = [];
+
+    /**
+     * Text going out, checked for secrets: held back to the last space.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function textDelta(string $id, string $delta): ?array
+    {
+        $buffer = ($this->held[$id] ?? '').$delta;
+        $cut = self::safeCut($buffer);
+        $this->held[$id] = substr($buffer, $cut);
+        $out = Redactor::text(substr($buffer, 0, $cut));
+
+        return $out === '' ? null : ['type' => 'text-delta', 'id' => $id, 'delta' => $out];
+    }
+
+    /**
+     * The reply after a Confirm card: the card already asks, so nothing
+     * that asks again, and at most one short line.
+     */
+    public static function afterConfirmCard(string $text): string
+    {
+        $line = trim((string) strtok(trim($text), "\n"));
+        if ($line === '' || str_contains($line, '?')) {
+            return '';
+        }
+        if (mb_strlen($line) > 140 && preg_match('/^.{20,140}?[.!](\s|$)/u', $line, $m) === 1) {
+            $line = trim($m[0]);
+        }
+
+        return Str::limit($line, 140);
+    }
 
     protected function yieldPart(array $part): Generator
     {

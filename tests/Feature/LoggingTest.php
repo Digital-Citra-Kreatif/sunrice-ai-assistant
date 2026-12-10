@@ -80,6 +80,9 @@ it('does not fail over once a changing tool ran', function () {
     StoreAssistant::fake(function (string $prompt, $attachments, $provider) use (&$calls, $product) {
         $calls++;
         if ($calls === 1) {
+            return new ToolCall('call_0', 'find_tools', ['groups' => ['content']]);
+        }
+        if ($calls === 2) {
             return new ToolCall('call_1', 'cms_save_entry', ['id' => $product->entry_id, 'title' => 'Rak Buku Jati']);
         }
         throw RateLimitedException::forProvider('openrouter');
@@ -108,6 +111,7 @@ it('runs tools in a chat, logs the calls, and streams the change card', function
     superAdmin();
     $product = product('Rak Buku');
     StoreAssistant::fake([
+        new ToolCall('call_0', 'find_tools', ['groups' => ['content']]),
         new ToolCall('call_1', 'cms_save_entry', ['id' => $product->entry_id, 'title' => 'Rak Buku Jati', 'publish' => true]),
         'I renamed it to Rak Buku Jati.',
     ]);
@@ -117,7 +121,7 @@ it('runs tools in a chat, logs the calls, and streams the change card', function
     expect($body)->toContain('"type":"tool-input-available"')->toContain('"type":"tool-output-available"')->toContain('change_id')
         ->and(streamedText($body))->toBe('I renamed it to Rak Buku Jati.');
     $log = AssistantRequest::query()->sole();
-    expect($log->tool_calls)->toHaveCount(1)->and($log->tool_calls[0]['name'])->toBe('cms_save_entry')->and($log->tool_calls[0]['ok'])->toBeTrue();
+    expect($log->tool_calls)->toHaveCount(2)->and($log->tool_calls[1]['name'])->toBe('cms_save_entry')->and($log->tool_calls[1]['ok'])->toBeTrue();
     $change = AssistantChange::query()->sole();
     expect($change->request_id)->toBe($log->id)->and($change->conversation_id)->toBe($log->conversation_id);
 

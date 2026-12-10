@@ -59,6 +59,7 @@ final class ChatController
         }
         $text = trim((string) $message->content);
         $language = TopicGuard::language($text, app()->getLocale());
+        $context->language = $language;
         $conversationId = $request->input('conversation_id');
         if (is_string($conversationId) && ! $this->owns($user, $conversationId)) {
             abort(404);

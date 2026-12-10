@@ -121,6 +121,23 @@ return [
         'except' => ['run_command', 'read_error_log'],
 
         /*
+         * Sent with every request (with find_tools). Every tool definition
+         * costs input tokens on every step, so the rest wait until
+         * find_tools loads their group; then they stay for the conversation.
+         */
+        'core' => ['commerce_get_store_info', 'commerce_list_products', 'commerce_get_product', 'commerce_update_product', 'cms_list_entries', 'cms_trash_entry'],
+
+        // The groups find_tools loads: name patterns (fnmatch), first match wins. Tools no group claims are in "other".
+        'groups' => [
+            'products' => ['commerce_*product*', 'commerce_adjust_stock', 'commerce_*voucher*', 'commerce_*flash_sale*', 'commerce_*pricing_rule*'],
+            'orders' => ['commerce_*order*', 'commerce_*payment*', 'commerce_*customer*', 'commerce_quote_shipping', 'commerce_sales_report'],
+            'design' => ['*template*', '*stylesheet*', 'commerce_get_storefront_guide', 'code_backups', 'cms_render_page'],
+            'content' => ['cms_*'],
+            'media' => ['*media*', 'request_upload', 'save_attachment'],
+            'settings' => ['*settings*', 'commerce_set_store_feature', 'commerce_get_store_info', 'get_panel_info', '*record*', 'run_action', 'get_activity', 'read_docs'],
+        ],
+
+        /*
          * The area each changing tool belongs to: the admin needs the area's
          * assistant permission (ai-assistant.edit.{area}). Names, or a prefix
          * ending in "*". Exact names win over prefixes. Entry tools
