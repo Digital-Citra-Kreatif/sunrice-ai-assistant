@@ -129,14 +129,23 @@ it('doesn\'t topic-check the message the chat sends after Confirm, once', functi
         ->and(streamedText($this->post('/admin/ai-assistant/chat', chatBody('Confirmed, go ahead.'))->streamedContent()))->toContain('store');
 });
 
-it('tells the model the exact call to repeat, and keeps the approval if it asks again first', function () {
+it('tells the model the exact call to repeat', function () {
     $before = wishlistOn();
     $asked = useTool('commerce_set_store_feature', ['feature' => 'wishlist', 'on' => ! $before]);
     expect($asked['call_after_confirm'])->toBe(['feature' => 'wishlist', 'on' => ! $before, 'confirm' => true]);
     $this->postJson("/admin/ai-assistant/confirmations/{$asked['confirmation']['id']}/approve")->assertOk();
 
-    // The model calls once more without confirm: the card stays approved.
-    expect(useTool('commerce_set_store_feature', ['feature' => 'wishlist', 'on' => ! $before])['confirmation']['status'])->toBe('approved');
     expect(useTool('commerce_set_store_feature', $asked['call_after_confirm'])['changed'])->toBeTrue()
         ->and(wishlistOn())->toBe(! $before);
+});
+
+it('runs the confirmed call even when the model leaves out confirm: true', function () {
+    $before = wishlistOn();
+    $asked = useTool('commerce_set_store_feature', ['feature' => 'wishlist', 'on' => ! $before]);
+    $this->postJson("/admin/ai-assistant/confirmations/{$asked['confirmation']['id']}/approve")->assertOk();
+
+    expect(useTool('commerce_set_store_feature', ['feature' => 'wishlist', 'on' => ! $before])['changed'] ?? null)->toBeTrue()
+        ->and(wishlistOn())->toBe(! $before)
+        // Used up: the same call asks again.
+        ->and(useTool('commerce_set_store_feature', ['feature' => 'wishlist', 'on' => $before]))->toHaveKey('needs_confirmation', true);
 });

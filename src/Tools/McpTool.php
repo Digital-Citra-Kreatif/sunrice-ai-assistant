@@ -89,7 +89,6 @@ final class McpTool extends AssistantTool
         $gate = app(ConfirmationGate::class);
         if ($this->policy->trashes($this->name(), $arguments)) {
             // Into the trash only after the admin's own Confirm on the card for exactly this call.
-            $confirmed = filter_var($arguments['confirm'] ?? false, FILTER_VALIDATE_BOOL);
             unset($arguments['confirm']);
             // "restore": false is the same call as no restore (only true restores): models add it on the confirmed call.
             if (($arguments['restore'] ?? null) === false) {
@@ -98,12 +97,20 @@ final class McpTool extends AssistantTool
             if (! $user instanceof Authenticatable) {
                 throw new ToolRefusal(ToolPolicy::NEVER_DELETE);
             }
-            if (! $confirmed || ! $gate->consume($user, $this->name(), $arguments)) {
+            // The admin's Confirm on the card for exactly this call is what counts, whether or not the model also sent confirm: true.
+            if (! $gate->consume($user, $this->name(), $arguments)) {
                 return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $this->trashWhat($arguments)), $arguments);
             }
-        } elseif (array_key_exists('confirm', $arguments) && filter_var($arguments['confirm'], FILTER_VALIDATE_BOOL)
-            && ! ($user instanceof Authenticatable && $gate->consume($user, $this->name(), $arguments))) {
-            // Only the admin confirms, on the card: without their Confirm the tool asks again.
+        } elseif ($user instanceof Authenticatable) {
+            // Only the admin confirms, on the card: a call matching a card they confirmed runs (confirm: true),
+            // any other confirm: true from the model is dropped, and the tool asks again.
+            $approved = $gate->consume($user, $this->name(), $arguments);
+            if ($approved) {
+                $arguments['confirm'] = true;
+            } elseif (array_key_exists('confirm', $arguments) && filter_var($arguments['confirm'], FILTER_VALIDATE_BOOL)) {
+                $arguments['confirm'] = false;
+            }
+        } elseif (array_key_exists('confirm', $arguments)) {
             $arguments['confirm'] = false;
         }
 
