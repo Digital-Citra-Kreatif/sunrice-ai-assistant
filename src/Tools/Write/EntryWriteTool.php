@@ -35,7 +35,7 @@ abstract class EntryWriteTool extends AssistantTool
         return 'Entry';
     }
 
-    public function schema(JsonSchema $schema): array
+    protected function parameters(JsonSchema $schema): array
     {
         return [
             'id' => $schema->integer()->description('The entry id.')->required(),
@@ -77,7 +77,7 @@ abstract class EntryWriteTool extends AssistantTool
 
         $after = EntrySnapshot::of($translation);
         if ($after === $before) {
-            return ['saved' => true, 'changed' => false, 'note' => 'Nothing changed.'];
+            return ['saved' => true, 'changed' => false, 'note' => 'Nothing changed: no field was sent, or the values sent are the ones it already has. Fields go in "data" as JSON text, e.g. {"excerpt": "New text"}; title and slug are their own parameters.'];
         }
         $rows = Diff::rows(EntrySnapshot::visible($before), EntrySnapshot::visible($after));
         $title = (string) ($after['draft']['title'] ?? $before['draft']['title'] ?? '#'.$entry->id);

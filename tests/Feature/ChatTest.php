@@ -30,3 +30,27 @@ it('streams a reply in the Vercel UI message stream protocol and logs the reques
         ->and($log->conversation_id)->not->toBeNull()
         ->and($log->latency_ms)->toBeInt();
 });
+
+it('returns the admin\'s usage with the chat list, so the sidebar updates after each reply', function () {
+    $user = superAdmin();
+    AssistantRequest::query()->create(['user_id' => $user->id, 'status' => AssistantRequest::OK, 'tokens_in' => 1200, 'tokens_out' => 300, 'cost' => 0.25]);
+
+    $this->getJson('/admin/ai-assistant/conversations')->assertOk()
+        ->assertJsonPath('usage.today.tokens', 1500)
+        ->assertJsonPath('usage.today.requests', 1)
+        ->assertJsonPath('usage.limits.per_minute', 10);
+});
+
+it('reads the fallback list from AI_ASSISTANT_FALLBACKS', function (?string $value, array $expected) {
+    $value === null ? putenv('AI_ASSISTANT_FALLBACKS') : putenv("AI_ASSISTANT_FALLBACKS={$value}");
+    try {
+        $config = require dirname(__DIR__, 2).'/config/ai-assistant.php';
+        expect($config['fallbacks'])->toBe($expected);
+    } finally {
+        putenv('AI_ASSISTANT_FALLBACKS');
+    }
+})->with([
+    'default' => [null, [['provider' => 'openrouter', 'model' => 'openai/gpt-6.2-sol'], ['provider' => 'openrouter', 'model' => 'google/gemini-4-hydrogen']]],
+    'free model ids keep their suffix' => ['openrouter:meta/muse-ember-1.1:free, google/gemini-4-hydrogen', [['provider' => 'openrouter', 'model' => 'meta/muse-ember-1.1:free'], ['provider' => 'openrouter', 'model' => 'google/gemini-4-hydrogen']]],
+    'other providers' => ['compatible:local-model', [['provider' => 'compatible', 'model' => 'local-model']]],
+]);

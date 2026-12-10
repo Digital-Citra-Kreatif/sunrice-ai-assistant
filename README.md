@@ -41,9 +41,11 @@ The package is installed from its Git repository, like the starter themes:
 ```bash
 composer require sunrice/ai-assistant:dev-main
 php artisan migrate                  # its tables, and laravel/ai's conversation tables when missing
+php artisan vendor:publish --tag=ai-assistant-config           # config/ai-assistant.php, to read and change the settings
 php artisan vendor:publish --tag=ai-assistant-assets --force   # the admin page's JS/CSS (also published with laravel-assets)
-php artisan vendor:publish --tag=ai-assistant-config           # optional: config/ai-assistant.php
 ```
+
+`config/ai-assistant.php` is where the provider, the default model, the fallback list, the limits and the editable folders are set. Most of them read a `.env` key (below), so a store usually changes `.env` and leaves the file as published. Publish it again with `--force` after an update to get new settings, keeping your edits.
 
 Then add the plugin to the admin panel next to the CMS and Commerce:
 
@@ -69,7 +71,9 @@ API keys live in `.env` only. They are never stored in the database, shown in th
 | `OPENAI_API_KEY`, `OPENAI_URL` | — | OpenAI directly. |
 | `ANTHROPIC_API_KEY` | — | Anthropic directly. |
 | `AI_ASSISTANT_COMPATIBLE_KEY`, `AI_ASSISTANT_COMPATIBLE_URL` | — | Any OpenAI-compatible server (vLLM, LM Studio, LiteLLM, a gateway…). |
-| `AI_ASSISTANT_PROVIDER`, `AI_ASSISTANT_MODEL` | `openrouter`, `anthropic/claude-sonnet-5.5` | The default model. |
+| `AI_ASSISTANT_PROVIDER`, `AI_ASSISTANT_MODEL` | `openrouter`, `anthropic/claude-sonnet-5.5` | The default model: a provider name from `providers` and its model id, e.g. `meta/muse-ember-1.1:free` (free on OpenRouter, with tool calling). |
+| `AI_ASSISTANT_FALLBACKS` | `openrouter:openai/gpt-6.2-sol,openrouter:google/gemini-4-hydrogen` | Models tried in order when the chosen one fails: comma-separated `provider:model` (a model alone uses the default provider). Empty: no fallbacks. |
+| `AI_ASSISTANT_TOPIC_MODEL`, `AI_ASSISTANT_TOPIC_CHECK` | `anthropic/claude-haiku-5.5`, `true` | The small model of the topic check (on the default provider), and whether it runs. |
 | `AI_ASSISTANT_ENABLED` | `true` | Kill switch: `false` refuses every request with a clear message. |
 
 A provider without a key is skipped: it doesn't show as usable in the model picker and isn't used as a fallback. With no key at all, the chat says so instead of calling anything.
@@ -82,8 +86,8 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | --- | --- |
 | `enabled` | The kill switch. |
 | `providers` | Named providers: a `laravel/ai` driver (`openrouter`, `openai`, `anthropic`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `ollama` or `openai-compatible`), `key` and `url`. |
-| `default` | The provider and model used unless the admin picks another. |
-| `fallbacks` | Ordered `[provider, model]` pairs, tried when the chosen one fails with an error worth retrying (outage, rate limit, no credit). The log records which one answered. |
+| `default` | The provider and model used unless the admin picks another (`AI_ASSISTANT_PROVIDER`, `AI_ASSISTANT_MODEL`). |
+| `fallbacks` | Ordered `[provider, model]` pairs (`AI_ASSISTANT_FALLBACKS`), tried when the chosen one fails with an error worth retrying (outage, rate limit, no credit). The log records which one answered. |
 | `models` | What the model picker offers, `label => [provider, model]`. Admins can only pick from this list. |
 | `timeout`, `max_steps` | Seconds per provider call, and the most tool rounds per reply. |
 | `tools` | The tool names the assistant may use. Remove one to switch it off for everyone. |

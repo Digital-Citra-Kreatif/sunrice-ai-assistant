@@ -24,7 +24,7 @@ it('shows the chat page to admins who may use it', function () {
     $this->get('/admin/ai-assistant')->assertOk()->assertInertia(fn (Assert $page) => $page->component('AiAssistant/Chat', false)
         ->where('defaultModel', 'openrouter:anthropic/claude-sonnet-5.5')
         ->where('areas.products', false)
-        ->has('models', 4));
+        ->has('models', 5));
 });
 
 it('needs the log permission for the log and usage pages', function () {

@@ -52,9 +52,13 @@ final class ConversationController
         ]);
     }
 
-    public function index(Request $request): JsonResponse
+    /** The admin's chats, and their usage (the chat refreshes both after each reply). */
+    public function index(Request $request, UsageLimiter $limiter): JsonResponse
     {
-        return response()->json(['conversations' => $this->list($request->user(), (string) $request->query('search', ''))]);
+        return response()->json([
+            'conversations' => $this->list($request->user(), (string) $request->query('search', '')),
+            'usage' => $limiter->usage($request->user()),
+        ]);
     }
 
     public function show(Request $request, string $conversation): JsonResponse

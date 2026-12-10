@@ -22,7 +22,7 @@ final class ReadTemplate extends AssistantTool
         return 'A storefront template\'s Blade source as the site uses it now, by view name ("commerce::partials.buy", "cms.collections.products.show") or by a path from list_templates; and whether the store already overrides it.';
     }
 
-    public function schema(JsonSchema $schema): array
+    protected function parameters(JsonSchema $schema): array
     {
         return [
             'view' => $schema->string()->description('A view name.'),

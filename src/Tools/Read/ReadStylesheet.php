@@ -22,7 +22,7 @@ final class ReadStylesheet extends AssistantTool
         return 'One of the store\'s stylesheets (list_templates lists them).';
     }
 
-    public function schema(JsonSchema $schema): array
+    protected function parameters(JsonSchema $schema): array
     {
         return ['path' => $schema->string()->required()];
     }

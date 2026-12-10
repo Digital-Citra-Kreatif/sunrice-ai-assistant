@@ -22,7 +22,7 @@ abstract class BridgedReadTool extends AssistantTool
         return [];
     }
 
-    public function schema(JsonSchema $schema): array
+    protected function parameters(JsonSchema $schema): array
     {
         /** @var McpTool $tool */
         $tool = app($this->sunriceTool());

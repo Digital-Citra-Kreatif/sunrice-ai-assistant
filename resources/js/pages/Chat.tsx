@@ -47,14 +47,16 @@ function storedModel(models: ModelOption[], fallback: string): string {
 export default function Chat(props: Props) {
     useBreadcrumbs([{ label: t('AI assistant') }]);
     const [conversations, setConversations] = useState(props.conversations);
+    const [usage, setUsage] = useState(props.usage);
     const [search, setSearch] = useState('');
     const [model, setModel] = useState(() => storedModel(props.models, props.defaultModel));
     const current = props.conversation;
 
     const refresh = async (query = search) => {
         try {
-            const result = await request<{ conversations: ConversationSummary[] }>(adminUrl(`ai-assistant/conversations?search=${encodeURIComponent(query)}`));
+            const result = await request<{ conversations: ConversationSummary[]; usage: Usage }>(adminUrl(`ai-assistant/conversations?search=${encodeURIComponent(query)}`));
             setConversations(result.conversations);
+            setUsage(result.usage);
         } catch {
             // The list is a convenience; a failed refresh keeps the old one.
         }
@@ -111,7 +113,7 @@ export default function Chat(props: Props) {
                             </Link>
                         ))}
                     </nav>
-                    <UsageFooter usage={props.usage} />
+                    <UsageFooter usage={usage} />
                 </aside>
                 <ChatPane key={current?.id ?? 'new'} {...props} model={model} onModel={chooseModel} onSaved={() => refresh()} />
             </div>
@@ -172,7 +174,10 @@ function ChatPane({ conversation, urls, models, model, onModel, onSaved, enabled
             }
             onSaved();
         },
-        onError: (e) => toast.error(e.message || t('The assistant could not answer.')),
+        onError: (e) => {
+            toast.error(e.message || t('The assistant could not answer.'));
+            onSaved();
+        },
     });
 
     const busy = status === 'submitted' || status === 'streaming';

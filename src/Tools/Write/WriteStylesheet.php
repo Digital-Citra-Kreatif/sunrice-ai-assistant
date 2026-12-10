@@ -25,7 +25,7 @@ final class WriteStylesheet extends FileWriteTool
         return 'Change the store\'s styles: write a CSS file in the store\'s stylesheet folders (list_templates shows them and the files there; read_stylesheet reads one). Send the whole file. CSS only.';
     }
 
-    public function schema(JsonSchema $schema): array
+    protected function parameters(JsonSchema $schema): array
     {
         return [
             'path' => $schema->string()->description('The stylesheet, e.g. "public/commerce-theme/commerce.css".')->required(),

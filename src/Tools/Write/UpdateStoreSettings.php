@@ -33,7 +33,7 @@ final class UpdateStoreSettings extends AssistantTool
         return 'Change store settings in one section (get_store_settings lists the sections and their fields): send only the values that change. Validated like the admin form. Never passwords, keys or other secrets.';
     }
 
-    public function schema(JsonSchema $schema): array
+    protected function parameters(JsonSchema $schema): array
     {
         return app(UpdateStoreSettingsTool::class)->schema($schema);
     }
