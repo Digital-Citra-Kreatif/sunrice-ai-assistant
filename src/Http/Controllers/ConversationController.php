@@ -19,6 +19,7 @@ use Sunrice\AiAssistant\Guard\Redactor;
 use Sunrice\AiAssistant\Limits\UsageLimiter;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Permissions;
+use Sunrice\AiAssistant\Tools\ConfirmationGate;
 use Sunrice\AiAssistant\Tools\ToolRegistry;
 
 /** The chat page, and the admin's own conversations (nobody else's). */
@@ -35,15 +36,15 @@ final class ConversationController
 
         return Inertia::render('AiAssistant/Chat', [
             'enabled' => (bool) config('ai-assistant.enabled', true),
-            'models' => $chain->options(),
-            'defaultModel' => $chain->defaultKey(),
+            'tiers' => $chain->options(),
+            'defaultTier' => $chain->defaultTier(),
             'hasProvider' => $chain->chain() !== [],
             'areas' => collect(Permissions::AREAS)->map(fn (string $permission) => $user->can($permission))->all(),
             'tools' => collect($registry->for($user))->map(fn ($tool) => ['name' => $tool->name(), 'area' => $tool->area()])->values(),
             'usage' => $limiter->usage($user),
             'canViewLogs' => $user->can(Permissions::LOGS),
             'conversations' => $this->list($user),
-            'conversation' => $open !== null ? $this->payload($open) : null,
+            'conversation' => $open !== null ? $this->payload($open, $user) : null,
             'attachments' => ['types' => array_values((array) config('ai-assistant.limits.attachment_types', [])), 'maxKb' => (int) config('ai-assistant.limits.attachment_kb', 4096)],
             'urls' => [
                 'chat' => route('sunrice.admin.ai-assistant.chat', [], false),
@@ -65,7 +66,7 @@ final class ConversationController
     {
         $open = $this->conversation($request->user(), $conversation) ?? abort(404);
 
-        return response()->json($this->payload($open));
+        return response()->json($this->payload($open, $request->user()));
     }
 
     public function rename(Request $request, string $conversation): JsonResponse
@@ -100,7 +101,7 @@ final class ConversationController
     }
 
     /** @return array<string, mixed> */
-    private function payload(Conversation $conversation): array
+    private function payload(Conversation $conversation, Authenticatable $user): array
     {
         $messages = ConversationMessage::query()->where('conversation_id', $conversation->id)->orderBy('created_at')->orderBy('id')->get();
         $ui = Redactor::data(Vercel::toUiMessages($messages));
@@ -111,6 +112,25 @@ final class ConversationController
             'title' => (string) $conversation->getAttribute('title'),
             'messages' => $ui,
             'changes' => $changes->mapWithKeys(fn (AssistantChange $c) => [$c->id => $c->card()])->all(),
+            'confirmations' => $this->confirmations($ui, $user),
         ];
+    }
+
+    /**
+     * Where the confirm cards in the chat stand now (they expire: a card
+     * no longer known shows as expired).
+     *
+     * @return array<string, string>
+     */
+    private function confirmations(mixed $ui, Authenticatable $user): array
+    {
+        preg_match_all('/\\?"confirmation\\?":\{\\?"id\\?":\\?"([0-9a-f]{40})/', (string) json_encode($ui), $found);
+        $gate = app(ConfirmationGate::class);
+        $statuses = [];
+        foreach (array_unique($found[1]) as $id) {
+            $statuses[$id] = $gate->find($user, $id)['status'] ?? 'expired';
+        }
+
+        return $statuses;
     }
 }

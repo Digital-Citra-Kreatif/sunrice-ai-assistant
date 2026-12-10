@@ -30,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property int $tokens_out
  * @property string $cost
  * @property int|null $latency_ms
+ * @property bool $counts_toward_limits
  * @property Carbon $created_at
  */
 class AssistantRequest extends Model
@@ -50,7 +51,7 @@ class AssistantRequest extends Model
 
     protected function casts(): array
     {
-        return ['tool_calls' => 'array', 'tokens_in' => 'integer', 'tokens_out' => 'integer', 'fallback_index' => 'integer', 'latency_ms' => 'integer'];
+        return ['tool_calls' => 'array', 'tokens_in' => 'integer', 'tokens_out' => 'integer', 'fallback_index' => 'integer', 'latency_ms' => 'integer', 'counts_toward_limits' => 'boolean'];
     }
 
     /** @return HasMany<AssistantChange, $this> */

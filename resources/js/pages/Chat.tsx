@@ -9,9 +9,10 @@ import {
 } from '@imajiner/admin-sdk/ui';
 import { ArrowUp, Bot, ImagePlus, MessageSquarePlus, Search, ShieldCheck, Square, X } from 'lucide-react';
 import { ChangeCard } from '../components/ChangeCard';
+import { ConfirmationCard } from '../components/ConfirmationCard';
 import { ToolCard, type ToolPart } from '../components/ToolCard';
 import {
-    type Area, type Change, type ConversationSummary, type ModelOption, type Usage, compact, money, parseOutput, request, when, xsrfToken,
+    type Area, type Change, type Confirmation, type ConversationSummary, type Tier, type Usage, compact, money, parseOutput, request, when, xsrfToken,
 } from '../lib';
 
 type Metadata = { conversationId?: string | null; requestId?: number; refused?: string; blocked?: boolean };
@@ -19,27 +20,27 @@ type Message = UIMessage<Metadata>;
 
 type Props = {
     enabled: boolean;
-    models: ModelOption[];
-    defaultModel: string;
+    tiers: Tier[];
+    defaultTier: string;
     hasProvider: boolean;
     areas: Record<Area, boolean>;
     tools: { name: string; area: Area | null }[];
     usage: Usage;
     canViewLogs: boolean;
     conversations: ConversationSummary[];
-    conversation: { id: string; title: string; messages: Message[]; changes: Record<number, Change> } | null;
+    conversation: { id: string; title: string; messages: Message[]; changes: Record<number, Change>; confirmations: Record<string, string> } | null;
     attachments: { types: string[]; maxKb: number };
     urls: { chat: string; base: string };
 };
 
-const MODEL_KEY = 'sunrice.ai-assistant.model';
+const TIER_KEY = 'sunrice.ai-assistant.tier';
 
-function storedModel(models: ModelOption[], fallback: string): string {
+function storedTier(tiers: Tier[], fallback: string): string {
     try {
-        const saved = window.localStorage.getItem(MODEL_KEY);
-        if (saved && models.some((m) => m.key === saved && m.available)) return saved;
+        const saved = window.localStorage.getItem(TIER_KEY);
+        if (saved && tiers.some((tier) => tier.key === saved && tier.available)) return saved;
     } catch {
-        // Storage can be blocked; the default model is fine.
+        // Storage can be blocked; the default tier is fine.
     }
     return fallback;
 }
@@ -49,7 +50,7 @@ export default function Chat(props: Props) {
     const [conversations, setConversations] = useState(props.conversations);
     const [usage, setUsage] = useState(props.usage);
     const [search, setSearch] = useState('');
-    const [model, setModel] = useState(() => storedModel(props.models, props.defaultModel));
+    const [tier, setTier] = useState(() => storedTier(props.tiers, props.defaultTier));
     const current = props.conversation;
 
     const refresh = async (query = search) => {
@@ -68,10 +69,10 @@ export default function Chat(props: Props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
 
-    const chooseModel = (key: string) => {
-        setModel(key);
+    const chooseTier = (key: string) => {
+        setTier(key);
         try {
-            window.localStorage.setItem(MODEL_KEY, key);
+            window.localStorage.setItem(TIER_KEY, key);
         } catch {
             // Remembering the choice is optional.
         }
@@ -115,7 +116,7 @@ export default function Chat(props: Props) {
                     </nav>
                     <UsageFooter usage={usage} />
                 </aside>
-                <ChatPane key={current?.id ?? 'new'} {...props} model={model} onModel={chooseModel} onSaved={() => refresh()} />
+                <ChatPane key={current?.id ?? 'new'} {...props} tier={tier} onTier={chooseTier} onSaved={() => refresh()} />
             </div>
         </div>
     );
@@ -139,13 +140,14 @@ function UsageFooter({ usage }: { usage: Usage }) {
     );
 }
 
-type PaneProps = Props & { model: string; onModel: (key: string) => void; onSaved: () => void };
+type PaneProps = Props & { tier: string; onTier: (key: string) => void; onSaved: () => void };
 
-function ChatPane({ conversation, urls, models, model, onModel, onSaved, enabled, hasProvider, attachments, areas }: PaneProps) {
+function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, hasProvider, attachments, areas }: PaneProps) {
     const idRef = useRef<string | null>(conversation?.id ?? null);
-    const modelRef = useRef(model);
-    modelRef.current = model;
+    const tierRef = useRef(tier);
+    tierRef.current = tier;
     const [changes, setChanges] = useState<Record<number, Change>>(conversation?.changes ?? {});
+    const [confirmations, setConfirmations] = useState<Record<string, string>>(conversation?.confirmations ?? {});
     const [input, setInput] = useState('');
     const [files, setFiles] = useState<FileUIPart[]>([]);
     const fileInput = useRef<HTMLInputElement>(null);
@@ -158,7 +160,7 @@ function ChatPane({ conversation, urls, models, model, onModel, onSaved, enabled
         headers: () => ({ 'X-XSRF-TOKEN': xsrfToken(), 'X-Requested-With': 'XMLHttpRequest' }),
         // The server keeps the conversation; only the new message goes up.
         prepareSendMessagesRequest: ({ messages }) => ({
-            body: { messages: messages.slice(-1), conversation_id: idRef.current, model: modelRef.current },
+            body: { messages: messages.slice(-1), conversation_id: idRef.current, tier: tierRef.current },
         }),
     }), [urls.chat]);
 
@@ -226,7 +228,11 @@ function ChatPane({ conversation, urls, models, model, onModel, onSaved, enabled
     };
 
     const updateChange = (change: Change) => setChanges((current) => ({ ...current, [change.id]: change }));
-    const selected = models.find((m) => m.key === model);
+    const answered = (card: Confirmation, approved: boolean) => {
+        setConfirmations((current) => ({ ...current, [card.id]: card.status }));
+        if (approved && !busy) sendMessage({ text: t('Confirmed, go ahead.') });
+    };
+    const selected = tiers.find((option) => option.key === tier);
     const disabled = !enabled || !hasProvider;
 
     return (
@@ -235,7 +241,7 @@ function ChatPane({ conversation, urls, models, model, onModel, onSaved, enabled
                 <div className="aia:mx-auto aia:max-w-3xl aia:px-4 aia:py-6 aia:space-y-6">
                     {messages.length === 0 && <Welcome areas={areas} onPick={(text) => { setInput(text); textarea.current?.focus(); }} />}
                     {messages.map((message) => (
-                        <MessageView key={message.id} message={message} changes={changes} onChange={updateChange}
+                        <MessageView key={message.id} message={message} changes={changes} onChange={updateChange} confirmations={confirmations} onAnswer={answered}
                             streaming={busy && message === messages[messages.length - 1]} />
                     ))}
                     {status === 'submitted' && (
@@ -289,19 +295,18 @@ function ChatPane({ conversation, urls, models, model, onModel, onSaved, enabled
                                 </TooltipTrigger>
                                 <TooltipContent>{t('Attach an image')}</TooltipContent>
                             </Tooltip>
-                            <Select value={model} onValueChange={onModel}>
-                                <SelectTrigger className="aia:h-8 aia:w-auto aia:max-w-56 aia:border-transparent aia:bg-transparent aia:shadow-none aia:text-xs" aria-label={t('Model')}>
-                                    <SelectValue>{selected?.label ?? model}</SelectValue>
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {models.map((m) => (
-                                        <SelectItem key={m.key} value={m.key} disabled={!m.available}>
-                                            <span>{m.label}</span>
-                                            <span className="aia:ml-2 aia:text-xs aia:text-muted-foreground">{m.available ? m.provider : t('no key')}</span>
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            {tiers.length > 1 && (
+                                <Select value={tier} onValueChange={onTier}>
+                                    <SelectTrigger className="aia:h-8 aia:w-auto aia:max-w-56 aia:border-transparent aia:bg-transparent aia:shadow-none aia:text-xs" aria-label={t('Assistant mode')}>
+                                        <SelectValue>{selected ? t(selected.label) : tier}</SelectValue>
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {tiers.map((option) => (
+                                            <SelectItem key={option.key} value={option.key} disabled={!option.available}>{t(option.label)}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
                             <span className="aia:ml-auto aia:hidden aia:sm:flex aia:items-center aia:gap-1 aia:text-[11px] aia:text-muted-foreground">
                                 <ShieldCheck className="aia:size-3" aria-hidden /> {t('Changes apply at once and can be undone')}
                             </span>
@@ -330,7 +335,10 @@ function Avatar() {
     );
 }
 
-function MessageView({ message, changes, onChange, streaming }: { message: Message; changes: Record<number, Change>; onChange: (c: Change) => void; streaming: boolean }) {
+function MessageView({ message, changes, onChange, confirmations, onAnswer, streaming }: {
+    message: Message; changes: Record<number, Change>; onChange: (c: Change) => void;
+    confirmations: Record<string, string>; onAnswer: (card: Confirmation, approved: boolean) => void; streaming: boolean;
+}) {
     if (message.role === 'user') {
         const text = message.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n');
         const images = message.parts.filter((p): p is FileUIPart => p.type === 'file' && (p as FileUIPart).mediaType?.startsWith('image/'));
@@ -364,10 +372,12 @@ function MessageView({ message, changes, onChange, streaming }: { message: Messa
                         const tool = part as unknown as ToolPart;
                         const output = parseOutput(tool.output);
                         const card = output?.change as Change | undefined;
+                        const ask = output?.confirmation as Confirmation | undefined;
                         return (
                             <div key={tool.toolCallId ?? index} className="aia:space-y-2">
                                 <ToolCard part={tool} output={output} />
                                 {card?.id && <ChangeCard change={changes[card.id] ?? card} onChange={onChange} />}
+                                {ask?.id && <ConfirmationCard confirmation={{ ...ask, status: confirmations[ask.id] ?? ask.status }} onAnswer={onAnswer} />}
                             </div>
                         );
                     }
@@ -382,6 +392,7 @@ const SUGGESTIONS: { text: string; area?: Area }[] = [
     { text: 'How were sales in the last 7 days?' },
     { text: 'Which products are running low on stock?' },
     { text: 'Show the latest orders that still need to be shipped.' },
+    { text: 'Which templates render my home page?', area: 'layout' },
     { text: 'Rewrite the description of my best-selling product to be more persuasive.', area: 'products' },
     { text: 'Add a "Sale" link to the main menu.', area: 'layout' },
 ];

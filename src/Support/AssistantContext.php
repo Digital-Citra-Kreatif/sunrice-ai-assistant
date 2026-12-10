@@ -22,6 +22,6 @@ final class AssistantContext
     /** @var list<AssistantChange> */
     public array $changes = [];
 
-    /** @var list<array{name: string, input: mixed, ok: bool, ms: int}> */
+    /** @var list<array{name: string, input: mixed, ok: bool, write: bool, ms: int}> */
     public array $toolCalls = [];
 }

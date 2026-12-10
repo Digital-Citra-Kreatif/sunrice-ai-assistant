@@ -37,6 +37,12 @@ final class Redactor
     /** "password: hunter2", "API_KEY=abc…": the label stays, the value goes. */
     private const ASSIGNMENT = '/\b((?:[A-Z0-9]+_)*(?:PASS(?:WORD|WD)?|SECRET|TOKEN|API_?KEY|SERVER_?KEY|CLIENT_?KEY|PRIVATE_?KEY|ACCESS_?KEY|APP_?KEY|CREDENTIALS?)(?:_[A-Z0-9]+)*|password|passwd|secret|token|api[ _-]?key|server[ _-]?key|private[ _-]?key|access[ _-]?key|kata ?sandi)(\s*["\']?\s*[:=]\s*["\']?)(?!\[redacted\])([^\s"\',;<>]{4,})/i';
 
+    /** Whether a field with this name holds a key, password or token. */
+    public static function isSecretKey(string $key): bool
+    {
+        return preg_match(self::SECRET_KEYS, $key) === 1;
+    }
+
     public static function text(string $text): string
     {
         $text = (string) preg_replace(self::PATTERNS, self::MASK, $text);

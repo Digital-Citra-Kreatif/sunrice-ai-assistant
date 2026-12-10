@@ -4,7 +4,7 @@ An AI assistant inside the Sunrice admin for a Sunrice Commerce store. Admins as
 
 - **Backend:** [Laravel AI SDK](https://github.com/laravel/ai) (`laravel/ai`). It provides agents, tools, conversations, provider failover and the Vercel AI SDK stream protocol.
 - **Frontend:** a React page in the Sunrice admin (Inertia, React 19, the panel's own UI components). It uses `@ai-sdk/react`'s `useChat` and [Streamdown](https://streamdown.ai) for streamed Markdown.
-- **Providers:** OpenRouter first, plus OpenAI, Anthropic and any OpenAI-compatible server. Fallbacks are tried in order when a provider is down, rate limited or out of credit.
+- **Providers:** OpenRouter first, Meta's own Model API (`muse-ember-1.1`), OpenAI, Anthropic and any OpenAI-compatible server. Fallbacks are tried in order when a provider is down, rate limited or out of credit before the first streamed token.
 
 ## Contents
 
@@ -45,7 +45,7 @@ php artisan vendor:publish --tag=ai-assistant-config           # config/ai-assis
 php artisan vendor:publish --tag=ai-assistant-assets --force   # the admin page's JS/CSS (also published with laravel-assets)
 ```
 
-`config/ai-assistant.php` is where the provider, the default model, the fallback list, the limits and the editable folders are set. Most of them read a `.env` key (below), so a store usually changes `.env` and leaves the file as published. Publish it again with `--force` after an update to get new settings, keeping your edits.
+`config/ai-assistant.php` is where the providers, model tiers, fallbacks, limits and editable folders are set as plain PHP arrays. Keys belong in `.env` only. Publish it again with `--force` after an update to get new settings, keeping your edits.
 
 Then add the plugin to the admin panel next to the CMS and Commerce:
 
@@ -56,7 +56,7 @@ use Sunrice\AiAssistant\AiAssistantPlugin;
 $panel->plugin(AiAssistantPlugin::make());
 ```
 
-Give admins the permissions they need (see [Permissions](#permissions)) and set a provider key in `.env`. **AI assistant** then shows in the admin's navigation. **AI assistant log** and **AI usage** show under *Administration* for admins with the log permission.
+Give admins the permissions they need (see [Permissions](#permissions)) and set a provider key in `.env`. **AI assistant** then shows in the admin's navigation with **Chat**, **Log** and **Usage** grouped beneath it (each item behind its own permission; the parent shows only when the admin can see at least one child).
 
 `ai-assistant:prune` runs daily from the scheduler, so `schedule:run` must be in cron.
 
@@ -68,15 +68,17 @@ API keys live in `.env` only. They are never stored in the database, shown in th
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | — | OpenRouter key: the default provider. |
 | `OPENROUTER_URL` | `https://openrouter.ai/api/v1` | Only to route through a proxy. |
+| `META_API_KEY` | — | Meta's own Model API key (`muse-ember-1.1`, OpenAI-compatible with tool calling and streaming). |
+| `META_API_URL` | `https://api.meta.ai/v1` | Meta Model API base URL. |
 | `OPENAI_API_KEY`, `OPENAI_URL` | — | OpenAI directly. |
 | `ANTHROPIC_API_KEY` | — | Anthropic directly. |
 | `AI_ASSISTANT_COMPATIBLE_KEY`, `AI_ASSISTANT_COMPATIBLE_URL` | — | Any OpenAI-compatible server (vLLM, LM Studio, LiteLLM, a gateway…). |
-| `AI_ASSISTANT_PROVIDER`, `AI_ASSISTANT_MODEL` | `openrouter`, `anthropic/claude-sonnet-5.5` | The default model: a provider name from `providers` and its model id, e.g. `meta/muse-ember-1.1:free` (free on OpenRouter, with tool calling). |
-| `AI_ASSISTANT_FALLBACKS` | `openrouter:openai/gpt-6.2-sol,openrouter:google/gemini-4-hydrogen` | Models tried in order when the chosen one fails: comma-separated `provider:model` (a model alone uses the default provider). Empty: no fallbacks. |
-| `AI_ASSISTANT_TOPIC_MODEL`, `AI_ASSISTANT_TOPIC_CHECK` | `anthropic/claude-haiku-5.5`, `true` | The small model of the topic check (on the default provider), and whether it runs. |
+| `AI_ASSISTANT_TIER` | `general` | Default tier key from `tiers` in `config/ai-assistant.php`. |
+| `AI_ASSISTANT_PROVIDER`, `AI_ASSISTANT_MODEL` | `openrouter`, `meta/muse-ember-1.1:free` | Provider and model for the default `general` tier. |
+| `AI_ASSISTANT_TOPIC_PROVIDER`, `AI_ASSISTANT_TOPIC_MODEL`, `AI_ASSISTANT_TOPIC_CHECK` | `openrouter`, `anthropic/claude-haiku-5.5`, `true` | The small model of the topic check, and whether it runs. |
 | `AI_ASSISTANT_ENABLED` | `true` | Kill switch: `false` refuses every request with a clear message. |
 
-A provider without a key is skipped: it doesn't show as usable in the model picker and isn't used as a fallback. With no key at all, the chat says so instead of calling anything.
+A provider without a key is skipped when resolving a tier's primary model and fallbacks. With no usable key at all, the chat says so instead of calling anything.
 
 ## Configuration
 
@@ -86,11 +88,10 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | --- | --- |
 | `enabled` | The kill switch. |
 | `providers` | Named providers: a `laravel/ai` driver (`openrouter`, `openai`, `anthropic`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `ollama` or `openai-compatible`), `key` and `url`. |
-| `default` | The provider and model used unless the admin picks another (`AI_ASSISTANT_PROVIDER`, `AI_ASSISTANT_MODEL`). |
-| `fallbacks` | Ordered `[provider, model]` pairs (`AI_ASSISTANT_FALLBACKS`), tried when the chosen one fails with an error worth retrying (outage, rate limit, no credit). The log records which one answered. |
-| `models` | What the model picker offers, `label => [provider, model]`. Admins can only pick from this list. |
+| `default` | The default tier key from `tiers` (`AI_ASSISTANT_TIER`, default `general`). |
+| `tiers` | Named tiers as plain PHP arrays (`label`, `provider`, `model`, `fallbacks`). Admins only ever see tier labels—never model names. With one tier configured, the tier picker is hidden. Fallbacks may mix providers (e.g. `meta` first, `openrouter` as fallback) and are tried in order on outage, rate limit or out-of-credit before the first streamed token. The log (behind `ai-assistant.logs.view`) records the real provider and model. |
 | `timeout`, `max_steps` | Seconds per provider call, and the most tool rounds per reply. |
-| `tools` | The tool names the assistant may use. Remove one to switch it off for everyone. |
+| `tools` | MCP exclusions (`except`), write-tool permission areas (`areas`), irreversible tools without Undo (`irreversible`), and confirmation expiry (`confirm_minutes`). |
 | `limits` | Tokens per reply, per-minute rate, per-admin daily tokens and cost, store-wide monthly tokens and cost, attachment size and types. `null` turns a limit off. |
 | `pricing` | USD per million input/output tokens per model, for the cost estimate. `*` is the fallback price. |
 | `guard` | The cheap topic check before each request: on/off, and its provider and model. |
@@ -106,41 +107,26 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `ai-assistant.edit.products` | Let it edit products (text, prices, variants, categories, publish/unpublish). |
 | `ai-assistant.edit.content` | Let it edit CMS pages, posts and other entries. |
 | `ai-assistant.edit.layout` | Let it edit menus, theme templates and stylesheets. *Privileged.* |
-| `ai-assistant.edit.settings` | Let it change store settings (never secrets). *Privileged.* |
+| `ai-assistant.edit.settings` | Let it change store settings and switch store modules (never secrets). *Privileged.* |
+| `ai-assistant.edit.orders` | Let it update/create orders, record refunds and review payment confirmations (each asks first). *Privileged.* |
+| `ai-assistant.edit.promotions` | Let it create/update vouchers, flash sales and pricing rules. |
+| `ai-assistant.edit.other` | Let it make other changes: records, blueprints, actions and other plugins' tools. *Privileged.* |
 
 These permissions only decide what the assistant may attempt. Each tool then runs as the logged-in admin through Commerce's and the CMS's own actions and policies. An admin who may not edit products in the admin can't have the assistant do it either, even with `ai-assistant.edit.products`. A tool the admin lacks the permission for is not offered to the model at all.
 
 ## What the assistant can do
 
-**Read:**
-
-- store overview
-- sales summary
-- low stock
-- find orders and get an order
-- search products and get a product
-- list and read content
-- store settings
-- menus
-- list and read templates and stylesheets
-
-**Change:**
-
-- update a product
-- update content
-- save a menu
-- update store settings
-- write a template
-- write a stylesheet
+The assistant builds its toolset at runtime from the **Sunrice MCP registry** (every tool and the combined instructions that Sunrice Admin, CMS, Commerce and other installed plugins register), plus its own theme template and stylesheet tools. New MCP tools added by plugins appear automatically.
 
 Every change:
 
-- goes live immediately, with no approval step;
-- is recorded with its before and after, and shown in the chat as a card with an **Undo** button;
+- runs only if the admin has both the area's assistant permission (`ai-assistant.edit.<area>`) and the underlying Sunrice permission;
+- asks the admin to confirm in chat first via a **Confirmation card** whenever the MCP tool requires `confirm: true` (refunds, payment approvals, order cancellations, switching modules, bulk pricing rules, flash sales);
+- is recorded with its before and after, and shown in the chat as a card with an **Undo** button (unless listed in `tools.irreversible`);
 - is written to the Sunrice activity log with source *AI assistant*, on behalf of the admin who asked;
-- can be undone from the chat or the log. Undo restores the exact previous state: an entry's draft and live version, the menu tree, the settings values, or the file. When a newer change on the same thing is still applied, undo it first.
+- can be undone from the chat or the log. When a newer change on the same record is still applied, undo it first.
 
-There are **no delete tools**. The assistant can't delete products, orders, entries, files or anything else.
+There are **no delete tools**. Any MCP tool that deletes is filtered out automatically, and delete flags in arguments are refused.
 
 ## Guardrails
 
@@ -191,7 +177,7 @@ Every request is logged in `ai_assistant_requests`, whatever happens to it:
 - tool calls and errors;
 - tokens in and out, estimated cost and latency.
 
-**AI assistant log** lists them with filters, and opening a row shows the full request with its changes. `php artisan ai-assistant:prune` (daily, or `--days=N`) deletes entries older than `log.keep_days`.
+**Log** lists them with filters, and opening a row shows the full request with its changes. `php artisan ai-assistant:prune` (daily, or `--days=N`) deletes entries older than `log.keep_days`. `php artisan ai-assistant:reset-usage <email>` resets an admin's daily limit usage (marking today's rows as not counting toward limits while keeping the log intact).
 
 ## Adding a tool
 
@@ -220,26 +206,13 @@ final class ShippingZones extends AssistantTool
 }
 ```
 
-Register it in a service provider's `boot()` and add its name to `tools` in the config:
+Register it in a service provider's `boot()`:
 
 ```php
-app(\Sunrice\AiAssistant\Tools\ToolRegistry::class)->add(ShippingZones::class);
+app(\Sunrice\AiAssistant\Tools\ToolRegistry::class)->add('shipping_zones', ShippingZones::class);
 ```
 
-`AssistantTool::handle()` takes care of the rest:
-
-- checks the admin's permissions;
-- wraps read results as store data and redacts them;
-- turns validation and authorization errors into messages the model can read;
-- logs the call.
-
-A tool that changes something must:
-
-- go through the app's own actions, which run its policies;
-- record the change with `app(ChangeRecorder::class)->record(...)`, with a snapshot that `Changes\Undo` knows how to restore (or add a case there);
-- return the change card (`'change' => $change->card()`) so the chat shows it with its Undo button.
-
-To reuse a Commerce or CMS MCP tool, extend `Tools\Read\BridgedReadTool` or call it through `Tools\McpBridge`.
+MCP tools registered on the Sunrice panel (`$panel->tools(...)`) are picked up automatically by `McpRegistry` without registering them here.
 
 ## Development
 

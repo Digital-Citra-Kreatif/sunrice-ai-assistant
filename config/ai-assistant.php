@@ -16,13 +16,19 @@ return [
      * is a laravel/ai driver: openrouter, openai, anthropic, gemini, groq,
      * mistral, deepseek, xai, ollama, or openai-compatible for any server
      * speaking the OpenAI chat API at "url". A provider without a key is
-     * skipped (except ollama).
+     * skipped (except ollama). Keys belong in .env only.
      */
     'providers' => [
         'openrouter' => [
             'driver' => 'openrouter',
             'key' => env('OPENROUTER_API_KEY'),
             'url' => env('OPENROUTER_URL', 'https://openrouter.ai/api/v1'),
+        ],
+        // Meta's own Model API (Muse models), OpenAI-compatible chat completions with tools and streaming.
+        'meta' => [
+            'driver' => 'openai-compatible',
+            'key' => env('META_API_KEY'),
+            'url' => env('META_API_URL', 'https://api.meta.ai/v1'),
         ],
         'openai' => [
             'driver' => 'openai',
@@ -40,38 +46,62 @@ return [
         ],
     ],
 
-    /*
-     * The model used unless the admin picks another in the model picker:
-     * AI_ASSISTANT_PROVIDER (a name from "providers") and AI_ASSISTANT_MODEL
-     * (that provider's model id, e.g. meta/muse-ember-1.1:free on OpenRouter).
-     */
-    'default' => [
-        'provider' => env('AI_ASSISTANT_PROVIDER', 'openrouter'),
-        'model' => env('AI_ASSISTANT_MODEL', 'anthropic/claude-sonnet-5.5'),
-    ],
+    // The tier used unless the admin picks another (a key of "tiers").
+    'default' => env('AI_ASSISTANT_TIER', 'general'),
 
     /*
-     * Tried in order when the chosen model's provider is down, rate limited
-     * or out of credit. AI_ASSISTANT_FALLBACKS is a comma-separated list of
-     * provider:model (split at the first colon, so "openrouter:x/y:free"
-     * works); a model without "provider:" uses the default provider. Empty
-     * means no fallbacks.
+     * Tiers the admin can choose from, by their label only: model names are
+     * never shown in the chat (the request log, behind its permission, shows
+     * the real provider and model). With one tier the picker is hidden.
+     *
+     * Each tier is a provider (a name from "providers") and that provider's
+     * model id, then fallbacks tried in order when it is rate limited, down
+     * or out of credit before the first word of a reply. Fallbacks may use
+     * other providers. Limits per admin apply whatever the tier.
      */
-    'fallbacks' => array_values(array_filter(array_map(
-        fn (string $item): ?array => ($item = trim($item)) === '' ? null
-            : (str_contains($item, ':') && ! str_contains(explode(':', $item, 2)[0], '/')
-                ? ['provider' => explode(':', $item, 2)[0], 'model' => explode(':', $item, 2)[1]]
-                : ['provider' => env('AI_ASSISTANT_PROVIDER', 'openrouter'), 'model' => $item]),
-        explode(',', (string) env('AI_ASSISTANT_FALLBACKS', 'openrouter:openai/gpt-6.2-sol,openrouter:google/gemini-4-hydrogen')),
-    ))),
+    'tiers' => [
+        'general' => [
+            'label' => 'General',
+            'provider' => env('AI_ASSISTANT_PROVIDER', 'openrouter'),
+            'model' => env('AI_ASSISTANT_MODEL', 'meta/muse-ember-1.1:free'),
+            'fallbacks' => [
+                ['provider' => 'openrouter', 'model' => 'openai/gpt-6.2-sol'],
+                ['provider' => 'openrouter', 'model' => 'google/gemini-4-hydrogen'],
+            ],
+        ],
 
-    // What the model picker offers (the default is always offered). label => [provider, model].
-    'models' => [
-        'Claude Sonnet 5.5' => ['provider' => 'openrouter', 'model' => 'anthropic/claude-sonnet-5.5'],
-        'Muse Ember 1.1 (free)' => ['provider' => 'openrouter', 'model' => 'meta/muse-ember-1.1:free'],
-        'Claude Haiku 5.5' => ['provider' => 'openrouter', 'model' => 'anthropic/claude-haiku-5.5'],
-        'GPT-6.2 Sol' => ['provider' => 'openrouter', 'model' => 'openai/gpt-6.2-sol'],
-        'Gemini 4 Hydrogen' => ['provider' => 'openrouter', 'model' => 'google/gemini-4-hydrogen'],
+        // More tiers, for example (OpenRouter model ids):
+        //
+        // 'fast' => [
+        //     'label' => 'Fast',
+        //     'provider' => 'openrouter',
+        //     'model' => 'meta/muse-ember-1.1:free',
+        //     'fallbacks' => [['provider' => 'openrouter', 'model' => 'anthropic/claude-haiku-5.5']],
+        // ],
+        // 'general' => [
+        //     'label' => 'General',
+        //     'provider' => 'openrouter',
+        //     'model' => 'anthropic/claude-sonnet-5.5',
+        //     'fallbacks' => [['provider' => 'openrouter', 'model' => 'openai/gpt-6.2-sol']],
+        // ],
+        // 'smart' => [
+        //     'label' => 'Smart',
+        //     'provider' => 'openrouter',
+        //     'model' => 'anthropic/claude-opus-5.5',
+        //     'fallbacks' => [['provider' => 'openrouter', 'model' => 'anthropic/claude-sonnet-5.5']],
+        // ],
+        //
+        // Muse Ember straight from Meta (META_API_KEY), with OpenRouter as the fallback:
+        //
+        // 'fast' => [
+        //     'label' => 'Fast',
+        //     'provider' => 'meta',
+        //     'model' => 'muse-ember-1.1',
+        //     'fallbacks' => [
+        //         ['provider' => 'openrouter', 'model' => 'meta/muse-ember-1.1:free'],
+        //         ['provider' => 'openrouter', 'model' => 'anthropic/claude-haiku-5.5'],
+        //     ],
+        // ],
     ],
 
     // Seconds to wait for a provider before failing over.
@@ -81,15 +111,42 @@ return [
     'max_steps' => (int) env('AI_ASSISTANT_MAX_STEPS', 12),
 
     /*
-     * The tools the assistant may use. Each also needs the admin's own
-     * permission (see README). Remove a line to switch a tool off.
+     * The assistant's tools are the Sunrice MCP server's own (every tool the
+     * installed plugins register, with their instructions), plus its theme
+     * template and stylesheet tools. Tools that delete are never offered.
+     * Each also needs the admin's own permission for what it does.
      */
     'tools' => [
-        // Reading
-        'store_overview', 'sales_summary', 'low_stock', 'find_orders', 'get_order', 'search_products', 'get_product',
-        'list_content', 'get_content', 'get_store_settings', 'get_menu', 'list_templates', 'read_template', 'read_stylesheet',
-        // Changing (each change can be undone)
-        'update_product', 'update_content', 'save_menu', 'update_store_settings', 'write_template', 'write_stylesheet',
+        // MCP tools the assistant doesn't get, by name.
+        'except' => ['run_command', 'read_error_log'],
+
+        /*
+         * The area each changing tool belongs to: the admin needs the area's
+         * assistant permission (ai-assistant.edit.{area}). Names, or a prefix
+         * ending in "*". Exact names win over prefixes. Entry tools
+         * (cms_save_entry …) count as "products" for product entries.
+         * Changing tools listed nowhere are "other".
+         */
+        'areas' => [
+            'products' => ['commerce_adjust_stock'],
+            'orders' => ['commerce_update_order', 'commerce_create_order', 'commerce_refund_order', 'commerce_review_payment_confirmation'],
+            'promotions' => ['commerce_save_voucher', 'commerce_save_flash_sale', 'commerce_save_pricing_rule'],
+            'layout' => ['cms_save_menu', 'cms_write_template', 'write_template', 'write_stylesheet'],
+            'settings' => ['update_settings', 'commerce_update_store_settings', 'commerce_set_store_feature'],
+            'content' => ['cms_*', 'upload_media', 'update_media', 'manage_media'],
+            'other' => ['save_record', 'run_action', 'cms_save_blueprint'],
+        ],
+
+        // Changes that can't be taken back (money recorded, emails sent): their card has no Undo.
+        'irreversible' => ['commerce_refund_order', 'commerce_review_payment_confirmation', 'commerce_create_order', 'commerce_update_order', 'upload_media'],
+
+        // Minutes an admin's "Confirm" on a confirmation card stays valid.
+        'confirm_minutes' => 30,
+    ],
+
+    // What a change card leaves out: columns that change with every save.
+    'journal' => [
+        'hidden' => ['created_at', 'updated_at', 'search_text', 'version', 'main_version', 'live_version', 'live_updated_at', 'remember_token', 'password'],
     ],
 
     'limits' => [
@@ -125,7 +182,7 @@ return [
         // A short, cheap check of each message before the assistant answers it: is it about running the store?
         'topic_check' => (bool) env('AI_ASSISTANT_TOPIC_CHECK', true),
         // The model for that check (null: the default model). A small one is enough.
-        'topic_model' => ['provider' => env('AI_ASSISTANT_PROVIDER', 'openrouter'), 'model' => env('AI_ASSISTANT_TOPIC_MODEL', 'anthropic/claude-haiku-5.5')],
+        'topic_model' => ['provider' => env('AI_ASSISTANT_TOPIC_PROVIDER', 'openrouter'), 'model' => env('AI_ASSISTANT_TOPIC_MODEL', 'anthropic/claude-haiku-5.5')],
     ],
 
     'templates' => [

@@ -60,8 +60,9 @@ final class UsageLimiter
      */
     public function usage(Authenticatable $user): array
     {
-        $today = AssistantRequest::query()->where('user_id', $user->getAuthIdentifier())->where('created_at', '>=', now()->startOfDay());
-        $month = AssistantRequest::query()->where('created_at', '>=', now()->startOfMonth());
+        // Requests set aside with ai-assistant:reset-usage stay in the log but don't count.
+        $today = AssistantRequest::query()->where('user_id', $user->getAuthIdentifier())->where('created_at', '>=', now()->startOfDay())->where('counts_toward_limits', true);
+        $month = AssistantRequest::query()->where('created_at', '>=', now()->startOfMonth())->where('counts_toward_limits', true);
 
         return [
             'today' => $this->sum($today),

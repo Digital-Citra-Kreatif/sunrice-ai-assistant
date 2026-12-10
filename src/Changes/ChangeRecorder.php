@@ -40,6 +40,26 @@ final class ChangeRecorder
     }
 
     /**
+     * A tool call's changes (what ChangeJournal kept), as one change with
+     * its card: the rows that changed, a single file's text before and
+     * after, a link when the tool gave one, and whether it can be undone.
+     */
+    public function journal(string $area, string $tool, string $label, Journal $journal, ?string $url, bool $undoable, ?bool $live = null): AssistantChange
+    {
+        $first = $journal->models[0] ?? null;
+        $subject = $first !== null ? $first['table'].':'.(is_scalar($first['key']) ? $first['key'] : '') : ($journal->files[0]['key'] ?? $journal->settings[0]['key'] ?? $tool);
+        $before = ['rows' => $journal->rows()];
+        $after = ['url' => $url, 'undoable' => $undoable] + ($live === null ? [] : ['live' => $live]);
+        if ($journal->models === [] && $journal->settings === [] && count($journal->files) === 1) {
+            $file = $journal->files[0];
+            $before += ['content' => $file['before'] ?? '', 'exists' => $file['before'] !== null];
+            $after += ['content' => $file['after'] ?? ''];
+        }
+
+        return $this->record($area, 'journal', $tool, (string) $subject, $label, $before, $after, $journal->toArray());
+    }
+
+    /**
      * The activity log line for a change Sunrice's own action didn't log
      * (templates, stylesheets), marked as made by the AI assistant.
      *

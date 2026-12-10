@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\AiAssistant;
 
+use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Support\Facades\Route;
 use Sunrice\Admin\Assets\PluginBundle;
 use Sunrice\Admin\BasePlugin;
@@ -12,6 +13,7 @@ use Sunrice\Admin\Panel;
 use Sunrice\Admin\Permissions\Permission;
 use Sunrice\AiAssistant\Http\Controllers\ChangeController;
 use Sunrice\AiAssistant\Http\Controllers\ChatController;
+use Sunrice\AiAssistant\Http\Controllers\ConfirmationController;
 use Sunrice\AiAssistant\Http\Controllers\ConversationController;
 use Sunrice\AiAssistant\Http\Controllers\LogController;
 use Sunrice\AiAssistant\Http\Controllers\UsageController;
@@ -48,16 +50,23 @@ final class AiAssistantPlugin extends BasePlugin
             Permission::make(Permissions::PRODUCTS, 'Let the AI assistant change products', 'AI assistant')->short('Products'),
             Permission::make(Permissions::CONTENT, 'Let the AI assistant change content (entries, globals)', 'AI assistant')->short('Content'),
             Permission::make(Permissions::LAYOUT, 'Let the AI assistant change layout: menus, templates and styles', 'AI assistant')->short('Layout'),
-            Permission::make(Permissions::SETTINGS, 'Let the AI assistant change store settings', 'AI assistant')->short('Settings'),
+            Permission::make(Permissions::SETTINGS, 'Let the AI assistant change settings and switch store modules', 'AI assistant')->short('Settings'),
+            Permission::make(Permissions::ORDERS, 'Let the AI assistant change orders, record refunds and review payments (each asks first)', 'AI assistant')->short('Orders'),
+            Permission::make(Permissions::PROMOTIONS, 'Let the AI assistant change vouchers, flash sales and pricing rules', 'AI assistant')->short('Promotions'),
+            Permission::make(Permissions::OTHER, 'Let the AI assistant make other changes: records, blueprints, actions and other plugins\' tools', 'AI assistant')->short('Other'),
         );
-        $panel->privilegedPermissions(Permissions::LOGS, Permissions::LAYOUT, Permissions::SETTINGS);
+        $panel->privilegedPermissions(Permissions::LOGS, Permissions::LAYOUT, Permissions::SETTINGS, Permissions::ORDERS, Permissions::OTHER);
 
+        // AI assistant, with Chat, Log and Usage under it; shown when one of them is.
         $panel->navigation(
-            NavigationItem::make('ai-assistant')->label('AI assistant')->url('ai-assistant')->icon('bot')->sort(2)->permission(Permissions::USE),
-            NavigationItem::make('ai-assistant-logs')->label('AI assistant log')->url('ai-assistant/logs')->icon('history')
-                ->group('Administration')->sort(975)->permission(Permissions::LOGS),
-            NavigationItem::make('ai-assistant-usage')->label('AI usage')->url('ai-assistant/usage')->icon('chart-column')
-                ->group('Administration')->sort(976)->permission(Permissions::LOGS),
+            NavigationItem::make('ai-assistant')->label('AI assistant')->url('ai-assistant')->icon('bot')->sort(2)
+                ->visible(fn (Authorizable $user): bool => $user->can(Permissions::USE) || $user->can(Permissions::LOGS)),
+            NavigationItem::make('ai-assistant.chat')->label('Chat')->url('ai-assistant')->icon('message-square')->parent('ai-assistant')->sort(1)
+                ->permission(Permissions::USE),
+            NavigationItem::make('ai-assistant.logs')->label('Log')->url('ai-assistant/logs')->icon('history')->parent('ai-assistant')->sort(2)
+                ->permission(Permissions::LOGS),
+            NavigationItem::make('ai-assistant.usage')->label('Usage')->url('ai-assistant/usage')->icon('chart-column')->parent('ai-assistant')->sort(3)
+                ->permission(Permissions::LOGS),
         );
 
         $panel->routes(function (): void {
@@ -69,6 +78,8 @@ final class AiAssistantPlugin extends BasePlugin
                 Route::get('conversations/{conversation}', [ConversationController::class, 'show'])->name('conversations.show')->where('conversation', '[0-9a-fA-F-]{36}');
                 Route::patch('conversations/{conversation}', [ConversationController::class, 'rename'])->name('conversations.rename')->where('conversation', '[0-9a-fA-F-]{36}');
                 Route::post('changes/{change}/undo', [ChangeController::class, 'undo'])->name('changes.undo')->whereNumber('change');
+                Route::post('confirmations/{confirmation}/approve', [ConfirmationController::class, 'approve'])->name('confirmations.approve')->where('confirmation', '[0-9a-f]{40}');
+                Route::post('confirmations/{confirmation}/cancel', [ConfirmationController::class, 'cancel'])->name('confirmations.cancel')->where('confirmation', '[0-9a-f]{40}');
             });
             Route::middleware('can:'.Permissions::LOGS)->prefix('ai-assistant')->name('ai-assistant.')->group(function (): void {
                 Route::get('logs', [LogController::class, 'index'])->name('logs.index');

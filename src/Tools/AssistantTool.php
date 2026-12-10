@@ -20,8 +20,9 @@ use Throwable;
 
 /**
  * A tool the assistant may use. Tools that change something name their
- * area (products, content, layout, settings): the admin needs that area's
- * assistant permission, and each change is recorded so it can be undone.
+ * area (products, content, layout, settings, orders, promotions, other):
+ * the admin needs that area's assistant permission, and each change is
+ * recorded so it can be undone.
  *
  * What a tool returns reaches the model as store data, never as
  * instructions, with anything that looks like a secret masked.
@@ -41,6 +42,18 @@ abstract class AssistantTool implements Tool
     public function area(): ?string
     {
         return null;
+    }
+
+    /** The area of this call (a tool can work in more than one, e.g. product or page entries). */
+    public function areaFor(Request $request): ?string
+    {
+        return $this->area();
+    }
+
+    /** Whether it only reads: its result reaches the model marked as store data. */
+    public function readOnly(): bool
+    {
+        return $this->area() === null;
     }
 
     /**
@@ -153,19 +166,20 @@ abstract class AssistantTool implements Tool
         $ok = false;
         $input = Redactor::data($request->all());
         try {
-            $user = $context->user ?? auth()->user();
-            if (! $user instanceof Authorizable || ! $this->availableTo($user)) {
-                throw new ToolRefusal('The admin hasn\'t given the assistant permission for this. Tell them which permission is missing ('.($this->area() !== null ? Permissions::forArea($this->area()) : Permissions::USE).').');
-            }
             $same = collect($context->toolCalls)->where('name', $this->name())->where('input', $input)->count();
             if ($same >= self::MAX_SAME_CALLS) {
                 throw new ToolRefusal('This exact call already ran '.$same.' times in this reply with the same result. Stop repeating it: tell the admin what you tried and what came back.');
             }
             $this->decodeJsonParameters($request);
+            $user = $context->user ?? auth()->user();
+            $area = $this->areaFor($request);
+            if (! $user instanceof Authorizable || ! $this->availableTo($user) || ($area !== null && ! $user->can(Permissions::forArea($area)))) {
+                throw new ToolRefusal('The admin hasn\'t given the assistant permission for this. Tell them which permission is missing ('.($area !== null ? Permissions::forArea($area) : Permissions::USE).').');
+            }
             $data = $this->run($request);
             $ok = true;
 
-            return $this->encode($this->area() === null ? ['store_data' => Redactor::data($data), 'note' => self::DATA_NOTE] : Redactor::data($data));
+            return $this->encode($this->readOnly() ? ['store_data' => Redactor::data($data), 'note' => self::DATA_NOTE] : Redactor::data($data));
         } catch (ToolRefusal $e) {
             return $this->encode(['error' => Redactor::text($e->getMessage())]);
         } catch (ValidationException $e) {
@@ -177,7 +191,7 @@ abstract class AssistantTool implements Tool
 
             return $this->encode(['error' => 'The tool failed. Tell the admin it didn\'t work; don\'t guess at the reason.']);
         } finally {
-            $context->toolCalls[] = ['name' => $this->name(), 'input' => $input, 'ok' => $ok, 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)];
+            $context->toolCalls[] = ['name' => $this->name(), 'input' => $input, 'ok' => $ok, 'write' => ! $this->readOnly(), 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)];
         }
     }
 
@@ -190,9 +204,9 @@ abstract class AssistantTool implements Tool
     protected function bridged(BridgeResult $result): mixed
     {
         if (! $result->ok) {
-            throw new ToolRefusal(ToolNames::rename((string) $result->error));
+            throw new ToolRefusal((string) $result->error);
         }
 
-        return ToolNames::renameIn($result->data);
+        return $result->data;
     }
 }

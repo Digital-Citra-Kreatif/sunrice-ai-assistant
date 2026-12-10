@@ -7,7 +7,7 @@ namespace Sunrice\AiAssistant;
 /**
  * The assistant's permissions. Using it needs USE; each kind of change
  * needs its area's permission as well as the admin's own permission for
- * that change in Commerce or the CMS (the tools run as the admin).
+ * that change in Commerce, the CMS or the panel (the tools run as the admin).
  */
 final class Permissions
 {
@@ -23,12 +23,22 @@ final class Permissions
 
     public const SETTINGS = 'ai-assistant.edit.settings';
 
+    public const ORDERS = 'ai-assistant.edit.orders';
+
+    public const PROMOTIONS = 'ai-assistant.edit.promotions';
+
+    /** Records, blueprints, actions, and changing tools other plugins add. */
+    public const OTHER = 'ai-assistant.edit.other';
+
     /** Area key => permission. */
     public const AREAS = [
         'products' => self::PRODUCTS,
         'content' => self::CONTENT,
         'layout' => self::LAYOUT,
         'settings' => self::SETTINGS,
+        'orders' => self::ORDERS,
+        'promotions' => self::PROMOTIONS,
+        'other' => self::OTHER,
     ];
 
     public static function forArea(string $area): string

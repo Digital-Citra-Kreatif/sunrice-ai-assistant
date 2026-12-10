@@ -1,11 +1,11 @@
 import { t } from '@imajiner/admin-sdk';
 
-export type Area = 'products' | 'content' | 'layout' | 'settings';
+export type Area = 'products' | 'orders' | 'promotions' | 'content' | 'layout' | 'settings' | 'other';
 
 export type Change = {
     id: number;
     area: Area;
-    kind: 'entry' | 'menu' | 'settings' | 'template' | 'stylesheet' | string;
+    kind: 'journal' | 'template' | 'stylesheet' | string;
     label: string;
     subject: string;
     before: Record<string, unknown> | null;
@@ -15,7 +15,11 @@ export type Change = {
     created_at: string;
 };
 
-export type ModelOption = { key: string; label: string; provider: string; model: string; available: boolean };
+/** A tier the admin picks (its label only; the models behind it stay on the server). */
+export type Tier = { key: string; label: string; available: boolean };
+
+/** A card asking the admin before a tool that needs confirming runs. */
+export type Confirmation = { id: string; tool: string; what: string; status: 'pending' | 'approved' | 'cancelled' | 'used' | 'expired' | string };
 
 export type Totals = { tokens: number; cost: number; requests: number };
 

@@ -8,6 +8,7 @@ use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\AiAssistant\Support\AssistantContext;
 use Sunrice\AiAssistant\Tests\TestCase;
+use Sunrice\AiAssistant\Tools\ToolRegistry;
 use Sunrice\Cms\Actions\Entries\CreateEntry;
 use Sunrice\Cms\Actions\Entries\PublishEntry;
 use Sunrice\Cms\Models\Blueprint;
@@ -84,4 +85,13 @@ function runTool(string $class, array $arguments): array
     app(AssistantContext::class)->user = auth()->user();
 
     return json_decode(app($class)->handle(new Request($arguments)), true);
+}
+
+/** Runs one of the assistant's tools by name (an MCP tool or its own) as the logged-in admin, and decodes its answer. */
+function useTool(string $name, array $arguments): array
+{
+    app(AssistantContext::class)->user = auth()->user();
+    $tool = app(ToolRegistry::class)->all()[$name] ?? throw new RuntimeException("No tool {$name}");
+
+    return json_decode((string) $tool->handle(new Request($arguments)), true);
 }

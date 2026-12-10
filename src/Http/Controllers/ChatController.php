@@ -7,15 +7,14 @@ namespace Sunrice\AiAssistant\Http\Controllers;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
-use Laravel\Ai\Events\AgentFailedOver;
 use Laravel\Ai\Files\Base64Image;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\StreamStart;
 use Laravel\Ai\Vercel\Vercel;
+use Sunrice\AiAssistant\Agent\FailoverStream;
 use Sunrice\AiAssistant\Agent\ModelChain;
 use Sunrice\AiAssistant\Agent\StoreAssistant;
 use Sunrice\AiAssistant\Guard\Redactor;
@@ -35,11 +34,12 @@ use Throwable;
  * POST /admin/ai-assistant/chat: one turn of the chat, streamed in the
  * Vercel AI SDK UI message stream protocol. Body: messages (useChat's,
  * only the newest is used: the conversation is kept on the server),
- * conversation_id, model ("provider:model" from the picker).
+ * conversation_id, tier (a key of config('ai-assistant.tiers')).
  *
  * In order: the kill switch and limits, the topic check, then the
- * assistant with the admin's tools and the model chain; every request is
- * logged, whatever happens to it.
+ * assistant with the admin's tools and the tier's models; every request
+ * is logged, whatever happens to it, with the real provider and model
+ * (only the log shows them).
  */
 final class ChatController
 {
@@ -48,7 +48,7 @@ final class ChatController
         $request->validate([
             'messages' => ['required', 'array', 'min:1'],
             'conversation_id' => ['nullable', 'string', 'uuid'],
-            'model' => ['nullable', 'string', 'max:200'],
+            'tier' => ['nullable', 'string', 'max:100'],
         ]);
         /** @var Authenticatable&Authorizable $user */
         $user = $request->user();
@@ -62,8 +62,8 @@ final class ChatController
         if (is_string($conversationId) && ! $this->owns($user, $conversationId)) {
             abort(404);
         }
-        $choice = $request->input('model');
-        $choice = is_string($choice) && $chain->allowed($choice) ? $choice : $chain->defaultKey();
+        $choice = $request->input('tier');
+        $choice = is_string($choice) && $chain->allowed($choice) ? $choice : $chain->defaultTier();
 
         $log = AssistantRequest::query()->create([
             'user_id' => $user->getAuthIdentifier(),
@@ -120,15 +120,20 @@ final class ChatController
         config(['ai.conversations.generate_title' => false]);
 
         $failovers = [];
-        Event::listen(AgentFailedOver::class, function (AgentFailedOver $event) use (&$failovers): void {
-            $failovers[] = $event->provider->name().' ('.$event->model.'): '.class_basename($event->exception);
-        });
-
-        $agent = new StoreAssistant($user, $registry->for($user), $providers, $language);
-        $agent->continueOrStart($context->conversationId, $user);
+        $tools = $registry->for($user);
         $started = hrtime(true);
 
-        $stream = $agent->stream($message)
+        // The tier's models in turn, until one starts answering (FailoverStream).
+        $stream = FailoverStream::make($providers, $context->conversationId, $context,
+            function (array $provider, ?string $conversation) use ($user, $tools, $language, $message) {
+                $agent = new StoreAssistant($user, $tools, $provider, $language);
+                $agent->continueOrStart($conversation, $user);
+
+                return $agent->stream($message);
+            },
+            function (string $alias, string $model, string $why) use (&$failovers, $steps): void {
+                $failovers[] = ($steps[ModelChain::indexOf($alias)]['provider'] ?? $alias).' ('.$model.'): '.$why;
+            })
             ->then(function (StreamedAgentResponse $response) use ($log, $context, $steps, $started, &$failovers): void {
                 $alias = $response->meta->provider;
                 $index = ModelChain::indexOf($alias);

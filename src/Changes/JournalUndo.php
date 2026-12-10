@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\AiAssistant\Changes;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Sunrice\Admin\Events\SettingsSaved;
+use Sunrice\Admin\Settings\SettingsStore;
+use Sunrice\AiAssistant\Tools\McpBridge;
+use Sunrice\Cms\Ai\WriteTemplate;
+
+/**
+ * Puts back what a tool call changed (a Journal): each model's values as
+ * they were, models it created removed, ones it deleted made again,
+ * settings rows and files as they were. Through the models, so their
+ * events (caches, search, the site's page cache) follow. Refused when
+ * any of it changed again since, so a later edit is never lost.
+ */
+final class JournalUndo
+{
+    /** @throws UndoFailed */
+    public function handle(Journal $journal): void
+    {
+        $this->checkUnchanged($journal);
+
+        DB::transaction(function () use ($journal): void {
+            foreach (array_reverse($journal->models) as $model) {
+                $this->restoreModel($model);
+            }
+        });
+        foreach ($journal->settings as $setting) {
+            $this->restoreSetting($setting);
+        }
+        foreach ($journal->files as $file) {
+            $this->restoreFile($file);
+        }
+    }
+
+    /** @throws UndoFailed */
+    private function checkUnchanged(Journal $journal): void
+    {
+        foreach ($journal->models as $model) {
+            $row = DB::connection($model['connection'])->table((string) $model['table'])->where((string) $model['key_name'], $model['key'])->first();
+            $row = $row === null ? null : (array) $row;
+            if ($model['op'] === 'deleted' && $row !== null) {
+                throw new UndoFailed('Something it deleted is back already.');
+            }
+            if ($model['op'] === 'updated') {
+                if ($row === null) {
+                    throw new UndoFailed('What it changed is gone.');
+                }
+                foreach ((array) $model['after'] as $column => $value) {
+                    if (array_key_exists($column, $row) && ! self::same($row[$column], $value)) {
+                        throw new UndoFailed('It was changed again after this (“'.$column.'”). Undo the newer change first, or change it by hand.');
+                    }
+                }
+            }
+        }
+        $rows = $journal->settings === [] ? [] : DB::table(SettingsStore::TABLE)->pluck('values', 'key')->all();
+        foreach ($journal->settings as $setting) {
+            if (! self::same($rows[$setting['key']] ?? null, $setting['after'])) {
+                throw new UndoFailed('The settings were changed again after this. Undo the newer change first.');
+            }
+        }
+        foreach ($journal->files as $file) {
+            $now = is_file($file['path']) ? (string) file_get_contents($file['path']) : null;
+            if ($now !== $file['after']) {
+                throw new UndoFailed('The file was changed again after this. Undo the newer change first.');
+            }
+        }
+    }
+
+    /** @param  array<string, mixed>  $entry */
+    private function restoreModel(array $entry): void
+    {
+        $class = (string) $entry['class'];
+        if (! is_a($class, Model::class, true)) {
+            $this->restoreRow($entry);
+
+            return;
+        }
+        /** @var Model $prototype */
+        $prototype = new $class;
+        $prototype->setConnection($entry['connection']);
+        $query = $prototype->newQueryWithoutScopes()->where((string) $entry['key_name'], $entry['key']);
+        $soft = in_array(SoftDeletes::class, class_uses_recursive($class), true);
+
+        if ($entry['op'] === 'created') {
+            $model = $query->first();
+            if ($model !== null) {
+                $soft ? $model->forceDelete() : $model->delete();
+            }
+
+            return;
+        }
+        if ($entry['op'] === 'deleted') {
+            $model = $prototype->newInstance([], false);
+            $model->setConnection($entry['connection']);
+            $model->setRawAttributes((array) $entry['before']);
+            $model->save();
+
+            return;
+        }
+        $model = $query->first() ?? throw new UndoFailed('What it changed is gone.');
+        $model->setRawAttributes([...$model->getAttributes(), ...(array) $entry['before']]);
+        $model->save();
+    }
+
+    /**
+     * A row written without a model (a query update or bulk delete): put back as it was.
+     *
+     * @param  array<string, mixed>  $entry
+     */
+    private function restoreRow(array $entry): void
+    {
+        $table = DB::connection($entry['connection'])->table((string) $entry['table']);
+        if ($entry['op'] === 'deleted') {
+            $table->insert((array) $entry['before']);
+        } elseif ($entry['op'] === 'updated') {
+            $table->where((string) $entry['key_name'], $entry['key'])->update((array) $entry['before']);
+        } elseif ($entry['op'] === 'created') {
+            $table->where((string) $entry['key_name'], $entry['key'])->delete();
+        }
+    }
+
+    /** @param  array{key: string, before: string|null, after: string|null}  $setting */
+    private function restoreSetting(array $setting): void
+    {
+        if ($setting['before'] === null) {
+            DB::table(SettingsStore::TABLE)->where('key', $setting['key'])->delete();
+        } else {
+            DB::table(SettingsStore::TABLE)->updateOrInsert(['key' => $setting['key']], ['values' => $setting['before'], 'updated_at' => now()]);
+        }
+        app(SettingsStore::class)->forget();
+        $before = (array) json_decode((string) $setting['before'], true);
+        $after = (array) json_decode((string) $setting['after'], true);
+        $changed = array_filter(array_keys($before + $after), fn (int|string $key): bool => ($before[$key] ?? null) !== ($after[$key] ?? null));
+        SettingsSaved::dispatch($setting['key'], array_values(array_map('strval', $changed)));
+    }
+
+    /** @param  array{key: string, path: string, before: string|null, after: string|null}  $file */
+    private function restoreFile(array $file): void
+    {
+        // A CMS template goes back through the CMS's own tool (its checks, backup, log and the site's page cache).
+        if (str_starts_with($file['key'], 'cms:')) {
+            $result = app(McpBridge::class)->call(WriteTemplate::class, $file['before'] === null
+                ? ['path' => substr($file['key'], 4), 'delete' => true]
+                : ['path' => substr($file['key'], 4), 'content' => $file['before']], asAssistant: false);
+            if (! $result->ok) {
+                throw new UndoFailed('Couldn\'t undo: '.$result->error);
+            }
+
+            return;
+        }
+        $file['before'] === null ? File::delete($file['path']) : File::put($file['path'], $file['before']);
+    }
+
+    /** Stored values compared as the database gives them back (numbers as text, JSON by its value). */
+    private static function same(mixed $stored, mixed $kept): bool
+    {
+        if ($stored === null || $kept === null) {
+            return $stored === $kept;
+        }
+        if (is_string($stored) && is_string($kept) && $stored !== '' && in_array($stored[0], ['{', '['], true)) {
+            return json_decode($stored, true) == json_decode($kept, true);
+        }
+
+        return (string) (is_bool($stored) ? (int) $stored : $stored) === (string) (is_bool($kept) ? (int) $kept : $kept);
+    }
+}
