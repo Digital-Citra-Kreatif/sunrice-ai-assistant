@@ -147,9 +147,11 @@ return [
         'show_calls' => (bool) env('AI_ASSISTANT_SHOW_TOOL_CALLS', false),
     ],
 
-    // What a change card leaves out: columns that change with every save.
+    // What a change card leaves out: columns that change with every save, and internal book-keeping records (kept for undo).
     'journal' => [
         'hidden' => ['created_at', 'updated_at', 'search_text', 'version', 'main_version', 'live_version', 'live_updated_at', 'remember_token', 'password'],
+        'hidden_models' => ['Sunrice\\Cms\\Models\\Revision'],
+        'hidden_tables' => ['sunrice_revisions', 'sunrice_media_usages', 'sunrice_references'],
     ],
 
     'limits' => [

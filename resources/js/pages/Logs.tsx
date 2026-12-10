@@ -64,44 +64,52 @@ export default function Logs({ filters, requests, users, models, keepDays }: Pro
                             className="aia:h-9 aia:rounded-md aia:border aia:border-input aia:bg-background aia:px-2 aia:text-sm" />
                         <span className="aia:ml-auto aia:text-sm aia:text-muted-foreground">{t(':count requests', { count: requests.total })}</span>
                     </div>
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>{t('When')}</TableHead>
-                                <TableHead>{t('Admin')}</TableHead>
-                                <TableHead>{t('Prompt')}</TableHead>
-                                <TableHead>{t('Status')}</TableHead>
-                                <TableHead>{t('Model')}</TableHead>
-                                <TableHead className="aia:text-right">{t('Tokens')}</TableHead>
-                                <TableHead className="aia:text-right">{t('Time')}</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {requests.data.length === 0 && (
-                                <TableRow><TableCell colSpan={7} className="aia:py-10 aia:text-center aia:text-muted-foreground">{t('Nothing logged yet.')}</TableCell></TableRow>
-                            )}
-                            {requests.data.map((r, index) => (
-                                <TableRow key={r.id} className="sunrice-row-in aia:cursor-pointer" style={{ '--i': index } as CSSProperties} onClick={() => show(r.id)}>
-                                    <TableCell className="aia:whitespace-nowrap aia:text-muted-foreground">{new Date(r.created_at).toLocaleString()}</TableCell>
-                                    <TableCell>
-                                        <div>{r.user ?? '—'}</div>
-                                        <div className="aia:text-xs aia:text-muted-foreground">{r.ip}</div>
-                                    </TableCell>
-                                    <TableCell className="aia:max-w-md">
-                                        <div className="aia:truncate">{r.prompt}</div>
-                                        {r.error && <div className="aia:truncate aia:text-xs aia:text-destructive">{r.error}</div>}
-                                    </TableCell>
-                                    <TableCell><Badge variant={STATUS[r.status]?.variant ?? 'outline'}>{t(STATUS[r.status]?.label ?? r.status)}</Badge></TableCell>
-                                    <TableCell className="aia:text-xs">
-                                        <div>{r.model ?? '—'}</div>
-                                        {(r.fallback ?? 0) > 0 && <div className="aia:text-amber-600">{t('fallback #:n', { n: r.fallback ?? 0 })}</div>}
-                                    </TableCell>
-                                    <TableCell className="aia:text-right aia:tabular-nums">{compact(r.tokens_in)} / {compact(r.tokens_out)}</TableCell>
-                                    <TableCell className="aia:text-right aia:tabular-nums aia:text-muted-foreground">{r.latency_ms ? `${(r.latency_ms / 1000).toFixed(1)}s` : '—'}</TableCell>
+                    <div className="aia:w-full aia:overflow-x-auto">
+                        <Table className="aia:w-full aia:min-w-[880px] aia:table-fixed">
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead className="aia:w-[115px]">{t('When')}</TableHead>
+                                    <TableHead className="aia:w-[140px]">{t('Admin')}</TableHead>
+                                    <TableHead>{t('Prompt')}</TableHead>
+                                    <TableHead className="aia:w-[95px]">{t('Status')}</TableHead>
+                                    <TableHead className="aia:w-[165px]">{t('Model')}</TableHead>
+                                    <TableHead className="aia:w-[110px] aia:text-right">{t('Tokens')}</TableHead>
+                                    <TableHead className="aia:w-[68px] aia:text-right">{t('Time')}</TableHead>
                                 </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
+                            </TableHeader>
+                            <TableBody>
+                                {requests.data.length === 0 && (
+                                    <TableRow><TableCell colSpan={7} className="aia:py-10 aia:text-center aia:text-muted-foreground">{t('Nothing logged yet.')}</TableCell></TableRow>
+                                )}
+                                {requests.data.map((r, index) => {
+                                    const dt = new Date(r.created_at);
+                                    return (
+                                        <TableRow key={r.id} className="sunrice-row-in aia:cursor-pointer" style={{ '--i': index } as CSSProperties} onClick={() => show(r.id)}>
+                                            <TableCell className="aia:text-xs aia:text-muted-foreground" title={dt.toLocaleString()}>
+                                                <div className="aia:whitespace-nowrap">{dt.toLocaleDateString()}</div>
+                                                <div className="aia:whitespace-nowrap">{dt.toLocaleTimeString()}</div>
+                                            </TableCell>
+                                            <TableCell className="aia:min-w-0">
+                                                <div className="aia:truncate" title={r.user ?? undefined}>{r.user ?? '—'}</div>
+                                                <div className="aia:truncate aia:text-xs aia:text-muted-foreground">{r.ip}</div>
+                                            </TableCell>
+                                            <TableCell className="aia:min-w-0">
+                                                <div className="aia:truncate" title={r.prompt ?? undefined}>{r.prompt}</div>
+                                                {r.error && <div className="aia:truncate aia:text-xs aia:text-destructive" title={r.error}>{r.error}</div>}
+                                            </TableCell>
+                                            <TableCell><Badge variant={STATUS[r.status]?.variant ?? 'outline'}>{t(STATUS[r.status]?.label ?? r.status)}</Badge></TableCell>
+                                            <TableCell className="aia:min-w-0 aia:text-xs">
+                                                <div className="aia:truncate" title={r.model ?? undefined}>{r.model ?? '—'}</div>
+                                                {(r.fallback ?? 0) > 0 && <div className="aia:text-amber-600">{t('fallback #:n', { n: r.fallback ?? 0 })}</div>}
+                                            </TableCell>
+                                            <TableCell className="aia:text-right aia:whitespace-nowrap aia:tabular-nums">{compact(r.tokens_in)} / {compact(r.tokens_out)}</TableCell>
+                                            <TableCell className="aia:text-right aia:whitespace-nowrap aia:tabular-nums aia:text-muted-foreground">{r.latency_ms ? `${(r.latency_ms / 1000).toFixed(1)}s` : '—'}</TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
+                    </div>
                     {requests.last_page > 1 && (
                         <div className="aia:mt-3 aia:flex aia:items-center aia:justify-end aia:gap-2 aia:text-sm">
                             <Button variant="outline" size="sm" disabled={requests.current_page <= 1} onClick={() => visit({ page: requests.current_page - 1 } as Filters)}>{t('Previous')}</Button>

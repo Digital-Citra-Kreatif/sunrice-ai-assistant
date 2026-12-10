@@ -11,9 +11,10 @@ type Props = {
     byUser: Group[];
     byModel: Group[];
     statuses: Record<string, number>;
+    excluded?: number;
 };
 
-export default function Usage({ month, usage, days, byUser, byModel, statuses }: Props) {
+export default function Usage({ month, usage, days, byUser, byModel, statuses, excluded = 0 }: Props) {
     useBreadcrumbs([{ label: t('AI assistant'), href: adminUrl('ai-assistant') }, { label: t('Usage') }]);
     const { limits } = usage;
     const peak = Math.max(...days.map((d) => d.tokens), 1);
@@ -29,7 +30,9 @@ export default function Usage({ month, usage, days, byUser, byModel, statuses }:
                 <Meter label={t('Your tokens today')} value={compact(usage.today.tokens)} share={limits.user_daily_tokens ? usage.today.tokens / limits.user_daily_tokens : null}
                     cap={limits.user_daily_tokens ? t('of :cap a day per admin', { cap: compact(limits.user_daily_tokens) }) : t('no daily cap')} />
                 <Meter label={t('Requests this month')} value={String(usage.month.requests)} share={null}
-                    cap={t(':n refused or blocked · :rate a minute per admin', { n: refused, rate: limits.per_minute })} />
+                    cap={excluded > 0
+                        ? t(':n refused or blocked · :excluded reset · :rate a minute per admin', { n: refused, excluded, rate: limits.per_minute })
+                        : t(':n refused or blocked · :rate a minute per admin', { n: refused, rate: limits.per_minute })} />
             </div>
             <Card className="aia:mb-4">
                 <CardHeader><CardTitle>{t('Last 30 days')}</CardTitle></CardHeader>

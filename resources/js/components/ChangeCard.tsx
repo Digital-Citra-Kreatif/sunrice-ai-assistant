@@ -62,17 +62,24 @@ export function ChangeCard({ change, onChange, compact = false }: { change: Chan
                 )}
             </div>
             <div className={compact ? 'aia:max-h-48 aia:overflow-auto' : 'aia:max-h-96 aia:overflow-auto'}>
-                <ChangeBody change={change} />
+                <ChangeBody change={change} compact={compact} />
             </div>
         </div>
     );
 }
 
-function ChangeBody({ change }: { change: Change }) {
+const COLLAPSE_ROWS = 6;
+const COLLAPSE_ROWS_COMPACT = 4;
+
+function ChangeBody({ change, compact = false }: { change: Change; compact?: boolean }) {
+    const [expanded, setExpanded] = useState(false);
     const before = change.before ?? {};
     const after = change.after ?? {};
     const rows = Array.isArray(before.rows) ? (before.rows as Row[]) : [];
     const published = typeof before.published === 'boolean' && typeof after.published === 'boolean' && before.published !== after.published;
+    const limit = compact ? COLLAPSE_ROWS_COMPACT : COLLAPSE_ROWS;
+    const hiddenCount = !expanded && rows.length > limit ? rows.length - limit : 0;
+    const visibleRows = hiddenCount > 0 ? rows.slice(0, limit) : rows;
 
     if (typeof before.content === 'string' || typeof after.content === 'string') {
         const created = before.exists === false;
@@ -83,34 +90,44 @@ function ChangeBody({ change }: { change: Change }) {
     }
 
     return (
-        <table className="aia:w-full aia:text-sm">
-            <thead>
-                <tr className="aia:text-left aia:text-xs aia:text-muted-foreground">
-                    <th className="aia:px-3 aia:py-1.5 aia:font-medium aia:w-1/4">{t('Field')}</th>
-                    <th className="aia:px-3 aia:py-1.5 aia:font-medium">{t('Before')}</th>
-                    <th className="aia:px-3 aia:py-1.5 aia:font-medium">{t('After')}</th>
-                </tr>
-            </thead>
-            <tbody>
-                {published && (
-                    <tr className="aia:border-t aia:border-border">
-                        <td className="aia:px-3 aia:py-1.5 aia:text-muted-foreground">{t('Status')}</td>
-                        <td className="aia:px-3 aia:py-1.5">{before.published ? t('Published') : t('Not published')}</td>
-                        <td className="aia:px-3 aia:py-1.5">{after.published ? t('Published') : t('Not published')}</td>
+        <div>
+            <table className="aia:w-full aia:text-sm">
+                <thead>
+                    <tr className="aia:text-left aia:text-xs aia:text-muted-foreground">
+                        <th className="aia:px-3 aia:py-1.5 aia:font-medium aia:w-1/4">{t('Field')}</th>
+                        <th className="aia:px-3 aia:py-1.5 aia:font-medium">{t('Before')}</th>
+                        <th className="aia:px-3 aia:py-1.5 aia:font-medium">{t('After')}</th>
                     </tr>
-                )}
-                {rows.map((row) => (
-                    <tr key={row.field} className="aia:border-t aia:border-border aia:align-top">
-                        <td className="aia:px-3 aia:py-1.5 aia:text-muted-foreground aia:break-all">{row.field}</td>
-                        <td className="aia:px-3 aia:py-1.5 aia:break-words"><Value value={row.before} kind="del" /></td>
-                        <td className="aia:px-3 aia:py-1.5 aia:break-words"><Value value={row.after} kind="ins" /></td>
-                    </tr>
-                ))}
-                {rows.length === 0 && !published && (
-                    <tr><td colSpan={3} className="aia:px-3 aia:py-2 aia:text-muted-foreground">{t('No visible differences.')}</td></tr>
-                )}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {published && (
+                        <tr className="aia:border-t aia:border-border">
+                            <td className="aia:px-3 aia:py-1.5 aia:text-muted-foreground">{t('Status')}</td>
+                            <td className="aia:px-3 aia:py-1.5">{before.published ? t('Published') : t('Not published')}</td>
+                            <td className="aia:px-3 aia:py-1.5">{after.published ? t('Published') : t('Not published')}</td>
+                        </tr>
+                    )}
+                    {visibleRows.map((row) => (
+                        <tr key={row.field} className="aia:border-t aia:border-border aia:align-top">
+                            <td className="aia:px-3 aia:py-1.5 aia:text-muted-foreground aia:break-all">{row.field}</td>
+                            <td className="aia:px-3 aia:py-1.5 aia:break-words"><Value value={row.before} kind="del" /></td>
+                            <td className="aia:px-3 aia:py-1.5 aia:break-words"><Value value={row.after} kind="ins" /></td>
+                        </tr>
+                    ))}
+                    {rows.length === 0 && !published && (
+                        <tr><td colSpan={3} className="aia:px-3 aia:py-2 aia:text-muted-foreground">{t('No visible differences.')}</td></tr>
+                    )}
+                </tbody>
+            </table>
+            {rows.length > limit && (
+                <div className="aia:border-t aia:border-border aia:bg-muted/20 aia:px-3 aia:py-1.5">
+                    <button type="button" onClick={() => setExpanded((v) => !v)} data-toggle-rows
+                        className="aia:text-xs aia:font-medium aia:text-primary hover:aia:underline">
+                        {hiddenCount > 0 ? t('Show :count more changes', { count: hiddenCount }) : t('Show fewer')}
+                    </button>
+                </div>
+            )}
+        </div>
     );
 }
 

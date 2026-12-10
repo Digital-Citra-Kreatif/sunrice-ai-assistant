@@ -46,7 +46,7 @@ final class ChangeRecorder
      */
     public function journal(string $area, string $tool, string $label, Journal $journal, ?string $url, bool $undoable, ?bool $live = null): AssistantChange
     {
-        $first = $journal->models[0] ?? null;
+        $first = collect($journal->models)->first(fn (array $m): bool => ! Journal::hiddenModel($m)) ?? ($journal->models[0] ?? null);
         $subject = $first !== null ? $first['table'].':'.(is_scalar($first['key']) ? $first['key'] : '') : ($journal->files[0]['key'] ?? $journal->settings[0]['key'] ?? $tool);
         $before = ['rows' => $journal->rows()];
         $after = ['url' => $url, 'undoable' => $undoable] + ($live === null ? [] : ['live' => $live]);

@@ -11,7 +11,7 @@ use Sunrice\AiAssistant\Models\AssistantRequest;
 
 /**
  * Lets an admin start again today (or this month): their requests stay in
- * the log and the usage page, but no longer count against the limits.
+ * the log, but no longer count against the limits or usage totals.
  */
 final class ResetUsageCommand extends Command
 {

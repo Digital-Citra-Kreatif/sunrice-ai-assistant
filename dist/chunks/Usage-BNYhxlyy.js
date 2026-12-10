@@ -1,23 +1,23 @@
-import{u as a,j as e,c as s}from"./lib-hAZ54yHt.js";import{a as i,t}from"./admin-BQwd4xs2.js";function l({month:l,usage:d,days:o,byUser:h,byModel:c,statuses:m}){a.useBreadcrumbs([{label:t("AI assistant"),href:i("ai-assistant")},{label:t("Usage")}]);const{limits:u}=d,x=Math.max(...o.map(a=>a.tokens),1),b=(m.refused??0)+(m.blocked??0);/* @__PURE__ */
+import{u as a,j as e,c as s}from"./lib-BAKMu0MM.js";import{a as i,t}from"./admin-Br-hUWCB.js";function l({month:l,usage:d,days:o,byUser:c,byModel:m,statuses:h,excluded:u=0}){a.useBreadcrumbs([{label:t("AI assistant"),href:i("ai-assistant")},{label:t("Usage")}]);const{limits:x}=d,p=Math.max(...o.map(a=>a.tokens),1),b=(h.refused??0)+(h.blocked??0);/* @__PURE__ */
 return e.jsxs("div",{children:[
 /* @__PURE__ */e.jsx(a.PageHeader,{title:t("AI usage"),description:t("Tokens and requests used by the AI assistant against the limits in config/ai-assistant.php."),menu:[{label:t("Assistant log"),href:i("ai-assistant/logs")},{label:t("Open the assistant"),href:i("ai-assistant")}]}),
 /* @__PURE__ */e.jsxs("div",{className:"aia:grid aia:gap-4 aia:sm:grid-cols-3 aia:mb-4",children:[
-/* @__PURE__ */e.jsx(n,{label:t("Tokens in :month",{month:l}),value:s(d.month.tokens),share:u.monthly_tokens?d.month.tokens/u.monthly_tokens:null,cap:u.monthly_tokens?t("of :cap store-wide",{cap:s(u.monthly_tokens)}):t("no monthly cap")}),
-/* @__PURE__ */e.jsx(n,{label:t("Your tokens today"),value:s(d.today.tokens),share:u.user_daily_tokens?d.today.tokens/u.user_daily_tokens:null,cap:u.user_daily_tokens?t("of :cap a day per admin",{cap:s(u.user_daily_tokens)}):t("no daily cap")}),
-/* @__PURE__ */e.jsx(n,{label:t("Requests this month"),value:String(d.month.requests),share:null,cap:t(":n refused or blocked · :rate a minute per admin",{n:b,rate:u.per_minute})})]}),
+/* @__PURE__ */e.jsx(n,{label:t("Tokens in :month",{month:l}),value:s(d.month.tokens),share:x.monthly_tokens?d.month.tokens/x.monthly_tokens:null,cap:x.monthly_tokens?t("of :cap store-wide",{cap:s(x.monthly_tokens)}):t("no monthly cap")}),
+/* @__PURE__ */e.jsx(n,{label:t("Your tokens today"),value:s(d.today.tokens),share:x.user_daily_tokens?d.today.tokens/x.user_daily_tokens:null,cap:x.user_daily_tokens?t("of :cap a day per admin",{cap:s(x.user_daily_tokens)}):t("no daily cap")}),
+/* @__PURE__ */e.jsx(n,{label:t("Requests this month"),value:String(d.month.requests),share:null,cap:u>0?t(":n refused or blocked · :excluded reset · :rate a minute per admin",{n:b,excluded:u,rate:x.per_minute}):t(":n refused or blocked · :rate a minute per admin",{n:b,rate:x.per_minute})})]}),
 /* @__PURE__ */e.jsxs(a.Card,{className:"aia:mb-4",children:[
 /* @__PURE__ */e.jsx(a.CardHeader,{children:/* @__PURE__ */e.jsx(a.CardTitle,{children:t("Last 30 days")})}),
 /* @__PURE__ */e.jsxs(a.CardContent,{children:[
 /* @__PURE__ */e.jsx("div",{className:"aia:flex aia:h-40 aia:items-end aia:gap-1",role:"img","aria-label":t("Tokens per day"),children:o.map((a,i)=>/* @__PURE__ */e.jsxs("div",{className:"aia:group aia:relative aia:flex aia:h-full aia:flex-1 aia:items-end",children:[
-/* @__PURE__ */e.jsx("div",{className:"sunrice-row-in aia:w-full aia:rounded-t-sm aia:bg-primary/70 aia:transition-colors aia:group-hover:bg-primary",style:{height:`${Math.max(a.tokens>0?3:1,a.tokens/x*100)}%`,"--i":i}}),
+/* @__PURE__ */e.jsx("div",{className:"sunrice-row-in aia:w-full aia:rounded-t-sm aia:bg-primary/70 aia:transition-colors aia:group-hover:bg-primary",style:{height:`${Math.max(a.tokens>0?3:1,a.tokens/p*100)}%`,"--i":i}}),
 /* @__PURE__ */e.jsxs("div",{className:"aia:pointer-events-none aia:absolute aia:bottom-full aia:left-1/2 aia:z-10 aia:mb-1 aia:hidden aia:-translate-x-1/2 aia:whitespace-nowrap aia:rounded-md aia:bg-popover aia:px-2 aia:py-1 aia:text-xs aia:shadow-pop aia:group-hover:block",children:[
 /* @__PURE__ */new Date(`${a.date}T00:00:00`).toLocaleDateString(void 0,{day:"numeric",month:"short"}),": ",s(a.tokens)," ",t("tokens")," · ",a.requests," ",t("requests")]})]},a.date))}),
 /* @__PURE__ */e.jsxs("div",{className:"aia:mt-1 aia:flex aia:justify-between aia:text-xs aia:text-muted-foreground",children:[
 /* @__PURE__ */e.jsx("span",{children:o[0]&&/* @__PURE__ */new Date(`${o[0].date}T00:00:00`).toLocaleDateString(void 0,{day:"numeric",month:"short"})}),
 /* @__PURE__ */e.jsx("span",{children:t("Today")})]})]})]}),
 /* @__PURE__ */e.jsxs("div",{className:"aia:grid aia:gap-4 aia:lg:grid-cols-2",children:[
-/* @__PURE__ */e.jsx(r,{title:t("By admin, this month"),rows:h}),
-/* @__PURE__ */e.jsx(r,{title:t("By model, this month"),rows:c})]})]})}function n({label:s,value:i,share:t,cap:l}){const n=null===t?null:Math.min(1,t);/* @__PURE__ */
+/* @__PURE__ */e.jsx(r,{title:t("By admin, this month"),rows:c}),
+/* @__PURE__ */e.jsx(r,{title:t("By model, this month"),rows:m})]})]})}function n({label:s,value:i,share:t,cap:l}){const n=null===t?null:Math.min(1,t);/* @__PURE__ */
 return e.jsx(a.Card,{children:/* @__PURE__ */e.jsxs(a.CardContent,{className:"aia:pt-5",children:[
 /* @__PURE__ */e.jsx("div",{className:"aia:text-sm aia:text-muted-foreground",children:s}),
 /* @__PURE__ */e.jsx("div",{className:"sunrice-page-title aia:mt-1 aia:text-2xl aia:tabular-nums",children:i}),null!==n&&/* @__PURE__ */e.jsx("div",{className:"aia:mt-2 aia:h-1.5 aia:rounded-full aia:bg-muted aia:overflow-hidden",children:/* @__PURE__ */e.jsx("div",{className:"aia:h-full aia:rounded-full "+(n>.9?"aia:bg-destructive":n>.7?"aia:bg-amber-500":"aia:bg-primary"),style:{width:100*n+"%"}})}),
