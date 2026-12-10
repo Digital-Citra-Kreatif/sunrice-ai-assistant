@@ -5,27 +5,44 @@ declare(strict_types=1);
 namespace Sunrice\AiAssistant\Changes;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Sunrice\Admin\Ai\CodeBackupFailed;
+use Sunrice\Admin\Ai\CodeBackups;
 use Sunrice\Admin\Events\SettingsSaved;
+use Sunrice\Admin\Panel;
+use Sunrice\Admin\Resources\Forms\Code;
 use Sunrice\Admin\Settings\SettingsStore;
+use Sunrice\AiAssistant\Support\AssistantContext;
 use Sunrice\AiAssistant\Tools\McpBridge;
 use Sunrice\Cms\Ai\WriteTemplate;
 
 /**
  * Puts back what a tool call changed (a Journal): each model's values as
- * they were, models it created removed, ones it deleted made again,
- * settings rows and files as they were. Through the models, so their
+ * they were, models it created removed (into the trash when they have
+ * one; the journal keeps their values), ones it deleted made again,
+ * settings rows and files as they were (a file's current version backed
+ * up first). Through the models, so their
  * events (caches, search, the site's page cache) follow. Refused when
  * any of it changed again since, so a later edit is never lost.
  */
 final class JournalUndo
 {
     /** @throws UndoFailed */
-    public function handle(Journal $journal): void
+    public function handle(Journal $journal, ?int $changeId = null): void
     {
         $this->checkUnchanged($journal);
+        $this->backUpCodeSettings($journal, $changeId);
+        // Files other than the CMS's (whose own tool backs them up): backed up before anything changes.
+        foreach ($journal->files as $file) {
+            if (! str_starts_with($file['key'], 'cms:') && ($file['after'] !== null || $file['before'] !== null)) {
+                try {
+                    app(CodeBackup::class)->before('undo', CodeBackups::relative($file['path']), $file['after'], $file['before'], ['change_id' => $changeId]);
+                } catch (CodeBackupFailed $e) {
+                    throw new UndoFailed($e->getMessage());
+                }
+            }
+        }
 
         DB::transaction(function () use ($journal): void {
             foreach (array_reverse($journal->models) as $model) {
@@ -37,6 +54,45 @@ final class JournalUndo
         }
         foreach ($journal->files as $file) {
             $this->restoreFile($file);
+        }
+    }
+
+    /**
+     * Code settings (a section's Code fields: head/body scripts, custom
+     * CSS) that undo puts back: their current values are backed up first
+     * with CodeBackups (settings/{section}/{key}.{ext}), as update_settings does.
+     *
+     * @throws UndoFailed
+     */
+    private function backUpCodeSettings(Journal $journal, ?int $changeId): void
+    {
+        $files = [];
+        foreach ($journal->settings as $setting) {
+            $now = (array) json_decode((string) $setting['after'], true);
+            $then = (array) json_decode((string) $setting['before'], true);
+            foreach (app(Panel::class)->settingsForAgents() as $section) {
+                if ($section->class::key() !== $setting['key']) {
+                    continue;
+                }
+                foreach ($section->fields() as $field) {
+                    $value = $now[$field->name] ?? null;
+                    if ($field instanceof Code && is_string($value) && $value !== ($then[$field->name] ?? null)) {
+                        $files[] = ['path' => CodeBackups::settingPath($section->key(), $field->name, $field->getLanguage()), 'action' => 'changed', 'before' => $value];
+                    }
+                }
+            }
+        }
+        if ($files === []) {
+            return;
+        }
+        try {
+            $user = app(AssistantContext::class)->user ?? auth()->user();
+            app(CodeBackups::class)->backup('undo', $files, [
+                ...($user instanceof Model ? ['user' => ['id' => $user->getKey(), 'email' => $user->getAttribute('email')]] : []),
+                'via' => 'AI assistant', 'change_id' => $changeId,
+            ]);
+        } catch (CodeBackupFailed $e) {
+            throw new UndoFailed($e->getMessage());
         }
     }
 
@@ -94,12 +150,12 @@ final class JournalUndo
         $prototype = new $class;
         $prototype->setConnection($entry['connection']);
         $query = $prototype->newQueryWithoutScopes()->where((string) $entry['key_name'], $entry['key']);
-        $soft = in_array(SoftDeletes::class, class_uses_recursive($class), true);
 
         if ($entry['op'] === 'created') {
             $model = $query->first();
             if ($model !== null) {
-                $soft ? $model->forceDelete() : $model->delete();
+                // Never for good: a model with a trash goes there.
+                $model->delete();
             }
 
             return;

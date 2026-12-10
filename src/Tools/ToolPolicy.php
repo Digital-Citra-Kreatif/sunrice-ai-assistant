@@ -8,32 +8,66 @@ use Laravel\Mcp\Server\Tool as McpServerTool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use ReflectionClass;
 use Sunrice\Admin\Ai\Tool as SunriceTool;
+use Sunrice\Admin\Panel;
 use Sunrice\AiAssistant\Guard\Redactor;
 use Sunrice\Cms\Models\Entry;
 
 /**
  * The assistant's rules for Sunrice's MCP tools: which it gets, which only
  * read, the area (and so the assistant permission) each changing tool is
- * in (config('ai-assistant.tools.areas')), and the no-delete rule: tools
- * that delete aren't offered, and a call that would delete or trash
- * something is refused.
+ * in (config('ai-assistant.tools.areas')), and the never-delete rule:
+ * the assistant only moves things to the trash (TRASH_TOOLS, after the
+ * admin's Confirm), and any call that would delete for good, purge or
+ * empty a trash is refused here, whatever the model was told.
  */
 final class ToolPolicy
 {
     /** Entry tools: their area is "products" for product entries, else "content". */
-    public const ENTRY_TOOLS = ['cms_save_entry', 'cms_publish_entry', 'cms_unpublish_entry', 'cms_translate_entry', 'cms_manage_entry', 'cms_entry_revisions'];
+    public const ENTRY_TOOLS = ['cms_save_entry', 'cms_publish_entry', 'cms_unpublish_entry', 'cms_translate_entry', 'cms_manage_entry', 'cms_entry_revisions', 'cms_trash_entry'];
+
+    /**
+     * The only ways the assistant removes anything: into the trash, where
+     * it can be restored. cms_trash_entry (an entry), manage_media with
+     * action "trash" (media), delete_record on a resource with a trash.
+     */
+    public const TRASH_TOOLS = ['cms_trash_entry', 'manage_media', 'delete_record'];
+
+    /** What the assistant says when it may not delete something. */
+    public const NEVER_DELETE = 'The assistant never deletes anything permanently, so nothing was deleted. It can move things to the trash (where they can be restored) when the admin confirms; deleting for good, or what has no trash, is for a person in the admin.';
 
     /** A tool whose name says it deletes. */
-    private const DELETING_NAME = '/(^|_)(delete|deletes|trash|destroy|purge|remove|erase|wipe)(_|$)/';
+    private const DELETING_NAME = '/(^|_)(delete|deletes|trash|destroy|purge|remove|erase|wipe|prune|empty)(_|$)/';
 
-    /** An argument value that asks to delete. */
-    private const DELETING_VALUE = '/(^|[_\s-])(delete|trash|destroy|purge|remove|erase|wipe)([_\s-]|$)/i';
+    /** An argument value that asks to delete, purge or empty something. */
+    private const DELETING_VALUE = '/(^|[_\s-])(delete|deletes|trash|destroy|purge|remove|erase|wipe|prune|empty)([_\s-]|$)|forcedelete|force[_\s-]?delete/i';
 
-    /** Whether the assistant gets this MCP tool. */
+    /** Argument names that ask to delete (when true). */
+    private const DELETING_KEYS = ['delete', 'destroy', 'trash', 'force', 'force_delete', 'forcedelete', 'purge', 'permanent', 'permanently', 'empty_trash', 'wipe'];
+
+    /** Argument names that pick what a tool does. */
+    private const ACTION_KEYS = ['action', 'operation', 'mode', 'do'];
+
+    /** Whether the assistant gets this MCP tool: none that delete, but the trash tools. */
     public function offers(string $name): bool
     {
-        return preg_match(self::DELETING_NAME, $name) !== 1
+        return (in_array($name, self::TRASH_TOOLS, true) || preg_match(self::DELETING_NAME, $name) !== 1)
             && ! in_array($name, (array) config('ai-assistant.tools.except', []), true);
+    }
+
+    /**
+     * Whether this call moves something to the trash (an allowed one: it
+     * runs only after the admin's Confirm on the card).
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    public function trashes(string $name, array $arguments): bool
+    {
+        return match ($name) {
+            'cms_trash_entry' => ($arguments['restore'] ?? false) !== true,
+            'manage_media' => ($arguments['action'] ?? null) === 'trash',
+            'delete_record' => true,
+            default => false,
+        };
     }
 
     public function readOnly(McpServerTool $tool): bool
@@ -99,19 +133,34 @@ final class ToolPolicy
     }
 
     /**
-     * Refuses a call that would delete or trash something.
+     * Refuses a call that would delete something for good: a deleting
+     * tool other than the trash ones, force/purge/empty arguments, a
+     * delete action, delete_record on a resource without a trash.
      *
      * @param  array<string, mixed>  $arguments
      *
      * @throws ToolRefusal
      */
-    public function refuseDeleting(array $arguments): void
+    public function refuseDeleting(string $name, array $arguments): void
     {
+        if (! $this->offers($name) && preg_match(self::DELETING_NAME, $name) === 1) {
+            throw new ToolRefusal(self::NEVER_DELETE);
+        }
+        $trash = $this->trashes($name, $arguments);
         foreach ($arguments as $key => $value) {
-            $deletes = (in_array(strtolower((string) $key), ['delete', 'destroy', 'trash', 'force_delete', 'purge'], true) && filter_var($value, FILTER_VALIDATE_BOOL))
-                || (in_array(strtolower((string) $key), ['action', 'operation', 'mode', 'do'], true) && is_string($value) && preg_match(self::DELETING_VALUE, trim($value)) === 1);
+            $key = strtolower((string) $key);
+            $deletes = (in_array($key, self::DELETING_KEYS, true) && filter_var($value, FILTER_VALIDATE_BOOL))
+                || (in_array($key, self::ACTION_KEYS, true) && is_string($value) && preg_match(self::DELETING_VALUE, trim($value)) === 1
+                    && ! ($trash && $key === 'action' && $value === 'trash'));
             if ($deletes) {
-                throw new ToolRefusal('The assistant can\'t delete or trash anything. Tell the admin they can do it themselves in the admin.');
+                throw new ToolRefusal(self::NEVER_DELETE);
+            }
+        }
+        if ($name === 'delete_record') {
+            $key = $arguments['resource'] ?? null;
+            $resource = is_string($key) ? (app(Panel::class)->getResources()[$key] ?? null) : null;
+            if ($resource === null || ! $resource->softDeletes()) {
+                throw new ToolRefusal(self::NEVER_DELETE);
             }
         }
     }

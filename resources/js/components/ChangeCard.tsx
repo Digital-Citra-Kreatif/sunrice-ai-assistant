@@ -19,6 +19,7 @@ export function ChangeCard({ change, onChange, compact = false }: { change: Chan
     const undoable = change.after?.undoable !== false;
     const url = typeof change.after?.url === 'string' ? change.after.url : null;
     const draft = change.after?.live === false;
+    const backup = typeof change.after?.backup === 'string' ? change.after.backup : null;
 
     const undo = async () => {
         setBusy(true);
@@ -43,6 +44,11 @@ export function ChangeCard({ change, onChange, compact = false }: { change: Chan
                     <div className="aia:text-xs aia:text-muted-foreground">
                         {change.reverted ? t('Undone :when', { when: when(change.reverted_at) }) : draft ? t('Saved :when as a draft · not on the site yet', { when: when(change.created_at) }) : t('Applied :when · live now', { when: when(change.created_at) })}
                     </div>
+                    {backup && (
+                        <div className="aia:truncate aia:text-xs aia:text-muted-foreground" title={backup} data-backup>
+                            {t('Old version backed up in :folder', { folder: backup.split('/').pop() ?? backup })}
+                        </div>
+                    )}
                 </div>
                 {change.reverted
                     ? <Badge variant="secondary">{t('Undone')}</Badge>

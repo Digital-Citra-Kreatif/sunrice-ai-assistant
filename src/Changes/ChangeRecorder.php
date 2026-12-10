@@ -42,14 +42,15 @@ final class ChangeRecorder
     /**
      * A tool call's changes (what ChangeJournal kept), as one change with
      * its card: the rows that changed, a single file's text before and
-     * after, a link when the tool gave one, and whether it can be undone.
+     * after, a link when the tool gave one, whether it can be undone, and
+     * the code backup folder when Sunrice made one (templates, code settings).
      */
-    public function journal(string $area, string $tool, string $label, Journal $journal, ?string $url, bool $undoable, ?bool $live = null): AssistantChange
+    public function journal(string $area, string $tool, string $label, Journal $journal, ?string $url, bool $undoable, ?bool $live = null, ?string $backup = null): AssistantChange
     {
         $first = collect($journal->models)->first(fn (array $m): bool => ! Journal::hiddenModel($m)) ?? ($journal->models[0] ?? null);
         $subject = $first !== null ? $first['table'].':'.(is_scalar($first['key']) ? $first['key'] : '') : ($journal->files[0]['key'] ?? $journal->settings[0]['key'] ?? $tool);
         $before = ['rows' => $journal->rows()];
-        $after = ['url' => $url, 'undoable' => $undoable] + ($live === null ? [] : ['live' => $live]);
+        $after = ['url' => $url, 'undoable' => $undoable] + ($live === null ? [] : ['live' => $live]) + ($backup === null ? [] : ['backup' => $backup]);
         if ($journal->models === [] && $journal->settings === [] && count($journal->files) === 1) {
             $file = $journal->files[0];
             $before += ['content' => $file['before'] ?? '', 'exists' => $file['before'] !== null];

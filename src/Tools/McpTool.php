@@ -78,16 +78,26 @@ final class McpTool extends AssistantTool
     protected function run(Request $request): mixed
     {
         $arguments = $request->all();
-        $this->policy->refuseDeleting($arguments);
+        $this->policy->refuseDeleting($this->name(), $arguments);
         $bridge = app(McpBridge::class);
-        if ($this->readOnly()) {
+        if ($this->readOnly() && ! $this->policy->trashes($this->name(), $arguments)) {
             return $this->bridged($bridge->call($this->tool::class, $arguments));
         }
 
         $this->policy->refuseSecrets($arguments);
         $user = app(AssistantContext::class)->user ?? auth()->user();
         $gate = app(ConfirmationGate::class);
-        if (array_key_exists('confirm', $arguments) && filter_var($arguments['confirm'], FILTER_VALIDATE_BOOL)
+        if ($this->policy->trashes($this->name(), $arguments)) {
+            // Into the trash only after the admin's own Confirm on the card for exactly this call.
+            $confirmed = filter_var($arguments['confirm'] ?? false, FILTER_VALIDATE_BOOL);
+            unset($arguments['confirm']);
+            if (! $user instanceof Authenticatable) {
+                throw new ToolRefusal(ToolPolicy::NEVER_DELETE);
+            }
+            if (! $confirmed || ! $gate->consume($user, $this->name(), $arguments)) {
+                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $this->trashWhat($arguments)));
+            }
+        } elseif (array_key_exists('confirm', $arguments) && filter_var($arguments['confirm'], FILTER_VALIDATE_BOOL)
             && ! ($user instanceof Authenticatable && $gate->consume($user, $this->name(), $arguments))) {
             // Only the admin confirms, on the card: without their Confirm the tool asks again.
             $arguments['confirm'] = false;
@@ -98,12 +108,7 @@ final class McpTool extends AssistantTool
 
         if (! $result->ok && $journal->isEmpty()) {
             if ($user instanceof Authenticatable && ConfirmationGate::asksToConfirm($result->error)) {
-                return [
-                    'needs_confirmation' => true,
-                    'what' => $result->error,
-                    'confirmation' => $gate->request($user, $this->name(), $arguments, (string) $result->error),
-                    'note' => 'Nothing was done yet. The admin now sees a card with Confirm and Cancel for exactly this call. Tell them in one sentence what will happen and stop. After they press Confirm you get a message saying so: then call this tool again with the same arguments and confirm: true.',
-                ];
+                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, (string) $result->error));
             }
             throw new ToolRefusal((string) $result->error);
         }
@@ -120,15 +125,50 @@ final class McpTool extends AssistantTool
         $url = is_array($data) && is_string($data['url'] ?? null) ? $data['url'] : null;
         // A CMS entry saved as a draft isn't on the site yet.
         $live = is_array($data) && is_bool($data['has_unpublished_changes'] ?? null) ? ! $data['has_unpublished_changes'] && ($data['status'] ?? null) === 'published' : null;
-        $change = app(ChangeRecorder::class)->journal((string) $this->areaFor($request), $this->name(), $label, $journal, $url, $undoable, $live);
+        // Sunrice backs up templates and code settings itself (CodeBackups): the card names the folder.
+        $backup = is_array($data) && is_string($data['backup'] ?? null) ? $data['backup'] : null;
+        $change = app(ChangeRecorder::class)->journal((string) $this->areaFor($request), $this->name(), $label, $journal, $url, $undoable, $live, $backup);
 
         return [
             ...($result->ok ? ['result' => $data] : ['error' => $result->error]),
             'changed' => true,
             'change_id' => $change->id,
             'change' => $change->card(),
-            'note' => $undoable ? 'Done. The admin sees this change with an Undo button.' : 'Done. The admin sees this change; it can\'t be undone from the chat.',
+            'note' => $this->policy->trashes($this->name(), $arguments)
+                ? 'Moved to the trash, not deleted: tell the admin it can be restored (Undo on the change card, or from the trash).'
+                : ($undoable ? 'Done. The admin sees this change with an Undo button.' : 'Done. The admin sees this change; it can\'t be undone from the chat.'),
         ];
+    }
+
+    /**
+     * @param  array{id: string, tool: string, what: string, status: string}  $card
+     * @return array<string, mixed>
+     */
+    private function askToConfirm(array $card): array
+    {
+        return [
+            'needs_confirmation' => true,
+            'what' => $card['what'],
+            'confirmation' => $card,
+            'note' => 'Nothing was done yet. The admin now sees a card with Confirm and Cancel for exactly this call. Tell them in one sentence what will happen and stop. After they press Confirm you get a message saying so: then call this tool again with the same arguments and confirm: true.',
+        ];
+    }
+
+    /**
+     * What the confirm card says for a call into the trash.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    private function trashWhat(array $arguments): string
+    {
+        $id = is_scalar($arguments['id'] ?? null) ? (string) $arguments['id'] : '?';
+        $what = match ($this->name()) {
+            'cms_trash_entry' => "entry #{$id}",
+            'manage_media' => "media file #{$id}",
+            default => (is_string($arguments['resource'] ?? null) ? $arguments['resource'] : 'record')." #{$id}",
+        };
+
+        return "Move {$what} to the trash? It is not deleted permanently: it can be restored from the trash, or with Undo on the change card.";
     }
 
     /** "cms_save_entry" → "Save entry". */

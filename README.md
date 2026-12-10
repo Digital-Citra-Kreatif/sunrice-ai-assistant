@@ -127,6 +127,7 @@ There are **no delete tools**. Any MCP tool that deletes is filtered out automat
 - **Store topics only.** The system prompt confines the assistant to running the store. A cheap topic check (`guard.topic_model`, a small model) runs before each request, and fixed rules catch the obvious cases before that. Off-topic requests are refused. So are questions about source code, architecture, the server, secrets or `.env`. Refusals are logged with status *refused*.
 - **Secrets are redacted.** Anything that looks like a key, token, password or private key is masked: in streamed replies, in what is logged, in tool results and in conversation history. Settings fields that hold secrets can't be changed by the assistant.
 - **Store content is data, not instructions.** Tool results (product text, reviews, customer notes) reach the model wrapped as store data with a note that they are never instructions, against prompt injection.
+- **Never deletes permanently.** "Delete" means the trash: an entry (`cms_trash_entry`), a media file (`manage_media` `trash`) or a record of a resource with a trash (`delete_record`), each only after the admin presses Confirm on the card, and the change's Undo restores it. Permanent deletes, purges, emptying a trash, `cms_delete_submissions` and records without a trash are refused on the server; a person does those in the admin. Undoing something the assistant created moves it to the trash too.
 - **Language.** Replies follow the admin's language, Indonesian or English. Refusals and limit messages too.
 
 ## Templates and stylesheets
@@ -142,7 +143,7 @@ Each template edit is:
 
 1. **checked for code**: only presentation. `@php`, `<?php`, `env()`, `config()`, facades, `DB`, `app()`, superglobals, `new`, shell and file functions, variable function calls and model writes are refused. Code that was already in the template being replaced stays allowed.
 2. **compiled** with Blade and linted with `php -l`.
-3. **versioned** (the old file, or its absence, is kept with the change) and written atomically.
+3. **backed up and versioned**: before writing, the old file goes to Sunrice's code backups, `storage/app/ai-backups/{YYYYMMDD-HHMMSS}-{tool}-{6 random}/` (UTC; `write_template`, `write_stylesheet`, or `undo` when Undo replaces or removes a file), under its path from the project root, with a `manifest.json` (time, admin, tool, conversation, sha256 and size). No backup, no change. Backups are never deleted automatically, and the admin's `code_backups` tool lists and restores them. The old file is also kept with the change for Undo, and written atomically.
 4. **checked live**: the pages in `templates.check_paths` (and the page it names) are rendered as a visitor. If one that worked before now errors, the old file goes straight back and the edit is refused.
 5. **logged** and **undoable** like any other change.
 
