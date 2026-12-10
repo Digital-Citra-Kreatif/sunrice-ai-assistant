@@ -34,7 +34,7 @@ final class SaveAttachment extends AssistantTool
 
     public function description(): string
     {
-        return 'Copy a file the admin attached in this chat into the media library and get its media id (to set a product photo or page image).';
+        return 'Only when the admin wants an attached file used in the store (product photo, page image): copy it into the media library and get its media id. Not for reading it.';
     }
 
     public function area(): string

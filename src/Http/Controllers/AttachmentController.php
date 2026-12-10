@@ -9,9 +9,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Sunrice\AiAssistant\Attachments\Attachment;
 use Sunrice\AiAssistant\Attachments\AttachmentStore;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * POST /admin/ai-assistant/attachments: one file attached in the chat
@@ -47,11 +50,23 @@ final class AttachmentController
         abort_if($file === null || ! Storage::disk($file->disk)->exists($file->path), 404);
         $disposition = $file->isImage() || $file->isPdf() ? 'inline' : 'attachment';
 
-        return Storage::disk($file->disk)->response($file->path, $file->name, [
+        $stream = Storage::disk($file->disk)->readStream($file->path);
+        abort_if(! is_resource($stream), 404);
+
+        // Read in chunks, not with fpassthru() (Storage::response): hosts often disable it.
+        return new StreamedResponse(function () use ($stream): void {
+            while (! feof($stream)) {
+                echo fread($stream, 65536);
+                flush();
+            }
+            fclose($stream);
+        }, 200, [
             'Content-Type' => $file->mime,
+            'Content-Length' => (string) $file->size,
+            'Content-Disposition' => HeaderUtils::makeDisposition($disposition, $file->name, Str::ascii($file->name) ?: 'file'),
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, max-age=86400',
             'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-        ], $disposition);
+        ]);
     }
 }
