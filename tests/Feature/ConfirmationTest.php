@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Str;
+use Laravel\Ai\Models\Conversation;
+use Laravel\Ai\Models\ConversationMessage;
+use Sunrice\AiAssistant\Agent\StoreAgent;
 use Sunrice\AiAssistant\Limits\UsageLimiter;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Models\AssistantRequest;
@@ -54,6 +58,39 @@ it('does nothing after Cancel, and shows each card\'s state when the chat is reo
 
     $this->postJson("/admin/ai-assistant/confirmations/{$card['id']}/cancel")->assertOk()->assertJsonPath('confirmation.status', 'cancelled');
     $this->postJson("/admin/ai-assistant/confirmations/{$card['id']}/approve")->assertOk()->assertJsonPath('confirmation.status', 'cancelled');
+
+    $user = auth()->user();
+    $conversation = Conversation::query()->create([
+        'id' => (string) Str::uuid(),
+        'participant_type' => Conversation::participantType($user),
+        'participant_id' => Conversation::participantKey($user),
+        'title' => 'Wishlist',
+    ]);
+    ConversationMessage::query()->create([
+        'id' => (string) Str::uuid(),
+        'conversation_id' => $conversation->id,
+        'participant_type' => Conversation::participantType($user),
+        'participant_id' => Conversation::participantKey($user),
+        'agent' => StoreAgent::class,
+        'role' => 'assistant',
+        'content' => '',
+        'attachments' => [],
+        'steps' => [[
+            'tool_calls' => [[
+                'id' => 'call-1',
+                'name' => 'commerce_set_store_feature',
+                'arguments' => ['feature' => 'wishlist', 'on' => true],
+                'result' => json_encode(['needs_confirmation' => true, 'confirmation' => $card]),
+            ]],
+        ]],
+        'usage' => [],
+        'meta' => [],
+        'status' => 'completed',
+    ]);
+
+    $this->getJson("/admin/ai-assistant/conversations/{$conversation->id}")
+        ->assertOk()
+        ->assertJsonPath("confirmations.{$card['id']}", 'cancelled');
 
     $result = useTool('commerce_set_store_feature', ['feature' => 'wishlist', 'on' => ! wishlistOn(), 'confirm' => true]);
     expect($result)->toHaveKey('needs_confirmation', true);

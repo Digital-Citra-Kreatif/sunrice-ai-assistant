@@ -96,3 +96,24 @@ it('undoes a new entry by removing it', function () {
     $this->postJson("/admin/ai-assistant/changes/{$result['change_id']}/undo")->assertOk();
     expect(Entry::withTrashed()->whereKey($id)->exists())->toBeFalse();
 });
+
+it('refuses to undo a newly created entry when it was edited later', function () {
+    superAdmin();
+    product('Seed');
+
+    $created = useTool('cms_save_entry', ['collection' => 'products', 'title' => 'Bangku Kayu']);
+    useTool('cms_save_entry', ['id' => $created['result']['id'], 'title' => 'Bangku Kayu Jati']);
+
+    $this->postJson("/admin/ai-assistant/changes/{$created['change_id']}/undo")->assertStatus(422);
+    expect(Entry::query()->whereKey($created['result']['id'])->exists())->toBeTrue();
+});
+
+it('rechecks native CMS permissions before undoing a journal change', function () {
+    superAdmin();
+    $product = product('Lemari', 3500000);
+    $result = useTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'Lemari Jati', 'publish' => true]);
+
+    admin('ai-assistant.use', 'ai-assistant.logs.view', 'ai-assistant.edit.products');
+    $this->postJson("/admin/ai-assistant/changes/{$result['change_id']}/undo")->assertStatus(422);
+    expect($product->fresh()->title)->toBe('Lemari Jati');
+});

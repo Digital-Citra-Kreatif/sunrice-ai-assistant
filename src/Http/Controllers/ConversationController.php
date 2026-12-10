@@ -124,13 +124,39 @@ final class ConversationController
      */
     private function confirmations(mixed $ui, Authenticatable $user): array
     {
-        preg_match_all('/\\?"confirmation\\?":\{\\?"id\\?":\\?"([0-9a-f]{40})/', (string) json_encode($ui), $found);
+        $ids = [];
+        $this->collectConfirmationIds($ui, $ids);
         $gate = app(ConfirmationGate::class);
         $statuses = [];
-        foreach (array_unique($found[1]) as $id) {
+        foreach (array_unique($ids) as $id) {
             $statuses[$id] = $gate->find($user, $id)['status'] ?? 'expired';
         }
 
         return $statuses;
+    }
+
+    /** @param  list<string>  $ids */
+    private function collectConfirmationIds(mixed $node, array &$ids): void
+    {
+        if (is_string($node)) {
+            if (str_contains($node, '"confirmation"')) {
+                $decoded = json_decode($node, true);
+                if (is_array($decoded)) {
+                    $this->collectConfirmationIds($decoded, $ids);
+                }
+            }
+
+            return;
+        }
+        if (! is_array($node)) {
+            return;
+        }
+        $id = $node['confirmation']['id'] ?? null;
+        if (is_string($id) && preg_match('/^[0-9a-f]{40}$/', $id) === 1) {
+            $ids[] = $id;
+        }
+        foreach ($node as $value) {
+            $this->collectConfirmationIds($value, $ids);
+        }
     }
 }

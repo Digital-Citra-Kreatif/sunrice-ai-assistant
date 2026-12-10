@@ -49,6 +49,13 @@ final class JournalUndo
             if ($model['op'] === 'deleted' && $row !== null) {
                 throw new UndoFailed('Something it deleted is back already.');
             }
+            if ($model['op'] === 'created' && $row !== null) {
+                foreach ((array) $model['after'] as $column => $value) {
+                    if (array_key_exists($column, $row) && ! self::same($row[$column], $value)) {
+                        throw new UndoFailed('It was changed again after this (“'.$column.'”). Undo the newer change first, or change it by hand.');
+                    }
+                }
+            }
             if ($model['op'] === 'updated') {
                 if ($row === null) {
                     throw new UndoFailed('What it changed is gone.');
