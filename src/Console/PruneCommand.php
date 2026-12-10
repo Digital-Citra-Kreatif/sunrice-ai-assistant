@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Sunrice\AiAssistant\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Storage;
+use Sunrice\AiAssistant\Attachments\Attachment;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Models\AssistantRequest;
 
@@ -30,7 +32,17 @@ final class PruneCommand extends Command
         AssistantRequest::query()->where('created_at', '<', $before)->select('id')->chunkById(1000, function ($rows) use (&$requests): void {
             $requests += AssistantRequest::query()->whereIn('id', $rows->pluck('id'))->delete();
         });
-        $this->info("Pruned {$requests} request(s) and {$changes} change record(s) older than {$days} days.");
+        // Chat attachments: with their chat's log, and files never sent after a day.
+        $files = 0;
+        Attachment::query()->where(fn ($q) => $q->where('created_at', '<', $before)->orWhere(fn ($q) => $q->whereNull('conversation_id')->where('created_at', '<', now()->subDay())))
+            ->chunkById(500, function ($rows) use (&$files): void {
+                foreach ($rows as $file) {
+                    Storage::disk($file->disk)->delete($file->path);
+                    $file->delete();
+                    $files++;
+                }
+            });
+        $this->info("Pruned {$requests} request(s), {$changes} change record(s) and {$files} attachment(s) older than {$days} days.");
 
         return self::SUCCESS;
     }

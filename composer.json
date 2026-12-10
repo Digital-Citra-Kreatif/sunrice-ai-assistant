@@ -10,8 +10,8 @@
         "illuminate/support": "^13.0",
         "laravel/ai": "^1.6",
         "spatie/laravel-package-tools": "^1.93",
-        "sunrice/admin": "^0.8.12",
-        "sunrice/cms": "^0.8.12",
+        "sunrice/admin": "^0.8.14",
+        "sunrice/cms": "^0.8.14",
         "sunrice/commerce": "^0.6.135"
     },
     "require-dev": {

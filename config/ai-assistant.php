@@ -163,9 +163,42 @@ return [
         'user_daily_tokens' => env('AI_ASSISTANT_USER_DAILY_TOKENS', 300000),
         // The whole store per calendar month.
         'monthly_tokens' => env('AI_ASSISTANT_MONTHLY_TOKENS', 10000000),
-        // Largest attachment in KB, and the types accepted.
-        'attachment_kb' => 4096,
-        'attachment_types' => ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
+    ],
+
+    // Files attached in the chat. They are kept privately (only the admin who
+    // attached one can open it) and sent to the model once, in the turn they
+    // arrive; later turns only name them. Office, CSV and text files reach
+    // the model as text, never as the file itself.
+    'attachments' => [
+        // Per message.
+        'max_files' => (int) env('AI_ASSISTANT_ATTACH_MAX_FILES', 10),
+        'max_total_kb' => (int) env('AI_ASSISTANT_ATTACH_TOTAL_KB', 30720),
+        // Per file.
+        'max_kb' => (int) env('AI_ASSISTANT_ATTACH_MAX_KB', 10240),
+        // Extension => type. Nothing else can be attached.
+        'types' => [
+            'png' => 'image/png',
+            'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'webp' => 'image/webp',
+            'gif' => 'image/gif',
+            'pdf' => 'application/pdf',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'csv' => 'text/csv',
+            'txt' => 'text/plain',
+            'md' => 'text/markdown',
+            'json' => 'application/json',
+        ],
+        // Text the model gets from one file at most (KB), and from a spreadsheet: the header and this many rows per sheet.
+        'text_kb' => (int) env('AI_ASSISTANT_ATTACH_TEXT_KB', 24),
+        'sheet_rows' => (int) env('AI_ASSISTANT_ATTACH_SHEET_ROWS', 30),
+        // Models (ids, * wildcards) that take images, and PDFs as files. Others get a PDF's text, and a note for an image.
+        'image_models' => ['*'],
+        'pdf_models' => ['anthropic/*', 'claude-*', 'google/*', 'gemini-*', 'openai/*', 'gpt-*'],
+        // Where the files are kept (a private disk).
+        'disk' => env('AI_ASSISTANT_ATTACH_DISK', 'local'),
+        'directory' => 'ai-assistant/attachments',
     ],
 
     'guard' => [

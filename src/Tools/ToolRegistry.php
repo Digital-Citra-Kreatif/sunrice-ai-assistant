@@ -24,6 +24,7 @@ final class ToolRegistry
         'read_stylesheet' => Read\ReadStylesheet::class,
         'write_template' => Write\WriteTemplate::class,
         'write_stylesheet' => Write\WriteStylesheet::class,
+        'save_attachment' => Write\SaveAttachment::class,
     ];
 
     public function __construct(private readonly McpRegistry $mcp, private readonly ToolPolicy $policy) {}

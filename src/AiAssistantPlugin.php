@@ -11,6 +11,7 @@ use Sunrice\Admin\BasePlugin;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Permissions\Permission;
+use Sunrice\AiAssistant\Http\Controllers\AttachmentController;
 use Sunrice\AiAssistant\Http\Controllers\ChangeController;
 use Sunrice\AiAssistant\Http\Controllers\ChatController;
 use Sunrice\AiAssistant\Http\Controllers\ConfirmationController;
@@ -74,6 +75,8 @@ final class AiAssistantPlugin extends BasePlugin
                 Route::get('/', [ConversationController::class, 'page'])->name('index');
                 Route::get('c/{conversation}', [ConversationController::class, 'page'])->name('conversation')->where('conversation', '[0-9a-fA-F-]{36}');
                 Route::post('chat', ChatController::class)->name('chat');
+                Route::post('attachments', [AttachmentController::class, 'store'])->name('attachments.store');
+                Route::get('attachments/{attachment}', [AttachmentController::class, 'show'])->name('attachments.show')->where('attachment', '[0-9a-fA-F-]{36}');
                 Route::get('conversations', [ConversationController::class, 'index'])->name('conversations.index');
                 Route::get('conversations/{conversation}', [ConversationController::class, 'show'])->name('conversations.show')->where('conversation', '[0-9a-fA-F-]{36}');
                 Route::patch('conversations/{conversation}', [ConversationController::class, 'rename'])->name('conversations.rename')->where('conversation', '[0-9a-fA-F-]{36}');

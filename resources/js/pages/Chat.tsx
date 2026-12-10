@@ -7,7 +7,7 @@ import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
     Button, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent, TooltipTrigger, toast, useBreadcrumbs,
 } from '@imajiner/admin-sdk/ui';
-import { ArrowUp, Bot, ImagePlus, MessageSquarePlus, Search, ShieldCheck, Square, X } from 'lucide-react';
+import { ArrowUp, Bot, File as FileIcon, FileJson, FileSpreadsheet, FileText, MessageSquarePlus, Paperclip, Search, ShieldCheck, Square, X } from 'lucide-react';
 import { ChangeCard } from '../components/ChangeCard';
 import { ConfirmationCard } from '../components/ConfirmationCard';
 import { ToolCard, type ToolPart } from '../components/ToolCard';
@@ -30,8 +30,8 @@ type Props = {
     canViewLogs: boolean;
     conversations: ConversationSummary[];
     conversation: { id: string; title: string; messages: Message[]; changes: Record<number, Change>; confirmations: Record<string, string> } | null;
-    attachments: { types: string[]; maxKb: number };
-    urls: { chat: string; base: string };
+    attachments: { types: Record<string, string>; maxKb: number; maxTotalKb: number; maxFiles: number };
+    urls: { chat: string; base: string; attachments: string };
 };
 
 const TIER_KEY = 'sunrice.ai-assistant.tier';
@@ -150,7 +150,7 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, h
     const [changes, setChanges] = useState<Record<number, Change>>(conversation?.changes ?? {});
     const [confirmations, setConfirmations] = useState<Record<string, string>>(conversation?.confirmations ?? {});
     const [input, setInput] = useState('');
-    const [files, setFiles] = useState<FileUIPart[]>([]);
+    const [files, setFiles] = useState<Pending[]>([]);
     const fileInput = useRef<HTMLInputElement>(null);
     const textarea = useRef<HTMLTextAreaElement>(null);
     const bottom = useRef<HTMLDivElement>(null);
@@ -189,11 +189,16 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, h
         bottom.current?.scrollIntoView({ block: 'end', behavior: status === 'streaming' ? 'auto' : 'smooth' });
     }, [messages, status]);
 
+    const uploading = files.some((file) => !file.url);
     const submit = (e?: FormEvent) => {
         e?.preventDefault();
         const text = input.trim();
-        if (!text || busy) return;
-        sendMessage({ text, files });
+        if ((!text && files.length === 0) || busy || uploading) return;
+        sendMessage({
+            text,
+            files: files.map((file) => ({ type: 'file', mediaType: file.mediaType, filename: file.name, url: file.url!, providerMetadata: { aia: { size: file.size } } })),
+        });
+        files.forEach((file) => file.preview && URL.revokeObjectURL(file.preview));
         setInput('');
         setFiles([]);
     };
@@ -205,28 +210,50 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, h
         }
     };
 
-    const addFiles = async (list: FileList | null) => {
+    const addFiles = (list: FileList | null) => {
         if (!list) return;
-        const next: FileUIPart[] = [];
+        let count = files.length;
+        let total = files.reduce((sum, file) => sum + file.size, 0);
+        const next: Pending[] = [];
         for (const file of Array.from(list)) {
-            if (!attachments.types.includes(file.type)) {
-                toast.error(t(':name: only images (PNG, JPEG, WebP or GIF) can be attached.', { name: file.name }));
+            const extension = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : '';
+            const mediaType = attachments.types[extension];
+            if (!mediaType) {
+                toast.error(t(':name can\'t be attached.', { name: file.name }));
                 continue;
             }
             if (file.size > attachments.maxKb * 1024) {
-                toast.error(t(':name is larger than :size KB.', { name: file.name, size: attachments.maxKb }));
+                toast.error(t(':name is larger than :size.', { name: file.name, size: readableKb(attachments.maxKb) }));
                 continue;
             }
-            const url = await new Promise<string>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(String(reader.result));
-                reader.onerror = () => reject(reader.error);
-                reader.readAsDataURL(file);
-            });
-            next.push({ type: 'file', mediaType: file.type, filename: file.name, url });
+            if (count >= attachments.maxFiles) {
+                toast.error(t(':name: at most :count files per message.', { name: file.name, count: attachments.maxFiles }));
+                continue;
+            }
+            if (total + file.size > attachments.maxTotalKb * 1024) {
+                toast.error(t(':name: at most :size per message.', { name: file.name, size: readableKb(attachments.maxTotalKb) }));
+                continue;
+            }
+            count++;
+            total += file.size;
+            next.push({ key: `${Date.now()}-${Math.random()}`, name: file.name, size: file.size, mediaType, progress: 0,
+                preview: mediaType.startsWith('image/') ? URL.createObjectURL(file) : undefined, file });
         }
-        setFiles((current) => [...current, ...next].slice(0, 4));
+        if (!next.length) return;
+        setFiles((current) => [...current, ...next]);
+        next.forEach((pending) => upload(urls.attachments, pending.file, (progress) => update(pending.key, { progress }))
+            .then((stored) => update(pending.key, { url: stored.url, progress: 1 }))
+            .catch((e: Error) => {
+                toast.error(e.message || t(':name could not be attached.', { name: pending.name }));
+                remove(pending.key);
+            }));
     };
+    const update = (key: string, patch: Partial<Pending>) => setFiles((current) => current.map((file) => (file.key === key ? { ...file, ...patch } : file)));
+    const remove = (key: string) => setFiles((current) => {
+        const preview = current.find((file) => file.key === key)?.preview;
+        if (preview) URL.revokeObjectURL(preview);
+        return current.filter((file) => file.key !== key);
+    });
 
     const updateChange = (change: Change) => setChanges((current) => ({ ...current, [change.id]: change }));
     const answered = (card: Confirmation, approved: boolean) => {
@@ -270,14 +297,9 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, h
                         onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}>
                         {files.length > 0 && (
                             <div className="aia:flex aia:flex-wrap aia:gap-2 aia:px-3 aia:pt-3">
-                                {files.map((file, index) => (
-                                    <div key={index} className="aia:relative aia:size-14 aia:overflow-hidden aia:rounded-md aia:border aia:border-border">
-                                        <img src={file.url} alt={file.filename ?? ''} className="aia:size-full aia:object-cover" />
-                                        <button type="button" onClick={() => setFiles(files.filter((_, i) => i !== index))} aria-label={t('Remove :name', { name: file.filename ?? '' })}
-                                            className="aia:absolute aia:right-0.5 aia:top-0.5 aia:rounded-full aia:bg-background/90 aia:p-0.5 aia:shadow-pop">
-                                            <X className="aia:size-3" />
-                                        </button>
-                                    </div>
+                                {files.map((file) => (
+                                    <FileChip key={file.key} name={file.name} size={file.size} mediaType={file.mediaType} thumb={file.preview}
+                                        progress={file.url ? undefined : file.progress} onRemove={() => remove(file.key)} />
                                 ))}
                             </div>
                         )}
@@ -287,14 +309,14 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, h
                             placeholder={t('Ask about your store, or tell it what to change…')}
                             className="aia:block aia:w-full aia:resize-none aia:bg-transparent aia:px-3 aia:pt-3 aia:pb-1 aia:text-sm aia:outline-none aia:max-h-48 aia:field-sizing-content aia:placeholder:text-muted-foreground" />
                         <div className="aia:flex aia:items-center aia:gap-1.5 aia:px-2 aia:pb-2">
-                            <input ref={fileInput} type="file" hidden multiple accept={attachments.types.join(',')} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+                            <input ref={fileInput} type="file" hidden multiple accept={Object.keys(attachments.types).map((ext) => `.${ext}`).join(',')} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
                             <Tooltip>
                                 <TooltipTrigger asChild>
-                                    <Button type="button" variant="ghost" size="icon" onClick={() => fileInput.current?.click()} disabled={disabled} aria-label={t('Attach an image')}>
-                                        <ImagePlus className="aia:size-4" />
+                                    <Button type="button" variant="ghost" size="icon" onClick={() => fileInput.current?.click()} disabled={disabled} aria-label={t('Attach files')}>
+                                        <Paperclip className="aia:size-4" />
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent>{t('Attach an image')}</TooltipContent>
+                                <TooltipContent>{t('Attach files: images, PDF, Word, Excel, CSV, TXT, MD, JSON')}</TooltipContent>
                             </Tooltip>
                             {tiers.length > 1 && (
                                 <Select value={tier} onValueChange={onTier}>
@@ -316,7 +338,7 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, h
                                     <Square className="aia:size-3.5 aia:fill-current" />
                                 </Button>
                             ) : (
-                                <Button type="submit" size="icon" disabled={disabled || !input.trim()} aria-label={t('Send')} className="aia:ml-auto aia:sm:ml-2 aia:rounded-full">
+                                <Button type="submit" size="icon" disabled={disabled || uploading || (!input.trim() && files.length === 0)} aria-label={t('Send')} className="aia:ml-auto aia:sm:ml-2 aia:rounded-full">
                                     <ArrowUp className="aia:size-4" />
                                 </Button>
                             )}
@@ -325,6 +347,81 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, h
                 </div>
             </form>
         </section>
+    );
+}
+
+type Pending = { key: string; name: string; size: number; mediaType: string; progress: number; preview?: string; url?: string; file: File };
+
+function readableKb(kb: number): string {
+    return kb >= 1024 ? `${Math.round((kb / 1024) * 10) / 10} MB` : `${kb} KB`;
+}
+
+function readableSize(bytes: number): string {
+    return bytes >= 1024 * 1024 ? `${Math.round((bytes / 1048576) * 10) / 10} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** Uploads one attachment, reporting progress (0–1); resolves with where it is kept. */
+function upload(url: string, file: File, onProgress: (progress: number) => void): Promise<{ id: string; url: string }> {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', url);
+        xhr.withCredentials = true;
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        xhr.setRequestHeader('X-XSRF-TOKEN', xsrfToken());
+        xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+        xhr.onload = () => {
+            let body: { id?: string; url?: string; message?: string; errors?: Record<string, string[]> } = {};
+            try {
+                body = JSON.parse(xhr.responseText);
+            } catch {
+                // Not JSON: a server error page.
+            }
+            if (xhr.status === 201 && body.url && body.id) resolve({ id: body.id, url: body.url });
+            else reject(new Error(body.errors?.file?.[0] ?? body.message ?? ''));
+        };
+        xhr.onerror = () => reject(new Error(''));
+        const data = new FormData();
+        data.append('file', file);
+        xhr.send(data);
+    });
+}
+
+function FileChip({ name, size, mediaType, thumb, href, progress, onRemove }: {
+    name: string; size?: number; mediaType?: string; thumb?: string; href?: string; progress?: number; onRemove?: () => void;
+}) {
+    const extension = name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
+    const Icon = ['xlsx', 'csv'].includes(extension) ? FileSpreadsheet : extension === 'json' ? FileJson : mediaType?.startsWith('image/') ? FileIcon : FileText;
+    const body = (
+        <>
+            <span className="aia:flex aia:size-9 aia:shrink-0 aia:items-center aia:justify-center aia:overflow-hidden aia:rounded-md aia:bg-muted aia:text-muted-foreground">
+                {thumb ? <img src={thumb} alt="" className="aia:size-full aia:object-cover" /> : <Icon className="aia:size-4" aria-hidden />}
+            </span>
+            <span className="aia:min-w-0 aia:text-left aia:leading-tight">
+                <span className="aia:block aia:truncate aia:text-xs aia:font-medium">{name}</span>
+                <span className="aia:block aia:text-[11px] aia:text-muted-foreground">{[extension.toUpperCase(), size ? readableSize(size) : ''].filter(Boolean).join(' · ')}</span>
+            </span>
+        </>
+    );
+    return (
+        <div className="aia-file aia:relative aia:flex aia:w-48 aia:max-w-full aia:items-center aia:overflow-hidden aia:rounded-lg aia:border aia:border-border aia:bg-card">
+            {href ? (
+                <a href={href} target="_blank" rel="noopener" className="aia:flex aia:min-w-0 aia:flex-1 aia:items-center aia:gap-2 aia:p-1.5 aia:hover:bg-muted/50">{body}</a>
+            ) : (
+                <div className="aia:flex aia:min-w-0 aia:flex-1 aia:items-center aia:gap-2 aia:p-1.5">{body}</div>
+            )}
+            {onRemove && (
+                <button type="button" onClick={onRemove} aria-label={t('Remove :name', { name })}
+                    className="aia:mr-1 aia:shrink-0 aia:rounded-full aia:p-1 aia:text-muted-foreground aia:hover:bg-muted aia:hover:text-foreground">
+                    <X className="aia:size-3.5" />
+                </button>
+            )}
+            {progress !== undefined && (
+                <span className="aia:absolute aia:inset-x-0 aia:bottom-0 aia:h-0.5 aia:bg-muted" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-label={t('Uploading :name', { name })}>
+                    <span className="aia:block aia:h-full aia:bg-primary aia:transition-[width]" style={{ width: `${Math.max(4, progress * 100)}%` }} />
+                </span>
+            )}
+        </div>
     );
 }
 
@@ -342,15 +439,19 @@ function MessageView({ message, changes, onChange, confirmations, onAnswer, show
 }) {
     if (message.role === 'user') {
         const text = message.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n');
-        const images = message.parts.filter((p): p is FileUIPart => p.type === 'file' && (p as FileUIPart).mediaType?.startsWith('image/'));
+        const files = message.parts.filter((p): p is FileUIPart => p.type === 'file');
         return (
             <div className="aia-message-in aia:flex aia:flex-col aia:items-end aia:gap-2">
-                {images.length > 0 && (
-                    <div className="aia:flex aia:gap-2">
-                        {images.map((img, i) => <img key={i} src={img.url} alt={img.filename ?? ''} className="aia:size-20 aia:rounded-lg aia:border aia:border-border aia:object-cover" />)}
+                {files.length > 0 && (
+                    <div className="aia:flex aia:max-w-[85%] aia:flex-wrap aia:justify-end aia:gap-2">
+                        {files.map((file, i) => (
+                            <FileChip key={i} name={file.filename ?? ''} mediaType={file.mediaType} href={file.url}
+                                size={Number((file.providerMetadata?.aia as { size?: number } | undefined)?.size) || undefined}
+                                thumb={file.mediaType?.startsWith('image/') ? file.url : undefined} />
+                        ))}
                     </div>
                 )}
-                <div className="aia:max-w-[85%] aia:rounded-2xl aia:rounded-br-md aia:bg-secondary aia:px-4 aia:py-2 aia:text-sm aia:whitespace-pre-wrap aia:break-words">{text}</div>
+                {text && <div className="aia:max-w-[85%] aia:rounded-2xl aia:rounded-br-md aia:bg-secondary aia:px-4 aia:py-2 aia:text-sm aia:whitespace-pre-wrap aia:break-words">{text}</div>}
             </div>
         );
     }

@@ -85,12 +85,12 @@ it('says when no provider has a key', function () {
     expect(streamedText($this->post('/admin/ai-assistant/chat', chatBody('Hello'))->streamedContent()))->toContain('OPENROUTER_API_KEY');
 });
 
-it('refuses attachments that aren\'t images', function () {
+it('refuses file content sent in the message itself', function () {
     StoreAssistant::fake(['x']);
     admin('ai-assistant.use');
     $body = chatBody('What is this?');
     $body['messages'][0]['parts'][] = ['type' => 'file', 'mediaType' => 'application/pdf', 'url' => 'data:application/pdf;base64,'.base64_encode('%PDF-1.4')];
 
-    expect(streamedText($this->post('/admin/ai-assistant/chat', $body)->streamedContent()))->toContain('Only images');
+    expect(streamedText($this->post('/admin/ai-assistant/chat', $body)->streamedContent()))->toContain('attach button');
     StoreAssistant::assertNeverPrompted();
 });

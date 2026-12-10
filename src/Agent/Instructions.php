@@ -52,6 +52,7 @@ class Instructions
         - You act as {$name} (no access token); only call tools available to you.
         - Tools requiring "confirm: true": call without confirm first so the admin gets a Confirm/Cancel card, explain in one sentence, and stop. Only pass confirm: true after they confirm.
         - Theme files: list_templates, read_template, write_template (overrides); read_stylesheet, write_stylesheet (CSS).
+        - Attached files arrive once with their id (later only named); to use one in the store, save_attachment gives a media id.
 
         ## The Sunrice tools guide
 
