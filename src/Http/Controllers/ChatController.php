@@ -8,7 +8,6 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Laravel\Ai\Files\Base64Image;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Responses\StreamedAgentResponse;
@@ -17,6 +16,8 @@ use Laravel\Ai\Vercel\Vercel;
 use Sunrice\AiAssistant\Agent\FailoverStream;
 use Sunrice\AiAssistant\Agent\ModelChain;
 use Sunrice\AiAssistant\Agent\StoreAssistant;
+use Sunrice\AiAssistant\Attachments\Attachment;
+use Sunrice\AiAssistant\Attachments\AttachmentStore;
 use Sunrice\AiAssistant\Guard\Redactor;
 use Sunrice\AiAssistant\Guard\TopicGuard;
 use Sunrice\AiAssistant\Http\Stream\AssistantProtocol;
@@ -86,13 +87,15 @@ final class ChatController
         }
         $limiter->hit($user);
 
-        if (($invalid = $this->invalidAttachments($message)) !== null) {
+        [$invalid, $attachmentIds] = $this->attachments($message, $user);
+        if ($invalid !== null) {
             $log->update(['status' => AssistantRequest::BLOCKED, 'error' => $invalid, 'response' => $invalid]);
 
             return CannedReply::response($invalid, $metadata + ['blocked' => true]);
         }
 
-        $verdict = $guard->check($text, $choice);
+        // Files alone (no words) need no topic check: there is nothing to judge yet.
+        $verdict = $text === '' && $attachmentIds !== [] ? TopicGuard::ALLOW : $guard->check($text, $choice);
         if ($guard->usage !== null) {
             $log->tokens_in += $guard->usage->inputTokens;
             $log->tokens_out += $guard->usage->outputTokens;
@@ -132,7 +135,7 @@ final class ChatController
             function (string $alias, string $model, string $why) use (&$failovers, $steps): void {
                 $failovers[] = ($steps[ModelChain::indexOf($alias)]['provider'] ?? $alias).' ('.$model.'): '.$why;
             })
-            ->then(function (StreamedAgentResponse $response) use ($log, $context, $steps, $started, &$failovers): void {
+            ->then(function (StreamedAgentResponse $response) use ($log, $context, $steps, $started, $attachmentIds, &$failovers): void {
                 $alias = $response->meta->provider;
                 $index = ModelChain::indexOf($alias);
                 $start = $response->events->first(fn ($e) => $e instanceof StreamStart);
@@ -153,6 +156,9 @@ final class ChatController
                     'tokens_out' => $out,
                     'latency_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
                 ])->save();
+                if ($conversation !== null && $attachmentIds !== []) {
+                    Attachment::query()->whereKey($attachmentIds)->whereNull('conversation_id')->update(['conversation_id' => $conversation]);
+                }
                 if ($conversation !== null) {
                     AssistantChange::query()->where('request_id', $log->id)->update(['conversation_id' => $conversation]);
                 }
@@ -179,25 +185,36 @@ final class ChatController
             ->where('participant_id', Conversation::participantKey($user))->exists();
     }
 
-    private function invalidAttachments(UserMessage $message): ?string
+    /**
+     * Each file must be one the admin attached in this chat (uploaded to
+     * the attachments endpoint): never a link for the server to fetch, nor
+     * file content in the message. Within the per-message limits.
+     *
+     * @return array{0: ?string, 1: list<string>} the refusal, or the attachment ids
+     */
+    private function attachments(UserMessage $message, Authenticatable $user): array
     {
-        $types = (array) config('ai-assistant.limits.attachment_types', []);
-        $max = (int) config('ai-assistant.limits.attachment_kb', 4096) * 1024;
+        $ids = [];
         foreach ($message->attachments as $file) {
-            // Only uploaded images: no links for the server to fetch.
-            if (! $file instanceof Base64Image) {
-                return 'Only images uploaded in the chat can be attached.';
+            $id = isset($file->url) && is_string($file->url) ? Attachment::idFromUrl($file->url) : null;
+            if ($id === null) {
+                return ['Attach files with the attach button.', []];
             }
-            $mime = (string) $file->mimeType();
-            if (! in_array($mime, $types, true)) {
-                return 'Only images ('.implode(', ', $types).') can be attached.';
-            }
-            if (strlen($file->content()) > $max) {
-                return 'Attachments may be at most '.(int) config('ai-assistant.limits.attachment_kb', 4096).' KB.';
-            }
+            $ids[] = $id;
+        }
+        $ids = array_values(array_unique($ids));
+        if (count($ids) > AttachmentStore::maxFiles()) {
+            return ['At most '.AttachmentStore::maxFiles().' files can be attached to one message.', []];
+        }
+        $files = $ids === [] ? collect() : app(AttachmentStore::class)->owned($ids, $user->getAuthIdentifier());
+        if ($files === null) {
+            return ['An attached file could not be found. Attach it again.', []];
+        }
+        if ($files->sum('size') > AttachmentStore::maxTotalKb() * 1024) {
+            return ['The files attached to one message may be at most '.AttachmentStore::readable(AttachmentStore::maxTotalKb()).' together.', []];
         }
 
-        return null;
+        return [null, $ids];
     }
 
     /** @return list<array<string, mixed>> */

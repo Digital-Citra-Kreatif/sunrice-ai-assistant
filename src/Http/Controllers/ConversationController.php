@@ -15,6 +15,8 @@ use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Vercel\Vercel;
 use Sunrice\AiAssistant\Agent\ModelChain;
+use Sunrice\AiAssistant\Attachments\Attachment;
+use Sunrice\AiAssistant\Attachments\AttachmentStore;
 use Sunrice\AiAssistant\Guard\Redactor;
 use Sunrice\AiAssistant\Limits\UsageLimiter;
 use Sunrice\AiAssistant\Models\AssistantChange;
@@ -46,12 +48,53 @@ final class ConversationController
             'canViewLogs' => $user->can(Permissions::LOGS),
             'conversations' => $this->list($user),
             'conversation' => $open !== null ? $this->payload($open, $user) : null,
-            'attachments' => ['types' => array_values((array) config('ai-assistant.limits.attachment_types', [])), 'maxKb' => (int) config('ai-assistant.limits.attachment_kb', 4096)],
+            'attachments' => [
+                'types' => AttachmentStore::types(),
+                'maxKb' => AttachmentStore::maxKb(),
+                'maxTotalKb' => AttachmentStore::maxTotalKb(),
+                'maxFiles' => AttachmentStore::maxFiles(),
+            ],
             'urls' => [
                 'chat' => route('sunrice.admin.ai-assistant.chat', [], false),
+                'attachments' => route('sunrice.admin.ai-assistant.attachments.store', [], false),
                 'base' => route('sunrice.admin.ai-assistant.index', [], false),
             ],
         ]);
+    }
+
+    /**
+     * Past messages' file chips: each file's name and size (the
+     * conversation keeps only its link).
+     */
+    private function withFileSizes(mixed $ui, Authenticatable $user): mixed
+    {
+        if (! is_array($ui)) {
+            return $ui;
+        }
+        $ids = [];
+        foreach ($ui as $message) {
+            foreach ((array) ($message['parts'] ?? []) as $part) {
+                if (is_array($part) && ($part['type'] ?? null) === 'file' && is_string($part['url'] ?? null) && ($id = Attachment::idFromUrl($part['url'])) !== null) {
+                    $ids[] = $id;
+                }
+            }
+        }
+        if ($ids === []) {
+            return $ui;
+        }
+        $files = Attachment::query()->whereKey(array_unique($ids))->where('user_id', (string) $user->getAuthIdentifier())->get()->keyBy('id');
+        foreach ($ui as $m => $message) {
+            foreach ((array) ($message['parts'] ?? []) as $p => $part) {
+                $id = is_array($part) && ($part['type'] ?? null) === 'file' && is_string($part['url'] ?? null) ? Attachment::idFromUrl($part['url']) : null;
+                $file = $id !== null ? $files->get($id) : null;
+                if ($file instanceof Attachment) {
+                    $ui[$m]['parts'][$p]['filename'] = $file->name;
+                    $ui[$m]['parts'][$p]['providerMetadata'] = ['aia' => ['size' => $file->size]];
+                }
+            }
+        }
+
+        return $ui;
     }
 
     /** The admin's chats, and their usage (the chat refreshes both after each reply). */
@@ -105,7 +148,7 @@ final class ConversationController
     private function payload(Conversation $conversation, Authenticatable $user): array
     {
         $messages = ConversationMessage::query()->where('conversation_id', $conversation->id)->orderBy('created_at')->orderBy('id')->get();
-        $ui = Redactor::data(Vercel::toUiMessages($messages));
+        $ui = $this->withFileSizes(Redactor::data(Vercel::toUiMessages($messages)), $user);
         $changes = AssistantChange::query()->where('conversation_id', $conversation->id)->orderBy('id')->get();
 
         return [
