@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\AiAssistant\Agent;
+
+use Illuminate\Contracts\Auth\Access\Authorizable;
+use Laravel\Ai\Concerns\RemembersConversations;
+use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\Conversational;
+use Laravel\Ai\Contracts\HasTools;
+use Laravel\Ai\Promptable;
+use Stringable;
+use Sunrice\AiAssistant\Tools\AssistantTool;
+
+/**
+ * The store assistant: answers the admin's questions about the store and
+ * changes it with the whitelisted tools, as that admin.
+ */
+class StoreAssistant implements Agent, Conversational, HasTools
+{
+    use Promptable;
+    use RemembersConversations;
+
+    /**
+     * @param  list<AssistantTool>  $tools
+     * @param  array<string, string>  $providers  laravel/ai failover list: provider alias => model
+     */
+    public function __construct(
+        protected Authorizable $user,
+        protected array $tools = [],
+        protected array $providers = [],
+        protected ?string $locale = null,
+    ) {}
+
+    public function instructions(): Stringable|string
+    {
+        return app(Instructions::class)->for($this->user, $this->tools, $this->locale);
+    }
+
+    /** @return list<AssistantTool> */
+    public function tools(): iterable
+    {
+        return $this->tools;
+    }
+
+    /** @return array<string, string> */
+    public function provider(): array
+    {
+        return $this->providers;
+    }
+
+    public function maxTokens(): int
+    {
+        return (int) config('ai-assistant.limits.max_tokens_per_reply', 4000);
+    }
+
+    public function maxSteps(): int
+    {
+        return (int) config('ai-assistant.max_steps', 12);
+    }
+
+    public function timeout(): int
+    {
+        return (int) config('ai-assistant.timeout', 90);
+    }
+
+    protected function maxConversationMessages(): int
+    {
+        return 40;
+    }
+}

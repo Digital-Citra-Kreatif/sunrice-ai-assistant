@@ -1,0 +1,60 @@
+{
+    "name": "sunrice/ai-assistant",
+    "description": "An AI assistant in the Sunrice admin: chat with your store, update products, content, layout, templates and styles, with logs, limits and undo.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["sunrice", "laravel", "ai", "assistant", "ecommerce", "admin"],
+    "require": {
+        "php": "^8.4",
+        "illuminate/contracts": "^13.0",
+        "illuminate/support": "^13.0",
+        "laravel/ai": "^1.6",
+        "spatie/laravel-package-tools": "^1.93",
+        "sunrice/admin": "^0.8.12",
+        "sunrice/cms": "^0.8.12",
+        "sunrice/commerce": "^0.6.135"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.0",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^4.0",
+        "pestphp/pest-plugin-laravel": "^4.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Sunrice\\AiAssistant\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Sunrice\\AiAssistant\\Tests\\": "tests/",
+            "Workbench\\App\\": "workbench/app/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Sunrice\\AiAssistant\\AiAssistantServiceProvider"
+            ],
+            "sunrice-plugins": [
+                "Sunrice\\AiAssistant\\AiAssistantPlugin"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "pest",
+        "lint": "pint --test",
+        "format": "pint",
+        "analyse": "phpstan analyse --memory-limit=1G"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "php-http/discovery": true
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}

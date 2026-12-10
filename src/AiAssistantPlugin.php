@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\AiAssistant;
+
+use Illuminate\Support\Facades\Route;
+use Sunrice\Admin\Assets\PluginBundle;
+use Sunrice\Admin\BasePlugin;
+use Sunrice\Admin\Navigation\NavigationItem;
+use Sunrice\Admin\Panel;
+use Sunrice\Admin\Permissions\Permission;
+use Sunrice\AiAssistant\Http\Controllers\ChangeController;
+use Sunrice\AiAssistant\Http\Controllers\ChatController;
+use Sunrice\AiAssistant\Http\Controllers\ConversationController;
+use Sunrice\AiAssistant\Http\Controllers\LogController;
+use Sunrice\AiAssistant\Http\Controllers\UsageController;
+use Sunrice\Cms\CmsPlugin;
+use Sunrice\Commerce\CommercePlugin;
+
+/**
+ * The AI assistant in the admin, added after the store in the app's panel provider:
+ *
+ *     $panel->plugin(CmsPlugin::make())->plugin(CommercePlugin::make())->plugin(AiAssistantPlugin::make());
+ *
+ * AI assistant (the chat), and under Administration its request log and usage.
+ */
+final class AiAssistantPlugin extends BasePlugin
+{
+    public const ID = 'ai-assistant';
+
+    public function id(): string
+    {
+        return self::ID;
+    }
+
+    /** @return list<string> */
+    public function requires(): array
+    {
+        return [CmsPlugin::ID, CommercePlugin::ID];
+    }
+
+    public function register(Panel $panel): void
+    {
+        $panel->permissions(
+            Permission::make(Permissions::USE, 'Use the AI assistant', 'AI assistant')->short('Use'),
+            Permission::make(Permissions::LOGS, 'View the AI assistant\'s request log and usage', 'AI assistant')->short('Logs'),
+            Permission::make(Permissions::PRODUCTS, 'Let the AI assistant change products', 'AI assistant')->short('Products'),
+            Permission::make(Permissions::CONTENT, 'Let the AI assistant change content (entries, globals)', 'AI assistant')->short('Content'),
+            Permission::make(Permissions::LAYOUT, 'Let the AI assistant change layout: menus, templates and styles', 'AI assistant')->short('Layout'),
+            Permission::make(Permissions::SETTINGS, 'Let the AI assistant change store settings', 'AI assistant')->short('Settings'),
+        );
+        $panel->privilegedPermissions(Permissions::LOGS, Permissions::LAYOUT, Permissions::SETTINGS);
+
+        $panel->navigation(
+            NavigationItem::make('ai-assistant')->label('AI assistant')->url('ai-assistant')->icon('bot')->sort(2)->permission(Permissions::USE),
+            NavigationItem::make('ai-assistant-logs')->label('AI assistant log')->url('ai-assistant/logs')->icon('history')
+                ->group('Administration')->sort(975)->permission(Permissions::LOGS),
+            NavigationItem::make('ai-assistant-usage')->label('AI usage')->url('ai-assistant/usage')->icon('chart-column')
+                ->group('Administration')->sort(976)->permission(Permissions::LOGS),
+        );
+
+        $panel->routes(function (): void {
+            Route::middleware('can:'.Permissions::USE)->prefix('ai-assistant')->name('ai-assistant.')->group(function (): void {
+                Route::get('/', [ConversationController::class, 'page'])->name('index');
+                Route::get('c/{conversation}', [ConversationController::class, 'page'])->name('conversation')->where('conversation', '[0-9a-fA-F-]{36}');
+                Route::post('chat', ChatController::class)->name('chat');
+                Route::get('conversations', [ConversationController::class, 'index'])->name('conversations.index');
+                Route::get('conversations/{conversation}', [ConversationController::class, 'show'])->name('conversations.show')->where('conversation', '[0-9a-fA-F-]{36}');
+                Route::patch('conversations/{conversation}', [ConversationController::class, 'rename'])->name('conversations.rename')->where('conversation', '[0-9a-fA-F-]{36}');
+                Route::post('changes/{change}/undo', [ChangeController::class, 'undo'])->name('changes.undo')->whereNumber('change');
+            });
+            Route::middleware('can:'.Permissions::LOGS)->prefix('ai-assistant')->name('ai-assistant.')->group(function (): void {
+                Route::get('logs', [LogController::class, 'index'])->name('logs.index');
+                Route::get('logs/{assistantRequest}', [LogController::class, 'show'])->name('logs.show')->whereNumber('assistantRequest');
+                Route::get('usage', UsageController::class)->name('usage');
+            });
+        });
+
+        $panel->bundle(PluginBundle::make(self::ID)->named('Sunrice AI Assistant')
+            ->publishedFrom(dirname(__DIR__).'/dist', public_path('vendor/ai-assistant'))
+            ->module('admin.js')->style('admin.css')->pages('AiAssistant/'));
+    }
+}

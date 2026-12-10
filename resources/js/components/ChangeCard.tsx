@@ -1,0 +1,130 @@
+import { useState } from 'react';
+import { adminUrl, t } from '@imajiner/admin-sdk';
+import { Badge, Button, toast } from '@imajiner/admin-sdk/ui';
+import { ExternalLink, FileCode2, LayoutList, Package, RotateCcw, Settings2, FileText } from 'lucide-react';
+import { type Change, type DiffLine, foldDiff, lineDiff, request, when } from '../lib';
+
+const ICONS = { entry: FileText, menu: LayoutList, settings: Settings2, template: FileCode2, stylesheet: FileCode2 } as const;
+
+type Row = { field: string; before: string | null; after: string | null };
+
+/**
+ * A change the assistant made, as it was applied: what it was before,
+ * what it is now, and an Undo button that puts it back.
+ */
+export function ChangeCard({ change, onChange, compact = false }: { change: Change; onChange?: (change: Change) => void; compact?: boolean }) {
+    const [busy, setBusy] = useState(false);
+    const Icon = change.area === 'products' ? Package : ICONS[change.kind as keyof typeof ICONS] ?? FileText;
+    const url = typeof change.after?.url === 'string' ? change.after.url : null;
+
+    const undo = async () => {
+        setBusy(true);
+        try {
+            const result = await request<{ message: string; change: Change }>(adminUrl(`ai-assistant/changes/${change.id}/undo`), { method: 'POST' });
+            toast.success(result.message);
+            onChange?.(result.change);
+        } catch (error) {
+            toast.error((error as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className={`aia:rounded-lg aia:border aia:bg-card aia:shadow-card aia:overflow-hidden ${change.reverted ? 'aia:border-dashed aia:opacity-80' : 'aia:border-border'}`}
+            data-change={change.id}>
+            <div className="aia:flex aia:items-center aia:gap-2 aia:px-3 aia:py-2 aia:border-b aia:border-border aia:bg-muted/40">
+                <Icon className="aia:size-4 aia:shrink-0 aia:text-muted-foreground" aria-hidden />
+                <div className="aia:min-w-0 aia:flex-1">
+                    <div className="aia:truncate aia:text-sm aia:font-medium">{change.label}</div>
+                    <div className="aia:text-xs aia:text-muted-foreground">
+                        {change.reverted ? t('Undone :when', { when: when(change.reverted_at) }) : t('Applied :when · live now', { when: when(change.created_at) })}
+                    </div>
+                </div>
+                {change.reverted
+                    ? <Badge variant="secondary">{t('Undone')}</Badge>
+                    : <Badge variant="outline" className="aia:border-emerald-500/40 aia:text-emerald-700 aia:dark:text-emerald-400">{t('Applied')}</Badge>}
+                {url && !change.reverted && (
+                    <Button asChild variant="ghost" size="icon" title={t('Open on the site')}>
+                        <a href={url} target="_blank" rel="noreferrer"><ExternalLink className="aia:size-4" /></a>
+                    </Button>
+                )}
+                {!change.reverted && onChange && (
+                    <Button variant="outline" size="sm" onClick={undo} disabled={busy} data-undo={change.id}>
+                        <RotateCcw className="aia:size-3.5" /> {busy ? t('Undoing…') : t('Undo')}
+                    </Button>
+                )}
+            </div>
+            <div className={compact ? 'aia:max-h-48 aia:overflow-auto' : 'aia:max-h-96 aia:overflow-auto'}>
+                <ChangeBody change={change} />
+            </div>
+        </div>
+    );
+}
+
+function ChangeBody({ change }: { change: Change }) {
+    const before = change.before ?? {};
+    const after = change.after ?? {};
+    const rows = Array.isArray(before.rows) ? (before.rows as Row[]) : [];
+    const published = typeof before.published === 'boolean' && typeof after.published === 'boolean' && before.published !== after.published;
+
+    if (typeof before.content === 'string' || typeof after.content === 'string') {
+        const created = before.exists === false;
+        return <CodeDiff lines={lineDiff(created ? '' : String(before.content ?? ''), String(after.content ?? ''))} created={created} />;
+    }
+    if (typeof before.text === 'string' || typeof after.text === 'string') {
+        return <CodeDiff lines={lineDiff(String(before.text ?? ''), String(after.text ?? ''))} />;
+    }
+
+    return (
+        <table className="aia:w-full aia:text-sm">
+            <thead>
+                <tr className="aia:text-left aia:text-xs aia:text-muted-foreground">
+                    <th className="aia:px-3 aia:py-1.5 aia:font-medium aia:w-1/4">{t('Field')}</th>
+                    <th className="aia:px-3 aia:py-1.5 aia:font-medium">{t('Before')}</th>
+                    <th className="aia:px-3 aia:py-1.5 aia:font-medium">{t('After')}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {published && (
+                    <tr className="aia:border-t aia:border-border">
+                        <td className="aia:px-3 aia:py-1.5 aia:text-muted-foreground">{t('Status')}</td>
+                        <td className="aia:px-3 aia:py-1.5">{before.published ? t('Published') : t('Not published')}</td>
+                        <td className="aia:px-3 aia:py-1.5">{after.published ? t('Published') : t('Not published')}</td>
+                    </tr>
+                )}
+                {rows.map((row) => (
+                    <tr key={row.field} className="aia:border-t aia:border-border aia:align-top">
+                        <td className="aia:px-3 aia:py-1.5 aia:text-muted-foreground aia:break-all">{row.field}</td>
+                        <td className="aia:px-3 aia:py-1.5 aia:break-words"><Value value={row.before} kind="del" /></td>
+                        <td className="aia:px-3 aia:py-1.5 aia:break-words"><Value value={row.after} kind="ins" /></td>
+                    </tr>
+                ))}
+                {rows.length === 0 && !published && (
+                    <tr><td colSpan={3} className="aia:px-3 aia:py-2 aia:text-muted-foreground">{t('No visible differences.')}</td></tr>
+                )}
+            </tbody>
+        </table>
+    );
+}
+
+function Value({ value, kind }: { value: string | null; kind: 'del' | 'ins' }) {
+    if (value === null || value === '') return <span className="aia:text-muted-foreground aia:italic">{t('empty')}</span>;
+    return <span className={`aia:rounded-sm aia:px-1 ${kind === 'del' ? 'aia-diff-del aia:line-through aia:decoration-destructive/40' : 'aia-diff-ins'}`}>{value}</span>;
+}
+
+function CodeDiff({ lines, created = false }: { lines: DiffLine[]; created?: boolean }) {
+    return (
+        <div className="aia:font-mono aia:text-xs aia:leading-5">
+            {created && <div className="aia:px-3 aia:py-1 aia:text-muted-foreground aia:font-sans">{t('New file')}</div>}
+            {foldDiff(lines).map((line, index) => line.kind === 'fold'
+                ? <div key={index} className="aia:px-3 aia:text-muted-foreground aia:bg-muted/40">⋯ {t(':count unchanged lines', { count: line.count })}</div>
+                : (
+                    <div key={index} className={`aia:flex aia:px-3 ${line.kind === 'del' ? 'aia-diff-del' : line.kind === 'ins' ? 'aia-diff-ins' : ''}`}>
+                        <span className="aia:w-4 aia:shrink-0 aia:select-none aia:text-muted-foreground">{line.kind === 'del' ? '−' : line.kind === 'ins' ? '+' : ' '}</span>
+                        <span className="aia:whitespace-pre-wrap aia:break-all">{line.text || ' '}</span>
+                    </div>
+                ))}
+        </div>
+    );
+}

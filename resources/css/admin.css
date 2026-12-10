@@ -1,0 +1,72 @@
+/*
+ * Utilities only, prefixed (aia:flex): the panel's stylesheet already has
+ * Tailwind's base styles and theme, and this sheet loads after it, so an
+ * unprefixed utility here could override the panel's own. Colours are the
+ * panel's CSS variables, so the pages follow its dark mode and branding.
+ * Streamdown (the chat's Markdown) takes the same prefix.
+ */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme) theme(reference inline) prefix(aia);
+@import 'tailwindcss/utilities.css' layer(utilities) source('../js');
+@source '../../node_modules/streamdown/dist/*.js';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline reference {
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-ring-glow: var(--ring-glow);
+    --color-accent-tint: var(--accent-tint);
+    --color-surface-glass: var(--surface-glass);
+    --color-sidebar: var(--sidebar, var(--card));
+    --shadow-card: var(--shadow-card);
+    --shadow-pop: var(--shadow-pop);
+    --ease-out-quart: var(--ease-out-quart);
+    --ease-spring: var(--ease-spring);
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* The chat fills the content area under the header instead of growing the page. */
+.aia-chat {
+    height: calc(100dvh - 10.5rem);
+    min-height: 28rem;
+}
+
+/* Streamed text arrives in short bursts; fade each one in. */
+@media (prefers-reduced-motion: no-preference) {
+    .aia-message-in {
+        animation: aia-rise 220ms var(--ease-out-quart, ease-out) both;
+    }
+}
+@keyframes aia-rise {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+
+.aia-diff-del {
+    background: color-mix(in oklab, var(--destructive) 12%, transparent);
+}
+.aia-diff-ins {
+    background: color-mix(in oklab, #16a34a 14%, transparent);
+}

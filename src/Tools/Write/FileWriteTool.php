@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\AiAssistant\Tools\Write;
+
+use Laravel\Ai\Tools\Request;
+use Sunrice\AiAssistant\Changes\ChangeRecorder;
+use Sunrice\AiAssistant\Templates\PageCheck;
+use Sunrice\AiAssistant\Templates\TemplateFiles;
+use Sunrice\AiAssistant\Tools\AssistantTool;
+use Sunrice\AiAssistant\Tools\ToolRefusal;
+
+/**
+ * Writes a template or stylesheet: checked first, the old version kept
+ * (so it can be undone), then the site's pages loaded; a page that breaks
+ * puts the old version straight back. Logged in the activity log.
+ */
+abstract class FileWriteTool extends AssistantTool
+{
+    abstract protected function kind(): string;
+
+    public function area(): ?string
+    {
+        return 'layout';
+    }
+
+    /**
+     * @param  list<string|null>  $trusted  sources whose code is the theme's own
+     * @return array<string, mixed>
+     */
+    protected function write(string $path, string $content, array $trusted, ?string $checkPath, string $label): array
+    {
+        $files = app(TemplateFiles::class);
+        $kind = $this->kind();
+        $path = $files->check($kind, $path);
+        $before = $files->read($path);
+        if ($before === $content) {
+            return ['saved' => true, 'changed' => false, 'note' => 'The file already has this content.'];
+        }
+        $kind === TemplateFiles::TEMPLATE ? $files->validateTemplate($content, [$before, ...$trusted]) : $files->validateStylesheet($content);
+
+        $paths = array_values(array_filter([...(array) config('ai-assistant.templates.check_paths', ['/']), $checkPath], fn ($p) => is_string($p) && str_starts_with($p, '/')));
+        // A page that's already broken isn't this change's doing.
+        $brokenBefore = app(PageCheck::class)->broken($paths);
+        $files->put($path, $content);
+        $broken = array_diff_key(app(PageCheck::class)->broken($paths), $brokenBefore);
+        if ($broken !== []) {
+            $files->put($path, $before);
+            $what = collect($broken)->map(fn (string $error, string $page) => "{$page}: {$error}")->implode('; ');
+
+            throw new ToolRefusal("The change broke the site, so the old version was put back straight away ({$what}). Nothing changed. Fix the {$kind} and try again.");
+        }
+
+        $verb = $before === null ? 'created' : 'edited';
+        $change = app(ChangeRecorder::class)->record('layout', $kind, $this->name(), $path, ucfirst($kind).' '.$path,
+            ['content' => self::excerpt($before), 'exists' => $before !== null], ['content' => self::excerpt($content)],
+            ['path' => $path, 'content' => $before]);
+        app(ChangeRecorder::class)->activity("{$verb} {$kind}", $kind, $path, $label, ['note' => 'Via the AI assistant (change #'.$change->id.')']);
+
+        return ['saved' => true, 'changed' => true, 'path' => $path, 'checked_pages' => $paths, 'change_id' => $change->id,
+            'change' => $change->card(), 'note' => 'Done and live; the checked pages still load. The admin sees this change with an Undo button.'];
+    }
+
+    private static function excerpt(?string $content): ?string
+    {
+        return $content === null ? null : (strlen($content) > 60000 ? substr($content, 0, 60000)."\n…" : $content);
+    }
+
+    protected function content(Request $request): string
+    {
+        $content = $request['content'] ?? null;
+        if (! is_string($content) || trim($content) === '') {
+            throw new ToolRefusal('Send the whole new content.');
+        }
+        if (str_contains($content, '[redacted]')) {
+            throw new ToolRefusal('The content has "[redacted]" in it: something was masked when you read it. Keep that part of the original instead of writing the mask.');
+        }
+
+        return $content;
+    }
+}
