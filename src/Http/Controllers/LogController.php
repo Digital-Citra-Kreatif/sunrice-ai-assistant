@@ -36,7 +36,7 @@ final class LogController
                 $q->where(fn (Builder $w) => $w->where('prompt', 'like', $like)->orWhere('response', 'like', $like)->orWhere('ip_address', 'like', $like)->orWhere('user_name', 'like', $like));
             });
         $page = $query->latest('id')->paginate(50, ['id', 'user_id', 'user_name', 'ip_address', 'conversation_id', 'status', 'provider', 'model', 'requested_model',
-            'fallback_index', 'prompt', 'error', 'tokens_in', 'tokens_out', 'cost', 'latency_ms', 'created_at'])->withQueryString();
+            'fallback_index', 'prompt', 'error', 'tokens_in', 'tokens_out', 'latency_ms', 'created_at'])->withQueryString();
 
         return Inertia::render('AiAssistant/Logs', [
             'filters' => $filters,
@@ -45,7 +45,7 @@ final class LogController
                     'id' => $r->id, 'user' => $r->user_name, 'user_id' => $r->user_id, 'ip' => $r->ip_address, 'status' => $r->status,
                     'provider' => $r->provider, 'model' => $r->model, 'requested_model' => $r->requested_model, 'fallback' => $r->fallback_index,
                     'prompt' => mb_substr((string) $r->prompt, 0, 160), 'error' => $r->error !== null ? mb_substr($r->error, 0, 160) : null,
-                    'tokens_in' => $r->tokens_in, 'tokens_out' => $r->tokens_out, 'cost' => (float) $r->cost, 'latency_ms' => $r->latency_ms,
+                    'tokens_in' => $r->tokens_in, 'tokens_out' => $r->tokens_out, 'latency_ms' => $r->latency_ms,
                     'created_at' => $r->created_at->toIso8601String(),
                 ])->all(),
                 'current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(),
@@ -66,7 +66,7 @@ final class LogController
             'conversation_id' => $r->conversation_id, 'status' => $r->status, 'provider' => $r->provider, 'model' => $r->model,
             'requested_model' => $r->requested_model, 'fallback' => $r->fallback_index, 'prompt' => $r->prompt, 'response' => $r->response,
             'tool_calls' => $r->tool_calls ?? [], 'error' => $r->error, 'tokens_in' => $r->tokens_in, 'tokens_out' => $r->tokens_out,
-            'cost' => (float) $r->cost, 'latency_ms' => $r->latency_ms, 'created_at' => $r->created_at->toIso8601String(),
+            'latency_ms' => $r->latency_ms, 'created_at' => $r->created_at->toIso8601String(),
             'changes' => AssistantChange::query()->where('request_id', $r->id)->get()->map(fn (AssistantChange $c) => $c->card())->all(),
         ]);
     }

@@ -35,12 +35,14 @@ it('streams a reply in the Vercel UI message stream protocol and logs the reques
 
 it('returns the admin\'s usage with the chat list, so the sidebar updates after each reply', function () {
     $user = superAdmin();
-    AssistantRequest::query()->create(['user_id' => $user->id, 'status' => AssistantRequest::OK, 'tokens_in' => 1200, 'tokens_out' => 300, 'cost' => 0.25]);
+    AssistantRequest::query()->create(['user_id' => $user->id, 'status' => AssistantRequest::OK, 'tokens_in' => 1200, 'tokens_out' => 300]);
 
     $this->getJson('/admin/ai-assistant/conversations')->assertOk()
         ->assertJsonPath('usage.today.tokens', 1500)
         ->assertJsonPath('usage.today.requests', 1)
-        ->assertJsonPath('usage.limits.per_minute', 10);
+        ->assertJsonPath('usage.limits.per_minute', 10)
+        ->assertJsonMissingPath('usage.today.cost')
+        ->assertJsonMissingPath('usage.limits.user_daily_cost');
 });
 
 it('ships one tier in plain config, with its fallbacks', function () {
@@ -53,7 +55,10 @@ it('ships one tier in plain config, with its fallbacks', function () {
             ['provider' => 'openrouter', 'model' => 'openai/gpt-6.2-sol'],
             ['provider' => 'openrouter', 'model' => 'google/gemini-4-hydrogen'],
         ])
-        ->and($config['providers']['meta'])->toMatchArray(['driver' => 'openai-compatible', 'url' => 'https://api.meta.ai/v1']);
+        ->and($config['providers']['meta'])->toMatchArray(['driver' => 'openai-compatible', 'url' => 'https://api.meta.ai/v1'])
+        ->and($config['guard']['topic_model'])->toBe(['provider' => 'openrouter', 'model' => 'meta/muse-ember-1.1:free'])
+        ->and($config)->not->toHaveKey('pricing')
+        ->and($config['limits'])->not->toHaveKeys(['user_daily_cost', 'monthly_cost']);
 });
 
 it('offers tier labels only, never the models behind them', function () {

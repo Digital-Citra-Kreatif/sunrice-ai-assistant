@@ -16,7 +16,7 @@ An AI assistant inside the Sunrice admin for a Sunrice Commerce store. Admins as
 - [What the assistant can do](#what-the-assistant-can-do)
 - [Guardrails](#guardrails)
 - [Templates and stylesheets](#templates-and-stylesheets)
-- [Limits and spend](#limits-and-spend)
+- [Limits and usage](#limits-and-usage)
 - [Logs](#logs)
 - [Adding a tool](#adding-a-tool)
 - [Development](#development)
@@ -75,7 +75,7 @@ API keys live in `.env` only. They are never stored in the database, shown in th
 | `AI_ASSISTANT_COMPATIBLE_KEY`, `AI_ASSISTANT_COMPATIBLE_URL` | — | Any OpenAI-compatible server (vLLM, LM Studio, LiteLLM, a gateway…). |
 | `AI_ASSISTANT_TIER` | `general` | Default tier key from `tiers` in `config/ai-assistant.php`. |
 | `AI_ASSISTANT_PROVIDER`, `AI_ASSISTANT_MODEL` | `openrouter`, `meta/muse-ember-1.1:free` | Provider and model for the default `general` tier. |
-| `AI_ASSISTANT_TOPIC_PROVIDER`, `AI_ASSISTANT_TOPIC_MODEL`, `AI_ASSISTANT_TOPIC_CHECK` | `openrouter`, `anthropic/claude-haiku-5.5`, `true` | The small model of the topic check, and whether it runs. |
+| `AI_ASSISTANT_TOPIC_PROVIDER`, `AI_ASSISTANT_TOPIC_MODEL`, `AI_ASSISTANT_TOPIC_CHECK` | `openrouter`, `meta/muse-ember-1.1:free`, `true` | The small model of the topic check, and whether it runs. |
 | `AI_ASSISTANT_ENABLED` | `true` | Kill switch: `false` refuses every request with a clear message. |
 
 A provider without a key is skipped when resolving a tier's primary model and fallbacks. With no usable key at all, the chat says so instead of calling anything.
@@ -92,8 +92,7 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `tiers` | Named tiers as plain PHP arrays (`label`, `provider`, `model`, `fallbacks`). Admins only ever see tier labels—never model names. With one tier configured, the tier picker is hidden. Fallbacks may mix providers (e.g. `meta` first, `openrouter` as fallback) and are tried in order on outage, rate limit or out-of-credit before the first streamed token. The log (behind `ai-assistant.logs.view`) records the real provider and model. |
 | `timeout`, `max_steps` | Seconds per provider call, and the most tool rounds per reply. |
 | `tools` | MCP exclusions (`except`), write-tool permission areas (`areas`), irreversible tools without Undo (`irreversible`), and confirmation expiry (`confirm_minutes`). |
-| `limits` | Tokens per reply, per-minute rate, per-admin daily tokens and cost, store-wide monthly tokens and cost, attachment size and types. `null` turns a limit off. |
-| `pricing` | USD per million input/output tokens per model, for the cost estimate. `*` is the fallback price. |
+| `limits` | Tokens per reply, per-minute rate, per-admin daily tokens, store-wide monthly tokens, attachment size and types. `null` turns a limit off. |
 | `guard` | The cheap topic check before each request: on/off, and its provider and model. |
 | `templates`, `styles` | The folders the assistant may edit. See [Templates and stylesheets](#templates-and-stylesheets). |
 | `log` | `keep_days` (retention for the prune command) and `max_chars` (prompt and reply length kept). |
@@ -155,16 +154,16 @@ Each template edit is:
 
 Stylesheets are checked to be CSS only: no scripts, no `expression()`, no `javascript:`, no `@import` from other sites, balanced braces.
 
-## Limits and spend
+## Limits and usage
 
 Set in `limits`:
 
 - tokens per reply;
 - requests per minute per admin;
-- tokens and cost per admin per day;
-- tokens and cost for the whole store per month.
+- tokens per admin per day;
+- tokens for the whole store per month.
 
-A request over a limit is refused with a message saying which limit was reached (and, for the daily ones, to try again tomorrow). Cost is estimated from `pricing`. **AI usage** shows the month's spend against the caps, the last 30 days, and spend by admin and by model.
+A request over a limit is refused with a message saying which limit was reached (and, for the daily one, to try again tomorrow). **AI usage** shows the month's token usage against the caps, the last 30 days, and usage by admin and by model.
 
 ## Logs
 
@@ -175,7 +174,7 @@ Every request is logged in `ai_assistant_requests`, whatever happens to it:
 - provider and model, including the model asked for and which fallback answered;
 - prompt and reply (redacted);
 - tool calls and errors;
-- tokens in and out, estimated cost and latency.
+- tokens in and out, and latency.
 
 **Log** lists them with filters, and opening a row shows the full request with its changes. `php artisan ai-assistant:prune` (daily, or `--days=N`) deletes entries older than `log.keep_days`. `php artisan ai-assistant:reset-usage <email>` resets an admin's daily limit usage (marking today's rows as not counting toward limits while keeping the log intact).
 

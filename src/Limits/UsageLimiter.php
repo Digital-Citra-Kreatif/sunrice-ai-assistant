@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Sunrice\AiAssistant\Models\AssistantRequest;
 
 /**
- * The kill switch and the spending limits: requests per minute per admin,
- * tokens and estimated cost per admin per day, and per store per month.
+ * The kill switch and the usage limits: requests per minute per admin,
+ * tokens per admin per day, and per store per month.
  * Each request is counted from the log when it's checked.
  */
 final class UsageLimiter
@@ -34,14 +34,8 @@ final class UsageLimiter
         if ($limits['user_daily_tokens'] !== null && $usage['today']['tokens'] >= $limits['user_daily_tokens']) {
             return $id ? 'Batas token harian Anda untuk asisten AI sudah habis. Coba lagi besok.' : 'You\'ve reached your daily token limit for the AI assistant. Try again tomorrow.';
         }
-        if ($limits['user_daily_cost'] !== null && $usage['today']['cost'] >= $limits['user_daily_cost']) {
-            return $id ? 'Batas biaya harian Anda untuk asisten AI sudah tercapai. Coba lagi besok.' : 'You\'ve reached your daily spending limit for the AI assistant. Try again tomorrow.';
-        }
         if ($limits['monthly_tokens'] !== null && $usage['month']['tokens'] >= $limits['monthly_tokens']) {
             return $id ? 'Batas token bulanan toko untuk asisten AI sudah habis. Hubungi pemilik toko.' : 'The store\'s monthly token limit for the AI assistant has been reached. Ask the store owner.';
-        }
-        if ($limits['monthly_cost'] !== null && $usage['month']['cost'] >= $limits['monthly_cost']) {
-            return $id ? 'Batas biaya bulanan toko untuk asisten AI sudah tercapai. Hubungi pemilik toko.' : 'The store\'s monthly spending limit for the AI assistant has been reached. Ask the store owner.';
         }
 
         return null;
@@ -55,8 +49,8 @@ final class UsageLimiter
     /**
      * This admin's use today, the store's this month, and the limits.
      *
-     * @return array{today: array{tokens: int, cost: float, requests: int}, month: array{tokens: int, cost: float, requests: int},
-     *     limits: array{user_daily_tokens: int|null, user_daily_cost: float|null, monthly_tokens: int|null, monthly_cost: float|null, per_minute: int, max_tokens_per_reply: int}}
+     * @return array{today: array{tokens: int, requests: int}, month: array{tokens: int, requests: int},
+     *     limits: array{user_daily_tokens: int|null, monthly_tokens: int|null, per_minute: int, max_tokens_per_reply: int}}
      */
     public function usage(Authenticatable $user): array
     {
@@ -69,9 +63,7 @@ final class UsageLimiter
             'month' => $this->sum($month),
             'limits' => [
                 'user_daily_tokens' => self::int(config('ai-assistant.limits.user_daily_tokens')),
-                'user_daily_cost' => self::float(config('ai-assistant.limits.user_daily_cost')),
                 'monthly_tokens' => self::int(config('ai-assistant.limits.monthly_tokens')),
-                'monthly_cost' => self::float(config('ai-assistant.limits.monthly_cost')),
                 'per_minute' => (int) config('ai-assistant.limits.per_minute', 10),
                 'max_tokens_per_reply' => (int) config('ai-assistant.limits.max_tokens_per_reply', 4000),
             ],
@@ -80,13 +72,13 @@ final class UsageLimiter
 
     /**
      * @param  Builder<AssistantRequest>  $query
-     * @return array{tokens: int, cost: float, requests: int}
+     * @return array{tokens: int, requests: int}
      */
     private function sum($query): array
     {
-        $row = $query->selectRaw('COALESCE(SUM(tokens_in + tokens_out), 0) as tokens, COALESCE(SUM(cost), 0) as cost, COUNT(*) as requests')->first();
+        $row = $query->selectRaw('COALESCE(SUM(tokens_in + tokens_out), 0) as tokens, COUNT(*) as requests')->first();
 
-        return ['tokens' => (int) ($row->tokens ?? 0), 'cost' => round((float) ($row->cost ?? 0), 6), 'requests' => (int) ($row->requests ?? 0)];
+        return ['tokens' => (int) ($row->tokens ?? 0), 'requests' => (int) ($row->requests ?? 0)];
     }
 
     private function key(Authenticatable $user): string
@@ -97,10 +89,5 @@ final class UsageLimiter
     private static function int(mixed $value): ?int
     {
         return $value === null || $value === '' || (is_string($value) && strtolower($value) === 'null') ? null : (int) $value;
-    }
-
-    private static function float(mixed $value): ?float
-    {
-        return $value === null || $value === '' || (is_string($value) && strtolower($value) === 'null') ? null : (float) $value;
     }
 }
