@@ -95,6 +95,7 @@ final class McpTool extends AssistantTool
                 throw new ToolRefusal('This needs the admin\'s Confirm in the chat; nothing was changed.');
             }
             if (! $gate->consume($user, $this->name(), $arguments)) {
+                $this->repeatConfirmed($gate, $user, $arguments);
                 $title = $this->confirmTitle($arguments);
 
                 return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $title, $title), $arguments);
@@ -113,6 +114,8 @@ final class McpTool extends AssistantTool
             }
             // The admin's Confirm on the card for exactly this call is what counts, whether or not the model also sent confirm: true.
             if (! $gate->consume($user, $this->name(), $arguments)) {
+                $this->repeatConfirmed($gate, $user, $arguments);
+
                 return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $this->trashWhat($arguments), $this->confirmTitle($arguments)), $arguments);
             }
         } elseif ($user instanceof Authenticatable) {
@@ -163,6 +166,23 @@ final class McpTool extends AssistantTool
                 ? 'Moved to the trash, not deleted: tell the admin it can be restored (Undo on the change card, or from the trash).'
                 : ($undoable ? 'Done. The admin sees this change with an Undo button.' : 'Done. The admin sees this change; it can\'t be undone from the chat.'),
         ];
+    }
+
+    /**
+     * The admin confirmed this tool with other arguments: the model is told
+     * that exact call (once) instead of the admin getting a second card.
+     *
+     * @param  array<string, mixed>  $arguments
+     *
+     * @throws ToolRefusal
+     */
+    private function repeatConfirmed(ConfirmationGate $gate, Authenticatable $user, array $arguments): void
+    {
+        $confirmed = $gate->confirmedOther($user, $this->name(), $arguments);
+        if ($confirmed !== null) {
+            throw new ToolRefusal('Not done: the admin confirmed a different call. Call '.$this->name().' again with exactly these arguments, nothing added or changed: '
+                .json_encode([...$confirmed, 'confirm' => true], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        }
     }
 
     /**

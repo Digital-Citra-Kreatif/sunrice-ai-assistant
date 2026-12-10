@@ -39,8 +39,30 @@ final class ConfirmationGate
             return $existing;
         }
         $this->put($user, $card);
+        Cache::put(self::key($user, $card['id']).':call', $arguments, now()->addMinutes(max(1, (int) config('ai-assistant.tools.confirm_minutes', 30))));
 
         return $card;
+    }
+
+    /**
+     * The call the admin just confirmed for this tool, still unused, when
+     * the model repeats it with other arguments (a "locale" or date added):
+     * given back once, so the model can repeat exactly that call instead
+     * of the admin getting a second card.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>|null
+     */
+    public function confirmedOther(Authenticatable $user, string $tool, array $arguments): ?array
+    {
+        $id = Cache::pull(self::approvedKey($user).':last');
+        $card = is_string($id) ? $this->find($user, $id) : null;
+        if ($card === null || $card['tool'] !== $tool || $card['status'] !== self::APPROVED || $card['id'] === self::id($tool, $arguments)) {
+            return null;
+        }
+        $call = Cache::get(self::key($user, $card['id']).':call');
+
+        return is_array($call) ? $call : null;
     }
 
     /**
@@ -71,6 +93,7 @@ final class ConfirmationGate
         if ($approve) {
             // The chat follows a Confirm with "Confirmed, go ahead.": that message needs no topic check (justApproved()).
             Cache::put(self::approvedKey($user), true, now()->addMinutes(5));
+            Cache::put(self::approvedKey($user).':last', $card['id'], now()->addMinutes(5));
         }
 
         return $card;

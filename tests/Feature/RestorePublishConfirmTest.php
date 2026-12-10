@@ -146,3 +146,18 @@ it('labels the cards in Indonesian too', function () {
         ->and($label->for('cms_trash_entry', ['id' => $product->entry_id, 'restore' => true], null, 'id', 'restore'))->toBe('Pulihkan dari sampah: product “Sofa Oslo”')
         ->and($label->for('cms_save_entry', ['collection' => 'products', 'title' => 'Kursi Baru', 'publish' => true], null, 'en', 'publish'))->toBe('Publish: product “Kursi Baru”');
 });
+
+it('tells the model the exact confirmed call once when it repeats it with arguments added, instead of a second card', function () {
+    $product = product();
+    editedDraft($product, 'Sofa Oslo Grande');
+    $asked = useTool('cms_publish_entry', ['id' => $product->entry_id]);
+    $this->postJson("/admin/ai-assistant/confirmations/{$asked['confirmation']['id']}/approve")->assertOk();
+
+    $drifted = useTool('cms_publish_entry', ['id' => $product->entry_id, 'locale' => 'en', 'confirm' => true]);
+    expect($drifted)->not->toHaveKey('needs_confirmation')
+        ->and($drifted['error'] ?? '')->toContain('exactly these arguments')->toContain('"id":'.$product->entry_id)
+        ->and($product->fresh()->hasUnpublishedChanges())->toBeTrue();
+
+    expect(useTool('cms_publish_entry', $asked['call_after_confirm']))->toHaveKey('changed', true)
+        ->and($product->fresh()->hasUnpublishedChanges())->toBeFalse();
+});
