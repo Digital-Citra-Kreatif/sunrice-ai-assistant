@@ -63,8 +63,18 @@ final class ConfirmationGate
         }
         $card['status'] = $approve ? self::APPROVED : self::CANCELLED;
         $this->put($user, $card);
+        if ($approve) {
+            // The chat follows a Confirm with "Confirmed, go ahead.": that message needs no topic check (justApproved()).
+            Cache::put(self::approvedKey($user), true, now()->addMinutes(5));
+        }
 
         return $card;
+    }
+
+    /** Whether the admin just pressed Confirm on a card (once: it is cleared). */
+    public function justApproved(Authenticatable $user): bool
+    {
+        return (bool) Cache::pull(self::approvedKey($user));
     }
 
     /**
@@ -118,6 +128,11 @@ final class ConfirmationGate
     private function put(Authenticatable $user, array $card): void
     {
         Cache::put(self::key($user, $card['id']), $card, now()->addMinutes(max(1, (int) config('ai-assistant.tools.confirm_minutes', 30))));
+    }
+
+    private static function approvedKey(Authenticatable $user): string
+    {
+        return 'ai-assistant:confirmed:'.$user->getAuthIdentifier();
     }
 
     private static function key(Authenticatable $user, string $id): string

@@ -26,6 +26,7 @@ use Sunrice\AiAssistant\Limits\UsageLimiter;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Models\AssistantRequest;
 use Sunrice\AiAssistant\Support\AssistantContext;
+use Sunrice\AiAssistant\Tools\ConfirmationGate;
 use Sunrice\AiAssistant\Tools\ToolRegistry;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -95,7 +96,8 @@ final class ChatController
         }
 
         // Files alone (no words) need no topic check: there is nothing to judge yet.
-        $verdict = $text === '' && $attachmentIds !== [] ? TopicGuard::ALLOW : $guard->check($text, $choice);
+        // Nor does the message right after a Confirm: on its own ("Confirmed, go ahead.") it looks off-topic.
+        $verdict = ($text === '' && $attachmentIds !== []) || app(ConfirmationGate::class)->justApproved($user) ? TopicGuard::ALLOW : $guard->check($text, $choice);
         if ($guard->usage !== null) {
             $log->tokens_in += $guard->usage->inputTokens;
             $log->tokens_out += $guard->usage->outputTokens;

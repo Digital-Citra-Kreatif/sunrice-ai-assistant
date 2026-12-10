@@ -6,6 +6,8 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Sunrice\AiAssistant\Agent\StoreAgent;
+use Sunrice\AiAssistant\Agent\StoreAssistant;
+use Sunrice\AiAssistant\Guard\TopicCheckAgent;
 use Sunrice\AiAssistant\Limits\UsageLimiter;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Models\AssistantRequest;
@@ -113,4 +115,16 @@ it('resets an admin\'s usage for today, so it no longer counts toward their limi
     $usage = app(UsageLimiter::class)->usage($user);
     expect($usage['today']['tokens'])->toBe(0)
         ->and(AssistantRequest::query()->count())->toBe(2);
+});
+
+it('doesn\'t topic-check the message the chat sends after Confirm, once', function () {
+    config(['ai-assistant.guard.topic_check' => true]);
+    TopicCheckAgent::fake(['OFFTOPIC', 'OFFTOPIC']);
+    StoreAssistant::fake(['Done: moved to the trash.']);
+    $card = useTool('commerce_set_store_feature', ['feature' => 'wishlist', 'on' => ! wishlistOn()])['confirmation'];
+    $this->postJson("/admin/ai-assistant/confirmations/{$card['id']}/approve")->assertOk();
+
+    expect(streamedText($this->post('/admin/ai-assistant/chat', chatBody('Confirmed, go ahead.'))->streamedContent()))->toBe('Done: moved to the trash.')
+        // Only that one message: the next is checked again.
+        ->and(streamedText($this->post('/admin/ai-assistant/chat', chatBody('Confirmed, go ahead.'))->streamedContent()))->toContain('store');
 });
