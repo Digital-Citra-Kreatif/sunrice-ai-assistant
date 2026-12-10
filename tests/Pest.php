@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Laravel\Ai\Tools\Request;
 use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
+use Sunrice\AiAssistant\Support\AssistantContext;
 use Sunrice\AiAssistant\Tests\TestCase;
 use Sunrice\Cms\Actions\Entries\CreateEntry;
 use Sunrice\Cms\Actions\Entries\PublishEntry;
@@ -74,4 +76,12 @@ function streamedText(string $body): string
     }
 
     return $text;
+}
+
+/** Runs an assistant tool as the logged-in admin and decodes its answer. */
+function runTool(string $class, array $arguments): array
+{
+    app(AssistantContext::class)->user = auth()->user();
+
+    return json_decode(app($class)->handle(new Request($arguments)), true);
 }

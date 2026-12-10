@@ -32,7 +32,7 @@ final class SaveMenu extends AssistantTool
         return 'Replace a site menu\'s items with a tree (send every item: one left out is removed). Start from get_menu\'s items. An item has one target: entry_id, term_id, taxonomy_id, collection_id (a listing page) or url; labels by language (needed for a url); new_tab; children (three levels at most). Live on the site as soon as it\'s saved. Send the version get_menu gave.';
     }
 
-    public function schema(JsonSchema $schema): array
+    protected function parameters(JsonSchema $schema): array
     {
         return app(CmsSaveMenu::class)->schema($schema);
     }

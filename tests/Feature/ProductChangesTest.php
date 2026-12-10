@@ -2,20 +2,11 @@
 
 declare(strict_types=1);
 
-use Laravel\Ai\Tools\Request;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\AiAssistant\Models\AssistantChange;
-use Sunrice\AiAssistant\Support\AssistantContext;
 use Sunrice\AiAssistant\Tools\Write\UpdateContent;
 use Sunrice\AiAssistant\Tools\Write\UpdateProduct;
 use Sunrice\Commerce\Catalog\Models\Variant;
-
-function runTool(string $class, array $arguments): array
-{
-    app(AssistantContext::class)->user = auth()->user();
-
-    return json_decode(app($class)->handle(new Request($arguments)), true);
-}
 
 it('changes a product through the CMS, records the change with before and after, and logs it as the AI assistant', function () {
     $user = superAdmin();
