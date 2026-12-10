@@ -1,0 +1,152 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\AiAssistant\Tools;
+
+use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
+use Laravel\Ai\Tools\Request;
+use Laravel\Mcp\Server\Tool as McpServerTool;
+use Sunrice\Admin\Activity\Activity;
+use Sunrice\AiAssistant\Changes\ChangeJournal;
+use Sunrice\AiAssistant\Changes\ChangeRecorder;
+use Sunrice\AiAssistant\Permissions;
+use Sunrice\AiAssistant\Support\AssistantContext;
+
+/**
+ * One of Sunrice's MCP tools, as the assistant uses it: the same name,
+ * description and parameters external agents get, run as the admin
+ * through McpBridge, with the assistant's layer on top: its area
+ * permission, the no-delete rule, the admin's own Confirm for tools that
+ * need confirm: true, and a change card with Undo for whatever it changed.
+ */
+final class McpTool extends AssistantTool
+{
+    public function __construct(private readonly McpServerTool $tool, private readonly ToolPolicy $policy) {}
+
+    public function name(): string
+    {
+        return $this->tool->name();
+    }
+
+    public function description(): string
+    {
+        return (string) $this->tool->description();
+    }
+
+    protected function parameters(JsonSchema $schema): array
+    {
+        return $this->tool->schema($schema);
+    }
+
+    public function readOnly(): bool
+    {
+        return $this->policy->readOnly($this->tool);
+    }
+
+    public function area(): ?string
+    {
+        return $this->readOnly() ? null : $this->policy->area($this->name());
+    }
+
+    public function areaFor(Request $request): ?string
+    {
+        return $this->readOnly() ? null : $this->policy->areaFor($this->name(), $request->all());
+    }
+
+    /** The admin may use it: the assistant's permission (and an area's, for changing tools), and the tool's own checks. */
+    public function availableTo(Authorizable $user): bool
+    {
+        if (! $user->can(Permissions::USE)) {
+            return false;
+        }
+        if (! $this->readOnly() && ! collect($this->policy->possibleAreas($this->name()))->contains(fn (string $area): bool => $user->can(Permissions::forArea($area)))) {
+            return false;
+        }
+
+        return ! method_exists($this->tool, 'shouldRegister') || (bool) $this->tool->shouldRegister();
+    }
+
+    protected function run(Request $request): mixed
+    {
+        $arguments = $request->all();
+        $this->policy->refuseDeleting($arguments);
+        $bridge = app(McpBridge::class);
+        if ($this->readOnly()) {
+            return $this->bridged($bridge->call($this->tool::class, $arguments));
+        }
+
+        $this->policy->refuseSecrets($arguments);
+        $user = app(AssistantContext::class)->user ?? auth()->user();
+        $gate = app(ConfirmationGate::class);
+        if (array_key_exists('confirm', $arguments) && filter_var($arguments['confirm'], FILTER_VALIDATE_BOOL)
+            && ! ($user instanceof Authenticatable && $gate->consume($user, $this->name(), $arguments))) {
+            // Only the admin confirms, on the card: without their Confirm the tool asks again.
+            $arguments['confirm'] = false;
+        }
+
+        $since = (int) Activity::query()->max('id');
+        [$result, $journal] = app(ChangeJournal::class)->record(fn () => $bridge->call($this->tool::class, $arguments), $this->files($arguments));
+
+        if (! $result->ok && $journal->isEmpty()) {
+            if ($user instanceof Authenticatable && ConfirmationGate::asksToConfirm($result->error)) {
+                return [
+                    'needs_confirmation' => true,
+                    'what' => $result->error,
+                    'confirmation' => $gate->request($user, $this->name(), $arguments, (string) $result->error),
+                    'note' => 'Nothing was done yet. The admin now sees a card with Confirm and Cancel for exactly this call. Tell them in one sentence what will happen and stop. After they press Confirm you get a message saying so: then call this tool again with the same arguments and confirm: true.',
+                ];
+            }
+            throw new ToolRefusal((string) $result->error);
+        }
+        if ($journal->isEmpty()) {
+            return ['result' => $result->data, 'changed' => false];
+        }
+
+        $labels = Activity::query()->where('id', '>', $since)->whereNotNull('subject_label')->orderBy('id')->limit(5)->pluck('subject_label')->unique()->take(3)->implode(', ');
+        $data = $result->data;
+        $named = is_array($data) ? ($data['title'] ?? $data['name'] ?? $data['label'] ?? null) : null;
+        $labels = $labels !== '' ? $labels : (is_string($named) ? Str::limit($named, 80) : '');
+        $label = $this->title().($labels !== '' ? ': '.$labels : '');
+        $undoable = ! $this->policy->irreversible($this->name());
+        $url = is_array($data) && is_string($data['url'] ?? null) ? $data['url'] : null;
+        // A CMS entry saved as a draft isn't on the site yet.
+        $live = is_array($data) && is_bool($data['has_unpublished_changes'] ?? null) ? ! $data['has_unpublished_changes'] && ($data['status'] ?? null) === 'published' : null;
+        $change = app(ChangeRecorder::class)->journal((string) $this->areaFor($request), $this->name(), $label, $journal, $url, $undoable, $live);
+
+        return [
+            ...($result->ok ? ['result' => $data] : ['error' => $result->error]),
+            'changed' => true,
+            'change_id' => $change->id,
+            'change' => $change->card(),
+            'note' => $undoable ? 'Done. The admin sees this change with an Undo button.' : 'Done. The admin sees this change; it can\'t be undone from the chat.',
+        ];
+    }
+
+    /** "cms_save_entry" → "Save entry". */
+    private function title(): string
+    {
+        $words = preg_replace('/^(commerce|cms|account)_/', '', $this->name()) ?? $this->name();
+
+        return Str::ucfirst(str_replace('_', ' ', $words));
+    }
+
+    /**
+     * Files the call may write, kept for undo: a CMS template's.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, string>
+     */
+    private function files(array $arguments): array
+    {
+        $path = $arguments['path'] ?? null;
+        if ($this->name() !== 'cms_write_template' || ! is_string($path) || preg_match('#^[A-Za-z0-9_\-/]+\.blade\.php$#', ltrim($path, '/')) !== 1 || str_contains($path, '..')) {
+            return [];
+        }
+
+        return ['cms:'.ltrim($path, '/') => resource_path('views/cms/'.ltrim($path, '/'))];
+    }
+}

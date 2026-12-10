@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Badge, Button, toast } from '@imajiner/admin-sdk/ui';
-import { ExternalLink, FileCode2, LayoutList, Package, RotateCcw, Settings2, FileText } from 'lucide-react';
+import { ExternalLink, FileCode2, FileText, History, LayoutList, Package, RotateCcw, Settings2 } from 'lucide-react';
 import { type Change, type DiffLine, foldDiff, lineDiff, request, when } from '../lib';
 
-const ICONS = { entry: FileText, menu: LayoutList, settings: Settings2, template: FileCode2, stylesheet: FileCode2 } as const;
+const ICONS = { journal: History, entry: FileText, menu: LayoutList, settings: Settings2, template: FileCode2, stylesheet: FileCode2 } as const;
+const AREA_ICONS: Partial<Record<string, typeof FileText>> = { products: Package, layout: LayoutList, settings: Settings2, content: FileText };
 
 type Row = { field: string; before: string | null; after: string | null };
 
@@ -14,7 +15,8 @@ type Row = { field: string; before: string | null; after: string | null };
  */
 export function ChangeCard({ change, onChange, compact = false }: { change: Change; onChange?: (change: Change) => void; compact?: boolean }) {
     const [busy, setBusy] = useState(false);
-    const Icon = change.area === 'products' ? Package : ICONS[change.kind as keyof typeof ICONS] ?? FileText;
+    const Icon = change.kind === 'journal' ? AREA_ICONS[change.area] ?? History : ICONS[change.kind as keyof typeof ICONS] ?? FileText;
+    const undoable = change.after?.undoable !== false;
     const url = typeof change.after?.url === 'string' ? change.after.url : null;
     const draft = change.after?.live === false;
 
@@ -50,7 +52,10 @@ export function ChangeCard({ change, onChange, compact = false }: { change: Chan
                         <a href={url} target="_blank" rel="noreferrer"><ExternalLink className="aia:size-4" /></a>
                     </Button>
                 )}
-                {!change.reverted && onChange && (
+                {!change.reverted && !undoable && (
+                    <span className="aia:text-xs aia:text-muted-foreground" title={t('Changes like this (orders, payments, uploads) are undone in the admin, not here.')}>{t('Can\'t be undone here')}</span>
+                )}
+                {!change.reverted && undoable && onChange && (
                     <Button variant="outline" size="sm" onClick={undo} disabled={busy} data-undo={change.id}>
                         <RotateCcw className="aia:size-3.5" /> {busy ? t('Undoing…') : t('Undo')}
                     </Button>

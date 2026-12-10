@@ -4,23 +4,25 @@ declare(strict_types=1);
 
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\AiAssistant\Models\AssistantChange;
-use Sunrice\AiAssistant\Tools\Write\UpdateContent;
-use Sunrice\AiAssistant\Tools\Write\UpdateProduct;
+use Sunrice\Cms\Models\Entry;
 use Sunrice\Commerce\Catalog\Models\Variant;
 
-it('changes a product through the CMS, records the change with before and after, and logs it as the AI assistant', function () {
+it('changes a product with the CMS tool, records before and after, and logs it as the AI assistant', function () {
     $user = superAdmin();
     $product = product('Sofa Oslo', 4500000);
 
-    $result = runTool(UpdateProduct::class, ['id' => $product->entry_id, 'title' => 'Sofa Oslo 3-seater', 'publish' => true]);
+    $result = useTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'Sofa Oslo 3-seater', 'publish' => true]);
 
-    expect($result['saved'])->toBeTrue()->and($result['changed'])->toBeTrue()
-        ->and($result['change']['label'])->toBe('Product “Sofa Oslo 3-seater”')
-        ->and(collect($result['changes'])->firstWhere('field', 'title'))->toBe(['field' => 'title', 'before' => 'Sofa Oslo', 'after' => 'Sofa Oslo 3-seater']);
+    expect($result['result']['saved'])->toBeTrue()->and($result['changed'])->toBeTrue()
+        ->and($result['change']['label'])->toContain('Sofa Oslo 3-seater')
+        ->and($result['change']['kind'])->toBe('journal')
+        ->and($result['change']['after']['live'])->toBeTrue()
+        ->and(collect($result['change']['before']['rows'])->first(fn ($row) => str_ends_with($row['field'], 'title')))
+        ->toMatchArray(['before' => 'Sofa Oslo', 'after' => 'Sofa Oslo 3-seater']);
     expect($product->fresh()->title)->toBe('Sofa Oslo 3-seater');
 
     $change = AssistantChange::query()->sole();
-    expect($change->area)->toBe('products')->and($change->kind)->toBe('entry')->and($change->user_id)->toBe($user->id);
+    expect($change->area)->toBe('products')->and($change->tool)->toBe('cms_save_entry')->and($change->user_id)->toBe($user->id);
 
     $activity = Activity::query()->where('source', 'ai')->latest('id')->first();
     expect($activity)->not->toBeNull()
@@ -28,13 +30,13 @@ it('changes a product through the CMS, records the change with before and after,
         ->and((string) $activity->user_id)->toBe((string) $user->id);
 });
 
-it('undoes a product change: the live product and its draft are as they were', function () {
+it('undoes a published product change: the live product, its variants and its draft are as they were', function () {
     superAdmin();
     $product = product('Sofa Oslo', 4500000);
     $data = $product->fresh()->draft_data;
     $data['product']['variants'][0]['price'] = 3900000;
 
-    runTool(UpdateProduct::class, ['id' => $product->entry_id, 'data' => ['product' => $data['product']], 'publish' => true]);
+    useTool('cms_save_entry', ['id' => $product->entry_id, 'data' => ['product' => $data['product']], 'publish' => true]);
     expect(Variant::query()->where('sku', 'SOFA-OSLO')->value('price'))->toBe(3900000);
 
     $change = AssistantChange::query()->sole();
@@ -42,66 +44,76 @@ it('undoes a product change: the live product and its draft are as they were', f
 
     expect(Variant::query()->where('sku', 'SOFA-OSLO')->value('price'))->toBe(4500000)
         ->and($product->fresh()->draft_data['product']['variants'][0]['price'])->toBe(4500000)
+        ->and($product->fresh()->data['product']['variants'][0]['price'])->toBe(4500000)
         ->and(Activity::query()->where('action', 'undid AI change')->exists())->toBeTrue();
 
     // Once only.
     $this->postJson("/admin/ai-assistant/changes/{$change->id}/undo")->assertStatus(422);
 });
 
-it('undoes a draft-only change without publishing anything', function () {
+it('records a draft-only save (a query update) and undoes it without publishing anything', function () {
     superAdmin();
     $product = product('Meja Kopi');
 
-    runTool(UpdateProduct::class, ['id' => $product->entry_id, 'title' => 'Meja Kopi Jati', 'publish' => false]);
-    expect($product->fresh()->title)->toBe('Meja Kopi')->and($product->fresh()->draft_title)->toBe('Meja Kopi Jati');
+    $result = useTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'Meja Kopi Jati']);
+    expect($result['changed'])->toBeTrue()->and($result['change']['after']['live'])->toBeFalse()
+        ->and($product->fresh()->title)->toBe('Meja Kopi')->and($product->fresh()->draft_title)->toBe('Meja Kopi Jati');
 
     $this->postJson('/admin/ai-assistant/changes/'.AssistantChange::query()->sole()->id.'/undo')->assertOk();
     expect($product->fresh()->draft_title)->toBe('Meja Kopi')->and($product->fresh()->title)->toBe('Meja Kopi');
 });
 
-it('undoes changes to the same product newest first', function () {
+it('won\'t undo a change when the record was changed again since', function () {
     superAdmin();
     $product = product('Kursi');
-    runTool(UpdateProduct::class, ['id' => $product->entry_id, 'title' => 'Kursi A']);
-    runTool(UpdateProduct::class, ['id' => $product->entry_id, 'title' => 'Kursi B']);
+    useTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'Kursi A']);
+    useTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'Kursi B']);
     [$first, $second] = AssistantChange::query()->orderBy('id')->get()->all();
 
-    $this->postJson("/admin/ai-assistant/changes/{$first->id}/undo")->assertStatus(422)->assertJsonPath('message', 'The assistant changed this again later. Undo the newer change first.');
+    $this->postJson("/admin/ai-assistant/changes/{$first->id}/undo")->assertStatus(422);
     $this->postJson("/admin/ai-assistant/changes/{$second->id}/undo")->assertOk();
     $this->postJson("/admin/ai-assistant/changes/{$first->id}/undo")->assertOk();
     expect($product->fresh()->draft_title)->toBe('Kursi');
 });
 
-it('won\'t change pages with the product tool, nor products with the content tool', function () {
+it('reports a call that changed nothing without a card', function () {
     superAdmin();
     $product = product('Lampu');
 
-    $result = runTool(UpdateContent::class, ['id' => $product->entry_id, 'title' => 'x']);
-    expect($result['error'])->toBe('That entry is a product; use update_product.');
-    expect(AssistantChange::query()->count())->toBe(0);
+    $result = useTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'Lampu']);
+
+    expect($result['changed'])->toBeFalse()->and(AssistantChange::query()->count())->toBe(0);
 });
 
-it('puts an edit of a published product live at once, and undo puts the old live text back', function () {
+it('undoes a new entry by removing it', function () {
     superAdmin();
-    $product = product('Sofa Senja', 4500000);
-    $data = $product->fresh()->data;
+    product('Seed');
 
-    $result = runTool(UpdateProduct::class, ['id' => $product->entry_id, 'data' => ['excerpt' => 'Washable linen covers.']]);
-
-    expect($result['live'])->toBeTrue()->and($result['change']['after']['live'])->toBeTrue()
-        ->and($product->fresh()->data['excerpt'] ?? null)->toBe('Washable linen covers.');
+    $result = useTool('cms_save_entry', ['collection' => 'products', 'title' => 'Bangku Taman']);
+    $id = $result['result']['id'];
+    expect(Entry::query()->whereKey($id)->exists())->toBeTrue();
 
     $this->postJson("/admin/ai-assistant/changes/{$result['change_id']}/undo")->assertOk();
-    expect($product->fresh()->data['excerpt'] ?? null)->toBe($data['excerpt'] ?? null)
-        ->and($product->fresh()->status)->toBe('published');
+    expect(Entry::withTrashed()->whereKey($id)->exists())->toBeFalse();
 });
 
-it('keeps the change a draft when asked to', function () {
+it('refuses to undo a newly created entry when it was edited later', function () {
     superAdmin();
-    $product = product('Sofa Draft', 4500000);
+    product('Seed');
 
-    $result = runTool(UpdateProduct::class, ['id' => $product->entry_id, 'title' => 'Sofa Draft 2', 'publish' => false]);
+    $created = useTool('cms_save_entry', ['collection' => 'products', 'title' => 'Bangku Kayu']);
+    useTool('cms_save_entry', ['id' => $created['result']['id'], 'title' => 'Bangku Kayu Jati']);
 
-    expect($result['live'])->toBeFalse()->and($product->fresh()->title)->toBe('Sofa Draft')
-        ->and($product->fresh()->draft_title)->toBe('Sofa Draft 2');
+    $this->postJson("/admin/ai-assistant/changes/{$created['change_id']}/undo")->assertStatus(422);
+    expect(Entry::query()->whereKey($created['result']['id'])->exists())->toBeTrue();
+});
+
+it('rechecks native CMS permissions before undoing a journal change', function () {
+    superAdmin();
+    $product = product('Lemari', 3500000);
+    $result = useTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'Lemari Jati', 'publish' => true]);
+
+    admin('ai-assistant.use', 'ai-assistant.logs.view', 'ai-assistant.edit.products');
+    $this->postJson("/admin/ai-assistant/changes/{$result['change_id']}/undo")->assertStatus(422);
+    expect($product->fresh()->title)->toBe('Lemari Jati');
 });

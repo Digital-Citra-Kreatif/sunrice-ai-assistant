@@ -3,13 +3,14 @@
 declare(strict_types=1);
 
 use Inertia\Testing\AssertableInertia as Assert;
-use Laravel\Ai\Tools\Request;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
+use Sunrice\Admin\Panel;
 use Sunrice\AiAssistant\Agent\StoreAssistant;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Models\AssistantRequest;
-use Sunrice\AiAssistant\Support\AssistantContext;
 use Sunrice\AiAssistant\Tools\ToolRegistry;
-use Sunrice\AiAssistant\Tools\Write\UpdateProduct;
+use Workbench\App\Models\User;
 
 it('needs the use permission for the page and the chat', function () {
     admin();
@@ -22,9 +23,9 @@ it('shows the chat page to admins who may use it', function () {
     admin('ai-assistant.use');
 
     $this->get('/admin/ai-assistant')->assertOk()->assertInertia(fn (Assert $page) => $page->component('AiAssistant/Chat', false)
-        ->where('defaultModel', 'openrouter:anthropic/claude-sonnet-5.5')
-        ->where('areas.products', false)
-        ->has('models', 5));
+        ->where('defaultTier', 'general')
+        ->where('tiers', [['key' => 'general', 'label' => 'General', 'available' => true]])
+        ->where('areas.products', false)->where('areas.orders', false)->where('areas.promotions', false)->where('areas.other', false));
 });
 
 it('needs the log permission for the log and usage pages', function () {
@@ -37,36 +38,51 @@ it('needs the log permission for the log and usage pages', function () {
     $this->get('/admin/ai-assistant/usage')->assertOk()->assertInertia(fn (Assert $page) => $page->component('AiAssistant/Usage', false));
 });
 
+/** An admin with every store and content permission, and these of the assistant's. */
+function storeAdmin(string ...$assistant): User
+{
+    $user = admin(...$assistant);
+    $user->givePermissionTo(Permission::query()->where('name', 'like', 'commerce.%')->orWhere('name', 'like', 'cms.%')->pluck('name')->all());
+
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    test()->actingAs($user = $user->fresh(), 'web');
+
+    return $user;
+}
+
 it('gives the model only the reading tools without an area permission', function () {
-    $user = admin('ai-assistant.use');
+    product();
+    $user = storeAdmin('ai-assistant.use');
 
     $names = collect(app(ToolRegistry::class)->for($user))->map->name()->all();
 
-    expect($names)->toContain('search_products', 'sales_summary', 'low_stock', 'get_order')
-        ->not->toContain('update_product', 'update_content', 'write_template', 'update_store_settings', 'save_menu');
+    expect($names)->toContain('commerce_list_products', 'commerce_sales_report', 'commerce_get_order', 'cms_list_entries', 'read_template')
+        ->not->toContain('cms_save_entry', 'commerce_update_order', 'write_template', 'commerce_update_store_settings', 'cms_save_menu', 'commerce_adjust_stock');
 });
 
 it('gives the model each area\'s tools with that area\'s permission only', function () {
-    $user = admin('ai-assistant.use', 'ai-assistant.edit.products');
+    $user = storeAdmin('ai-assistant.use', 'ai-assistant.edit.products');
 
     $names = collect(app(ToolRegistry::class)->for($user))->map->name()->all();
 
-    expect($names)->toContain('update_product')->not->toContain('update_content', 'write_template', 'update_store_settings');
+    // Products: stock, and entries in the product collections (cms_save_entry checks which entry at run time).
+    expect($names)->toContain('commerce_adjust_stock', 'cms_save_entry')
+        ->not->toContain('cms_save_menu', 'write_template', 'commerce_update_store_settings', 'commerce_update_order', 'commerce_save_voucher');
 });
 
 it('leaves out tools switched off in the config', function () {
-    $user = admin('ai-assistant.use', 'ai-assistant.edit.products');
-    config(['ai-assistant.tools' => ['search_products']]);
+    $user = storeAdmin('ai-assistant.use', 'ai-assistant.edit.products');
+    config(['ai-assistant.tools.except' => ['commerce_adjust_stock', 'commerce_list_products']]);
 
-    expect(collect(app(ToolRegistry::class)->for($user))->map->name()->all())->toBe(['search_products']);
+    expect(collect(app(ToolRegistry::class)->for($user))->map->name()->all())->not->toContain('commerce_adjust_stock', 'commerce_list_products')->toContain('cms_save_entry');
 });
 
 it('refuses a change tool called without the area permission', function () {
-    admin('ai-assistant.use', 'cms.entries.view', 'cms.entries.update');
+    admin('ai-assistant.use', 'ai-assistant.edit.content', 'cms.entries.view', 'cms.entries.update');
     $product = product();
-    app(AssistantContext::class)->user = auth()->user();
 
-    $result = json_decode(app(UpdateProduct::class)->handle(new Request(['id' => $product->entry_id, 'title' => 'x'])), true);
+    // Content may edit pages, not entries of a product collection.
+    $result = useTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'x']);
 
     expect($result['error'])->toContain('ai-assistant.edit.products')->and($product->fresh()->draft_title)->not->toBe('x');
 });
@@ -74,9 +90,8 @@ it('refuses a change tool called without the area permission', function () {
 it('runs tools as the admin: the area permission is not enough without the admin\'s own entry permission', function () {
     admin('ai-assistant.use', 'ai-assistant.edit.products');
     $product = product();
-    app(AssistantContext::class)->user = auth()->user();
 
-    $result = json_decode(app(UpdateProduct::class)->handle(new Request(['id' => $product->entry_id, 'title' => 'x'])), true);
+    $result = useTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'x']);
 
     expect($result)->toHaveKey('error')->and($product->fresh()->draft_title)->not->toBe('x')
         ->and(AssistantChange::query()->count())->toBe(0);
@@ -98,10 +113,27 @@ it('only lets admins open their own conversations', function () {
 it('only lets the admin who asked undo a change, unless they may see the logs', function () {
     superAdmin();
     $product = product();
-    app(AssistantContext::class)->user = auth()->user();
-    app(UpdateProduct::class)->handle(new Request(['id' => $product->entry_id, 'title' => 'Changed']));
+    useTool('cms_save_entry', ['id' => $product->entry_id, 'title' => 'Changed']);
     $change = AssistantChange::query()->sole();
 
     admin('ai-assistant.use', 'ai-assistant.edit.products', 'cms.entries.view', 'cms.entries.update');
     $this->postJson("/admin/ai-assistant/changes/{$change->id}/undo")->assertStatus(422)->assertJsonPath('message', 'Only the admin who asked for this change can undo it.');
+});
+
+it('nests Chat, Log and Usage under one AI assistant menu item, each behind its permission', function () {
+    $menu = fn ($user) => collect(app(Panel::class)->navigationFor($user))->flatMap(fn ($group) => $group['items'])->firstWhere('key', 'ai-assistant');
+
+    $item = $menu(admin('ai-assistant.use', 'ai-assistant.logs.view'));
+    expect($item)->not->toBeNull()->and(array_column($item['children'], 'key'))->toBe(['ai-assistant.chat', 'ai-assistant.logs', 'ai-assistant.usage']);
+
+    $item = $menu(admin('ai-assistant.use'));
+    expect(array_column($item['children'], 'key'))->toBe(['ai-assistant.chat']);
+
+    $item = $menu(admin('ai-assistant.logs.view'));
+    expect(array_column($item['children'], 'key'))->toBe(['ai-assistant.logs', 'ai-assistant.usage']);
+
+    expect($menu(admin()))->toBeNull();
+    // Not top-level any more.
+    expect(collect(app(Panel::class)->navigationFor(admin('ai-assistant.use', 'ai-assistant.logs.view')))->flatMap(fn ($group) => $group['items'])->pluck('key'))
+        ->not->toContain('ai-assistant.logs', 'ai-assistant.usage');
 });

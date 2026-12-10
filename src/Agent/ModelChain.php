@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Sunrice\AiAssistant\Agent;
 
 /**
- * The models the assistant may use: the default, the ones the picker
- * offers, and the fallbacks tried in order when one fails. laravel/ai
- * fails over between providers by name, so each step of a chain is
+ * The tiers the admin chooses from (config('ai-assistant.tiers'): a label,
+ * a provider and model, and fallbacks), and the chain of models a tier
+ * stands for. The admin only ever sees a tier's label.
+ *
+ * laravel/ai addresses providers by name, so each step of a chain is
  * registered as a provider of its own (ai-assistant-0, -1 …), which also
  * lets one provider (OpenRouter) serve several models in a chain.
  */
@@ -32,89 +34,97 @@ final class ModelChain
         return filled($config['key'] ?? null);
     }
 
-    /** "provider:model" of the default model. */
-    public function defaultKey(): string
+    /**
+     * The configured tiers with a model.
+     *
+     * @return array<string, array{label: string, provider: string, model: string, fallbacks: list<array{provider: string, model: string}>}>
+     */
+    public function tiers(): array
     {
-        return self::key((string) config('ai-assistant.default.provider'), (string) config('ai-assistant.default.model'));
+        $tiers = [];
+        foreach ((array) config('ai-assistant.tiers', []) as $key => $tier) {
+            if (! is_string($key) || ! is_array($tier) || ! is_string($tier['provider'] ?? null) || ! is_string($tier['model'] ?? null) || $tier['model'] === '') {
+                continue;
+            }
+            $fallbacks = [];
+            foreach ((array) ($tier['fallbacks'] ?? []) as $fallback) {
+                if (is_array($fallback) && is_string($fallback['provider'] ?? null) && is_string($fallback['model'] ?? null)) {
+                    $fallbacks[] = ['provider' => $fallback['provider'], 'model' => $fallback['model']];
+                }
+            }
+            $tiers[$key] = ['label' => is_string($tier['label'] ?? null) ? $tier['label'] : ucfirst($key),
+                'provider' => $tier['provider'], 'model' => $tier['model'], 'fallbacks' => $fallbacks];
+        }
+
+        return $tiers;
     }
 
-    public static function key(string $provider, string $model): string
+    /** The default tier's key: config('ai-assistant.default'), else the first tier. */
+    public function defaultTier(): string
     {
-        return $provider.':'.$model;
+        $tiers = $this->tiers();
+        $default = config('ai-assistant.default');
+
+        return is_string($default) && isset($tiers[$default]) ? $default : (string) (array_key_first($tiers) ?? '');
     }
 
     /**
-     * What the model picker offers: the default first, then config('ai-assistant.models').
+     * What the tier picker offers: key and label only, and whether any of its models has a key.
      *
-     * @return list<array{key: string, label: string, provider: string, model: string, available: bool}>
+     * @return list<array{key: string, label: string, available: bool}>
      */
     public function options(): array
     {
         $options = [];
-        $default = ['provider' => (string) config('ai-assistant.default.provider'), 'model' => (string) config('ai-assistant.default.model')];
-        $models = (array) config('ai-assistant.models', []);
-        $label = array_search($default, $models, true);
-        $all = [is_string($label) ? $label : $default['model'] => $default] + $models;
-        foreach ($all as $name => $entry) {
-            if (! is_array($entry) || ! isset($entry['provider'], $entry['model'])) {
-                continue;
-            }
-            $key = self::key((string) $entry['provider'], (string) $entry['model']);
-            if (isset($options[$key])) {
-                continue;
-            }
-            $options[$key] = ['key' => $key, 'label' => is_string($name) ? $name : (string) $entry['model'],
-                'provider' => (string) $entry['provider'], 'model' => (string) $entry['model'], 'available' => $this->usable((string) $entry['provider'])];
+        foreach ($this->tiers() as $key => $tier) {
+            $options[] = ['key' => $key, 'label' => $tier['label'], 'available' => $this->chain($key) !== []];
         }
 
-        return array_values($options);
+        return $options;
     }
 
-    /** Whether the picker offers this "provider:model". */
-    public function allowed(string $key): bool
+    public function allowed(?string $tier): bool
     {
-        return collect($this->options())->contains('key', $key);
+        return $tier !== null && isset($this->tiers()[$tier]);
     }
 
     /**
-     * The chosen model, then the fallbacks, each once, without providers lacking a key.
+     * The tier's model, then its fallbacks, each once, without providers lacking a key.
      *
      * @return list<array{provider: string, model: string}>
      */
-    public function chain(?string $choice = null): array
+    public function chain(?string $tier = null): array
     {
-        $first = $choice !== null && $this->allowed($choice) ? $choice : $this->defaultKey();
-        [$provider, $model] = explode(':', $first, 2);
-        $steps = [['provider' => $provider, 'model' => $model]];
-        foreach ((array) config('ai-assistant.fallbacks', []) as $fallback) {
-            if (is_array($fallback) && isset($fallback['provider'], $fallback['model'])) {
-                $steps[] = ['provider' => (string) $fallback['provider'], 'model' => (string) $fallback['model']];
-            }
+        $tiers = $this->tiers();
+        $chosen = $tiers[$this->allowed($tier) ? (string) $tier : $this->defaultTier()] ?? null;
+        if ($chosen === null) {
+            return [];
         }
         $seen = [];
 
-        return array_values(array_filter($steps, function (array $step) use (&$seen): bool {
-            $key = self::key($step['provider'], $step['model']);
-            if (isset($seen[$key]) || ! $this->usable($step['provider'])) {
-                return false;
-            }
+        return array_values(array_filter([['provider' => $chosen['provider'], 'model' => $chosen['model']], ...$chosen['fallbacks']],
+            function (array $step) use (&$seen): bool {
+                $key = $step['provider'].':'.$step['model'];
+                if (isset($seen[$key]) || ! $this->usable($step['provider'])) {
+                    return false;
+                }
 
-            return $seen[$key] = true;
-        }));
+                return $seen[$key] = true;
+            }));
     }
 
     /**
      * Registers each step as a laravel/ai provider and returns them as
-     * laravel/ai's failover list: alias => model.
+     * laravel/ai's provider list: alias => model.
      *
      * @param  list<array{provider: string, model: string}>  $chain
      * @return array<string, string>
      */
-    public function register(array $chain): array
+    public function register(array $chain, int $offset = 0): array
     {
         $list = [];
         foreach ($chain as $index => $step) {
-            $alias = self::ALIAS.$index;
+            $alias = self::ALIAS.($index + $offset);
             $config = (array) config("ai-assistant.providers.{$step['provider']}");
             $config['timeout'] = (int) config('ai-assistant.timeout', 90);
             config(["ai.providers.{$alias}" => ['name' => $alias] + $config]);
@@ -124,7 +134,7 @@ final class ModelChain
         return $list;
     }
 
-    /** The chain step an alias stands for (0 is the chosen model). */
+    /** The chain step an alias stands for (0 is the tier's own model). */
     public static function indexOf(?string $alias): int
     {
         return $alias !== null && str_starts_with($alias, self::ALIAS) ? (int) substr($alias, strlen(self::ALIAS)) : 0;
