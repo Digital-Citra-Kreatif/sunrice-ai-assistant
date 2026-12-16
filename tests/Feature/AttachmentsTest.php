@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -26,7 +25,6 @@ use Sunrice\AiAssistant\Tools\Write\SaveAttachment;
 
 beforeEach(function () {
     Storage::fake('local');
-    Process::fake(['*' => Process::result("Quarterly report\nSales rose 12%.")]);
 });
 
 /** A zipped Office file with these parts. */
@@ -80,7 +78,28 @@ function realFile(string $name, string $content): UploadedFile
 
 function pdfFile(): UploadedFile
 {
-    return realFile('report.pdf', "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+    $stream = 'BT /F1 12 Tf 20 160 Td (Quarterly report) Tj 0 -16 Td (Sales rose 12%.) Tj ET';
+    $objects = [
+        1 => '<< /Type /Catalog /Pages 2 0 R >>',
+        2 => '<< /Type /Pages /Kids [4 0 R] /Count 1 >>',
+        3 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        4 => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>',
+        5 => '<< /Length '.strlen($stream)." >>\nstream\n{$stream}\nendstream",
+    ];
+    $pdf = "%PDF-1.4\n";
+    $offsets = [];
+    foreach ($objects as $i => $body) {
+        $offsets[] = strlen($pdf);
+        $pdf .= "{$i} 0 obj\n{$body}\nendobj\n";
+    }
+    $xref = strlen($pdf);
+    $pdf .= "xref\n0 ".(count($objects) + 1)."\n0000000000 65535 f \n";
+    foreach ($offsets as $offset) {
+        $pdf .= sprintf("%010d 00000 n \n", $offset);
+    }
+    $pdf .= 'trailer << /Size '.(count($objects) + 1)." /Root 1 0 R >>\nstartxref\n{$xref}\n%%EOF\n";
+
+    return realFile('report.pdf', $pdf);
 }
 
 function upload(UploadedFile $file): TestResponse
