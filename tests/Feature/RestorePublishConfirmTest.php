@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Storage;
 use Sunrice\Admin\Media\Media;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Tools\ConfirmationGate;
@@ -53,11 +54,14 @@ it('refuses a restore the admin didn\'t confirm, and after Cancel', function () 
 });
 
 it('restores a media file from the trash only after the admin confirms', function () {
+    Storage::fake('public')->put('aia/sofa.jpg', 'sofa-image');
+    Storage::fake('local');
     $media = Media::query()->forceCreate(['disk' => 'public', 'path' => 'aia/sofa.jpg', 'filename' => 'sofa.jpg', 'mime_type' => 'image/jpeg', 'size' => 10]);
     $media->delete();
 
     $result = confirmedCall('manage_media', ['action' => 'restore', 'id' => $media->id], 'Restore from trash: file “sofa.jpg”');
 
+    expect(Storage::disk('public')->get('aia/sofa.jpg'))->toBe('sofa-image');
     expect($result['result']['restored'] ?? null)->toBeTrue()->and(Media::query()->find($media->id))->not->toBeNull();
 });
 
