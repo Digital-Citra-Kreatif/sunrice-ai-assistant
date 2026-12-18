@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Storage;
 use Sunrice\Admin\Media\Media;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Tools\ToolPolicy;
@@ -43,10 +44,13 @@ it('moves an entry to the trash only after the admin confirms, and Undo restores
 });
 
 it('moves a media file to the trash after the admin confirms', function () {
+    Storage::fake('public')->put('aia/sofa.jpg', 'sofa-image');
+    Storage::fake('local');
     $media = Media::query()->forceCreate(['disk' => 'public', 'path' => 'aia/sofa.jpg', 'filename' => 'sofa.jpg', 'mime_type' => 'image/jpeg', 'size' => 10]);
 
     $result = trashConfirmed('manage_media', ['action' => 'trash', 'id' => $media->id]);
 
+    Storage::disk('public')->assertMissing('aia/sofa.jpg');
     expect($result['changed'])->toBeTrue()
         ->and(Media::query()->find($media->id))->toBeNull()
         ->and(Media::withTrashed()->find($media->id)?->trashed())->toBeTrue();
