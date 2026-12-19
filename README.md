@@ -161,6 +161,8 @@ Set in `limits`:
 - tokens per admin per day;
 - tokens for the whole store per month.
 
+A paid topic check counts toward both token limits. If it exhausts either budget, the assistant skips the main model call. Limits use recorded usage. In-flight replies and simultaneous requests can still exceed a cap.
+
 A request over a limit is refused with a message saying which limit was reached (and, for the daily one, to try again tomorrow). **AI usage** shows the month's token usage against the caps, the last 30 days, and usage by admin and by model.
 
 ## Logs
