@@ -29,6 +29,14 @@ final class UsageLimiter
 
             return $id ? "Terlalu banyak permintaan. Coba lagi dalam {$seconds} detik." : "Too many requests. Try again in {$seconds} seconds.";
         }
+
+        return $this->tokenBlock($user, $language);
+    }
+
+    /** A second check after a paid topic decision must not count another request. */
+    public function tokenBlock(Authenticatable $user, string $language): ?string
+    {
+        $id = $language === 'id';
         $usage = $this->usage($user);
         $limits = $usage['limits'];
         if ($limits['user_daily_tokens'] !== null && $usage['today']['tokens'] >= $limits['user_daily_tokens']) {

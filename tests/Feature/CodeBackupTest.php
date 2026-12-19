@@ -126,3 +126,26 @@ it('backs up code settings: Sunrice when update_settings changes them from the c
         ->and(File::get($undo.'/settings/code/head.html'))->toBe('<meta name="aia" content="1">')
         ->and(json_decode(File::get($undo.'/manifest.json'), true)['change_id'])->toBe($change->id);
 });
+
+it('can retry an undo after backup storage recovers and refuses a second undo', function () {
+    $path = $this->folder.'/page.blade.php';
+    $original = File::get(base_path($path));
+    writeFile(WriteTemplate::class, ['path' => $path, 'content' => '<p>Updated</p>']);
+    $change = AssistantChange::query()->sole();
+    $url = "/admin/ai-assistant/changes/{$change->id}/undo";
+    $backups = $this->storage.'/app/ai-backups';
+    File::moveDirectory($backups, $backups.'-held');
+    File::put($backups, 'offline');
+
+    $this->postJson($url)->assertUnprocessable();
+    expect($change->fresh()->reverted_at)->toBeNull()
+        ->and(File::get(base_path($path)))->toBe('<p>Updated</p>');
+
+    File::delete($backups);
+    File::moveDirectory($backups.'-held', $backups);
+    $this->postJson($url)->assertOk();
+    expect(File::get(base_path($path)))->toBe($original);
+    File::put(base_path($path), '<p>Later</p>');
+    $this->postJson($url)->assertUnprocessable();
+    expect(File::get(base_path($path)))->toBe('<p>Later</p>');
+});

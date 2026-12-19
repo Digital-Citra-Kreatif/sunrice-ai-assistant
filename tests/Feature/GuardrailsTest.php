@@ -159,3 +159,30 @@ it('gives reasoning models headroom on the topic check and retries when empty', 
         ->and($log->tokens_in)->toBe(400)
         ->and($log->tokens_out)->toBe(96);
 });
+
+it('stops before the main model when the topic check uses the remaining tokens', function (string $limit) {
+    config(['ai-assistant.guard.topic_check' => true, 'ai-assistant.limits.'.$limit => 216]);
+    TopicCheckAgent::fake([new TextResponse('ALLOW', new TextUsage(200, 16), new Meta)]);
+    StoreAssistant::fake(['should not run']);
+    admin('ai-assistant.use');
+
+    $this->post('/admin/ai-assistant/chat', chatBody('Which products sold best?'))->assertOk()->streamedContent();
+
+    StoreAssistant::assertNeverPrompted();
+    $log = AssistantRequest::query()->sole();
+    expect($log->status)->toBe('blocked')
+        ->and($log->tokens_in)->toBe(200)
+        ->and($log->tokens_out)->toBe(16);
+})->with(['user_daily_tokens', 'monthly_tokens']);
+
+it('allows the last request per minute when topic usage is below the cap', function () {
+    config(['ai-assistant.guard.topic_check' => true, 'ai-assistant.limits.per_minute' => 1, 'ai-assistant.limits.user_daily_tokens' => 217]);
+    TopicCheckAgent::fake([new TextResponse('ALLOW', new TextUsage(200, 16), new Meta)]);
+    StoreAssistant::fake(['Ready']);
+    admin('ai-assistant.use');
+
+    $body = $this->post('/admin/ai-assistant/chat', chatBody('Which products sold best?'))->assertOk()->streamedContent();
+
+    expect(streamedText($body))->toBe('Ready');
+    StoreAssistant::assertPromptedTimes(1);
+});

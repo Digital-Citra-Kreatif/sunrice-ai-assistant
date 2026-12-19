@@ -113,6 +113,16 @@ final class ChatController
             return CannedReply::response($reply, $metadata + ['refused' => $verdict]);
         }
 
+        if ($guard->usage !== null) {
+            // Persist the topic cost even if the subsequent stream fails to start.
+            $log->save();
+            if (($blocked = $limiter->tokenBlock($user, $language)) !== null) {
+                $log->update(['status' => AssistantRequest::BLOCKED, 'error' => $blocked, 'response' => $blocked, 'model' => $guard->model]);
+
+                return CannedReply::response($blocked, $metadata + ['blocked' => true]);
+            }
+        }
+
         $steps = $chain->chain($choice);
         if ($steps === []) {
             $reply = $language === 'id'
