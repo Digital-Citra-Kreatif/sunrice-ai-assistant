@@ -65,15 +65,21 @@ export function compact(value: number): string {
     return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 }
 
-export function when(iso: string | null): string {
+/** The language of the panel, for numbers and dates. */
+export const locale = () => document.documentElement.lang || undefined;
+export const number = (value: number) => value.toLocaleString(locale());
+/** "2026-12" → "December 2026" */
+export const monthName = (month: string) => new Date(`${month}-01T12:00:00`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
+
+export function when(iso: string | null, language?: string): string {
     if (!iso) return '';
     const date = new Date(iso);
     const days = (Date.now() - date.getTime()) / 86_400_000;
     if (days < 1 && date.getDate() === new Date().getDate()) {
-        return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+        return date.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' });
     }
-    if (days < 6) return date.toLocaleDateString(undefined, { weekday: 'short' });
-    return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    if (days < 6) return date.toLocaleDateString(language, { weekday: 'short' });
+    return date.toLocaleDateString(language, { day: 'numeric', month: 'short' });
 }
 
 /** A tool's name as a person reads it: "update_product" → "Update product". */

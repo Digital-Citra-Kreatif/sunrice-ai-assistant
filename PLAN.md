@@ -66,7 +66,7 @@ Accepted when:
 - The page of staff shows credits and cost, and no text. A test puts a marker in a message, a record and an error, and finds it on no staff page, not in the request log, the activity log or the log file.
 - Only `ScopedCall` calls `handle()`: a test over the source.
 
-### A3. ai-assistant: chat that reads (server side built)
+### A3. ai-assistant: chat that reads (built)
 In two pull requests: the server with its tests, then the pages.
 
 Routes, controller, short instructions, streaming, the scope above the chat, notices, both languages, phone. Also what needs a chat first: long answers of tools are clipped, and an owner sees the use of their workspace per person.

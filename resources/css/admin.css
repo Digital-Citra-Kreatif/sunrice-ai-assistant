@@ -51,6 +51,19 @@
     height: calc(100dvh - 13rem);
     min-height: 28rem;
 }
+.aia-chat-customers {
+    height: calc(100dvh - 10rem);
+}
+@media (width >= 48rem) {
+    .aia-chat-customers {
+        height: calc(100dvh - 14.5rem);
+    }
+}
+
+/* Its scrollbars too. */
+.dark .aia-chat-customers {
+    color-scheme: dark;
+}
 
 /* Streamed text arrives in short bursts; fade each one in. */
 @media (prefers-reduced-motion: no-preference) {

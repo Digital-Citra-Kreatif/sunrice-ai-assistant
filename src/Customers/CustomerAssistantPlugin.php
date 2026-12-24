@@ -5,17 +5,18 @@ declare(strict_types=1);
 namespace Sunrice\AiAssistant\Customers;
 
 use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Route;
 use Sunrice\Admin\BasePlugin;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
+use Sunrice\AiAssistant\Customers\Chat\Chats;
 use Sunrice\AiAssistant\Customers\Http\AnswerController;
 use Sunrice\AiAssistant\Customers\Http\ChatsController;
 use Sunrice\AiAssistant\Customers\Http\InAWorkspace;
 use Sunrice\AiAssistant\Customers\Http\WorkspacesController;
 use Sunrice\AiAssistant\Http\Middleware\KeepChatsPrivate;
-use Sunrice\Saas\Workspaces\Workspace;
 
 /**
  * The assistant in the panel of customers, in the app's CustomerPanelProvider:
@@ -78,8 +79,8 @@ final class CustomerAssistantPlugin extends BasePlugin
         AiCustomers::requireSaas('CustomerAssistantPlugin');
         AiCustomers::declare();
         $panel->navigation(
-            NavigationItem::make(self::ID.'.workspaces')->label('AI assistant')->url('assistant/workspaces')->icon('bot')->sort(195)
-                ->visible(fn (Authorizable $user): bool => CustomerSettings::isOn() && Workspace::query()->where('owner_id', $user->getAuthIdentifier())->exists()),
+            NavigationItem::make(self::ID.'.chat')->label('AI assistant')->url('assistant')->icon('bot')->sort(195)
+                ->visible(fn (Authorizable $user): bool => $user instanceof Authenticatable && app(Chats::class)->concern($user)),
         );
         $panel->routes(function (): void {
             Route::middleware([KeepChatsPrivate::class.':AiCustomers/Private', InAWorkspace::class])->prefix('assistant')->name('assistant.')->group(function (): void {

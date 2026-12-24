@@ -10,6 +10,7 @@ globalThis.location = new URL('https://shop.test/admin/ai-assistant');
 
 let server;
 let Answer;
+let AnswerText;
 
 before(async () => {
     const sdk = fileURLToPath(new URL('./sdk.tsx', import.meta.url));
@@ -22,6 +23,7 @@ before(async () => {
         esbuild: { jsx: 'automatic' },
     });
     ({ Answer } = await server.ssrLoadModule('/resources/js/components/Answer.tsx'));
+    ({ AnswerText } = await server.ssrLoadModule('/resources/js/components/chat.tsx'));
 });
 
 after(() => server.close());
@@ -127,6 +129,13 @@ for (const [what, markdown] of Object.entries({
         }
     });
 }
+
+test('is the same in the chats of staff and of customers', () => {
+    const text = 'See ![chart](https://other.test/i.png?d=1) and [this](https://other.test/a).';
+    const html = renderToStaticMarkup(createElement(AnswerText, { text, streaming: false }));
+    assert.ok(html.includes(render(text)));
+    assert.deepEqual(addresses(html), []);
+});
 
 test('draws an image file of the site itself', () => {
     assert.deepEqual(addresses(render('![Sofa](/storage/sofa.webp)')), ['img src=https://shop.test/storage/sofa.webp']);

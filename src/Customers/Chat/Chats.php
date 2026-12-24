@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Sunrice\AiAssistant\Customers\Chat;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation as LaravelConversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Sunrice\AiAssistant\Customers\Conversation;
+use Sunrice\AiAssistant\Customers\CustomerSettings;
 use Sunrice\AiAssistant\Customers\EightQuestions;
 use Sunrice\AiAssistant\Guard\Redactor;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -22,6 +24,18 @@ final readonly class Chats
     private const SHOWN = 200;
 
     public function __construct(private EightQuestions $questions) {}
+
+    /** Whether the menu has it: for who could use it, can turn it on, or has something to read. */
+    public function concern(Authenticatable $user): bool
+    {
+        $mine = Workspace::query()->accessibleTo($user);
+        if (Conversation::query()->where('user_id', $user->getAuthIdentifier())->whereIn('workspace_id', $mine->clone()->select('id'))->exists()) {
+            return true;
+        }
+
+        return CustomerSettings::isOn() && $mine->where(fn (Builder $either) => $either->where('owner_id', $user->getAuthIdentifier())
+            ->orWhereIn('id', DB::table('ai_customer_workspaces')->select('workspace_id')->where('others', true)->whereColumn('enabled_by', 'saas_workspaces.owner_id')))->exists();
+    }
 
     /** To read. Null for anyone else's, as for one that never was. */
     public function find(?Authenticatable $user, string $id): ?Conversation

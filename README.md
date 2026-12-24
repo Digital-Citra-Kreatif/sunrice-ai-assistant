@@ -236,7 +236,7 @@ MCP tools registered on the Sunrice panel (`$panel->tools(...)`) are picked up a
 
 ## For customers: not ready yet
 
-**Don't use this in an app yet.** An assistant for the customers of a multi-tenant app ([sunrice/saas](https://packagist.org/packages/sunrice/saas) ^0.4.3) is being built in steps ([SPEC.md](SPEC.md), [PLAN.md](PLAN.md)). There is no page for the chat yet, and no release has it until a security review is done. In a store, in single tenant and without `sunrice/saas` nothing of it exists: no page, route, permission or setting, and its tables stay empty.
+**Don't use this in an app yet.** An assistant for the customers of a multi-tenant app ([sunrice/saas](https://packagist.org/packages/sunrice/saas) ^0.4.3) is being built in steps ([SPEC.md](SPEC.md), [PLAN.md](PLAN.md)). So far it only reads, and no release has it until a security review is done. In a store, in single tenant and without `sunrice/saas` nothing of it exists: no page, route, permission or setting, and its tables stay empty.
 
 What is there now:
 
@@ -254,9 +254,10 @@ $panel->aiAccess()->tools(ListSites::class, RenameSite::class)->plugin(CustomerA
 - The page names the companies that get the messages, fallbacks included. A provider in `config/ai-assistant.php` can say so itself with `company`.
 - The feature `ai_assistant` and the amount **AI credits** a month, to put in a plan or give to one customer in SaaS. Both are needed, and nobody has them until you say so. SaaS takes at most 1,000,000 credits a month, or unlimited; the limit for all customers together holds for everyone.
 - **Customer AI usage**, behind the permission `ai-customers-staff.usage`: credits and cost for each month, customer and step. It shows no text of customers. Set `customers.prices` to see costs.
-- **AI assistant** in the panel of customers: the owner of a workspace turns it on there, for themselves or for its members too. After a transfer it is off until the new owner turns it on.
+- **AI assistant** in the panel of customers: the chat. Above it always stands which workspace and which things it can see; before the first message a person can choose them. They read which companies get their messages, and again when one is added. The menu has it for who can use it, can turn it on, or has chats to read.
+- The owner of a workspace turns it on there, for themselves or for its members too, and sees how many credits each person used, never what they asked. After a transfer it is off until the new owner turns it on.
 - One way from the assistant to a tool (`ScopedCall`): at each call it asks again who the person is, their role, the plan, the switches and the chosen things, and runs the tool in `Saas::only()`. A record from outside that a tool loads with Eloquent ends the call. **A tool is your code:** one that asks the database with `DB::table()`, `count()` or `pluck()` instead of `records()` and `find()` can read everything, and nothing stops it.
-- The server side of the chat. A chat is held to one workspace, and to the things chosen for it, from its first message. Before each step of an answer everything above is asked again and the most it can cost is held; afterwards what it used counts, also when it breaks or the browser goes away. A chat is there only for who had it, and only while they still reach all it is about.
+- A chat is held to one workspace, and to the things chosen for it, from its first message. Before each step of an answer everything above is asked again and the most it can cost is held; afterwards what it used counts, also when it breaks or the browser goes away. A chat is there only for who had it, and only while they still reach all it is about.
 - One answer at a time for a chat, and a few for the whole app (`customers.at_once`), as each keeps a PHP worker busy. This uses the cache, so servers of one app must share it.
 - `ai-assistant:prune` deletes what customers wrote when its time has come, in single tenant too: when it is too old, and 30 days after someone lost the workspace or a chosen thing, or since the row of their account or workspace is missing. So a cleanup in the middle of a restore deletes nothing that you still need. Of an account that is anonymized, or deleted through its model, it goes at once.
 
