@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Button, Card, CardContent, CardHeader, CardTitle, PageHeader, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { Choice, Problem, Warning } from '../../components/form';
 
 type Row = { id: number; name: string; on: boolean; others: boolean };
@@ -20,7 +20,7 @@ export default function Workspaces({ workspaces, open, included, companies }: Pr
 
     return (
         <div className="aia:flex aia:flex-col aia:gap-6">
-            <PageHeader title={t('AI assistant')} description={t('Choose the workspaces where the assistant may be used. You can only do this for workspaces you own.')} />
+            <PageHeader back={{ href: adminUrl('assistant'), label: t('Your chats') }} title={t('AI assistant')} description={t('Choose the workspaces where the assistant may be used. You can only do this for workspaces you own.')} />
             {!open ? <Warning>{t('The assistant is off for now.')}</Warning> : !included && <Warning>{t('Your plan does not include the assistant.')}</Warning>}
             {companies.length > 0 && <p className="aia:text-sm aia:text-muted-foreground">{t('Your messages and the data needed to answer go to :companies. Don\'t share passwords.', { companies: companies.join(', ') })}</p>}
             {workspaces.data.length === 0 && <p className="aia:text-sm aia:text-muted-foreground">{t('You don\'t own a workspace.')}</p>}
@@ -58,6 +58,7 @@ function Workspace({ row, canTurnOn }: { row: Row; canTurnOn: boolean }) {
                 {row.on && <Choice id={`others-${row.id}`} label={t('Let members use the assistant')} checked={row.others} disabled={busy} onChange={(others) => save(true, others)}
                     help={t('What they use counts toward your credits.')} />}
                 <Problem message={problem} />
+                <Link href={adminUrl(`assistant/workspaces/${row.id}/usage`)} className="aia:justify-self-start aia:text-sm aia:text-muted-foreground aia:underline aia:underline-offset-4 aia:hover:text-foreground">{t('See who used how much')}</Link>
             </CardContent>
         </Card>
     );

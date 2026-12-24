@@ -1,6 +1,7 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { router } from '@inertiajs/react';
+import { locale, monthName, number } from '../../lib';
 
 type Numbers = { steps: number; credits: number; cost: number | null; unpriced: number };
 type Status = 'held' | 'settled' | 'failed' | 'expired';
@@ -17,10 +18,7 @@ type Props = {
     log: { data: Step[]; current_page: number; last_page: number };
 };
 
-const locale = () => document.documentElement.lang || undefined;
-const number = (value: number) => value.toLocaleString(locale());
 const money = (cost: number | null) => (cost === null ? '—' : cost.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 }));
-const monthName = (month: string) => new Date(`${month}-01T12:00:00`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
 const right = 'aia:text-right aia:tabular-nums';
 const name = 'aia:whitespace-normal aia:[overflow-wrap:anywhere]';
 const wide = 'aia:hidden aia:sm:table-cell';

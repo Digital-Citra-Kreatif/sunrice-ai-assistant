@@ -7,6 +7,8 @@ definePlugin({
         'AiAssistant/Logs': () => import('./pages/Logs'),
         'AiAssistant/Private': () => import('./pages/Private'),
         'AiAssistant/Usage': () => import('./pages/Usage'),
+        'AiCustomers/Chat': () => import('./pages/Customers/Chat'),
+        'AiCustomers/People': () => import('./pages/Customers/People'),
         'AiCustomers/Private': () => import('./pages/Private'),
         'AiCustomers/Settings': () => import('./pages/Customers/Settings'),
         'AiCustomers/Usage': () => import('./pages/Customers/Usage'),

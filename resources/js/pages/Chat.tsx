@@ -6,9 +6,9 @@ import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
     Button, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent, TooltipTrigger, toast, useBreadcrumbs,
 } from '@imajiner/admin-sdk/ui';
-import { ArrowUp, Bot, File as FileIcon, FileJson, FileSpreadsheet, FileText, MessageSquarePlus, Paperclip, Search, ShieldCheck, Square, X } from 'lucide-react';
+import { ArrowUp, File as FileIcon, FileJson, FileSpreadsheet, FileText, MessageSquarePlus, Paperclip, Search, ShieldCheck, Square, X } from 'lucide-react';
 import { ChangeCard } from '../components/ChangeCard';
-import { Answer } from '../components/Answer';
+import { AnswerRow, AnswerText, Avatar, FIELD, OwnText, PANE, Start, TEXT, Waiting, chatRow } from '../components/chat';
 import { ConfirmationCard } from '../components/ConfirmationCard';
 import { ToolCard, type ToolPart } from '../components/ToolCard';
 import {
@@ -109,7 +109,7 @@ export default function Chat(props: Props) {
                         )}
                         {conversations.map((c, index) => (
                             <Link key={c.id} href={`${props.urls.base}/c/${c.id}`} preserveScroll
-                                className={`sunrice-row-in aia:flex aia:items-baseline aia:gap-2 aia:rounded-md aia:px-2 aia:py-1.5 aia:text-sm aia:transition-colors ${c.id === current?.id ? 'aia:bg-accent-tint aia:font-medium' : 'aia:hover:bg-muted/60'}`}
+                                className={chatRow(c.id === current?.id)}
                                 style={{ '--i': index } as CSSProperties}>
                                 <span className="aia:flex-1 aia:truncate">{c.title || t('Untitled')}</span>
                                 <span className="aia:shrink-0 aia:text-[11px] aia:text-muted-foreground">{when(c.updated_at)}</span>
@@ -265,7 +265,7 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
     const disabled = !enabled || !hasProvider;
 
     return (
-        <section className="aia:flex aia:min-w-0 aia:flex-1 aia:flex-col aia:rounded-xl aia:border aia:border-border aia:bg-card aia:shadow-card aia:overflow-hidden" aria-label={t('Chat')}>
+        <section className={PANE} aria-label={t('Chat')}>
             <div className="aia:flex-1 aia:overflow-y-auto" role="log" aria-live="polite">
                 <div className="aia:mx-auto aia:max-w-3xl aia:px-4 aia:py-6 aia:space-y-6">
                     {messages.length === 0 && <Welcome areas={areas} onPick={(text) => { setInput(text); textarea.current?.focus(); }} />}
@@ -299,7 +299,7 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
                             ) : t('No AI provider is set up yet: add OPENROUTER_API_KEY (or another provider\'s key) to .env.')}
                         </p>
                     )}
-                    <div className="aia:rounded-xl aia:border aia:border-input aia:bg-background aia:shadow-card aia:transition-shadow aia:focus-within:border-ring aia:focus-within:ring-4 aia:focus-within:ring-ring-glow"
+                    <div className={FIELD}
                         onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}>
                         {files.length > 0 && (
                             <div className="aia:flex aia:flex-wrap aia:gap-2 aia:px-3 aia:pt-3">
@@ -313,7 +313,7 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
                             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
                             rows={2} disabled={disabled} aria-label={t('Message')}
                             placeholder={t('Ask about your store, or tell it what to change…')}
-                            className="aia:block aia:w-full aia:resize-none aia:bg-transparent aia:px-3 aia:pt-3 aia:pb-1 aia:text-sm aia:outline-none aia:max-h-48 aia:field-sizing-content aia:placeholder:text-muted-foreground" />
+                            className={TEXT} />
                         <div className="aia:flex aia:items-center aia:gap-1.5 aia:px-2 aia:pb-2">
                             <input ref={fileInput} type="file" hidden multiple accept={Object.keys(attachments.types).map((ext) => `.${ext}`).join(',')} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
                             <Tooltip>
@@ -431,14 +431,6 @@ function FileChip({ name, size, mediaType, thumb, href, progress, onRemove }: {
     );
 }
 
-function Avatar() {
-    return (
-        <span className="aia:flex aia:size-7 aia:shrink-0 aia:items-center aia:justify-center aia:rounded-full aia:bg-accent-tint aia:text-primary">
-            <Bot className="aia:size-4" aria-hidden />
-        </span>
-    );
-}
-
 function MessageView({ message, changes, onChange, confirmations, onAnswer, showToolCalls, streaming }: {
     message: Message; changes: Record<number, Change>; onChange: (c: Change) => void;
     confirmations: Record<string, string>; onAnswer: (card: Confirmation, approved: boolean) => void; showToolCalls: boolean; streaming: boolean;
@@ -457,7 +449,7 @@ function MessageView({ message, changes, onChange, confirmations, onAnswer, show
                         ))}
                     </div>
                 )}
-                {text && <div className="aia:max-w-[85%] aia:rounded-2xl aia:rounded-br-md aia:bg-secondary aia:px-4 aia:py-2 aia:text-sm aia:whitespace-pre-wrap aia:break-words">{text}</div>}
+                {text && <OwnText>{text}</OwnText>}
             </div>
         );
     }
@@ -467,11 +459,7 @@ function MessageView({ message, changes, onChange, confirmations, onAnswer, show
     const rendered = [...message.parts].sort((a, b) => Number(a.type === 'text') - Number(b.type === 'text')).map((part, index) => {
         if (part.type === 'text') {
             if (!part.text) return null;
-            return (
-                <div key={index} className={refused ? 'aia-md aia:rounded-lg aia:border aia:border-border aia:bg-muted/50 aia:px-3 aia:py-2 aia:text-sm' : 'aia-md aia:text-sm'}>
-                    <Answer text={part.text} streaming={streaming} />
-                </div>
-            );
+            return <AnswerText key={index} text={part.text} streaming={streaming} boxed={Boolean(refused)} />;
         }
         if (part.type.startsWith('tool-') || part.type === 'dynamic-tool') {
             const tool = part as unknown as ToolPart;
@@ -492,14 +480,7 @@ function MessageView({ message, changes, onChange, confirmations, onAnswer, show
 
     if (rendered.length === 0 && !streaming) return null;
 
-    return (
-        <div className="aia-message-in aia:flex aia:gap-3">
-            <Avatar />
-            <div className="aia:min-w-0 aia:flex-1 aia:space-y-3 aia:pt-0.5">
-                {rendered.length > 0 ? rendered : <span className="aia:text-sm aia:text-muted-foreground aia:animate-pulse">{t('Thinking…')}</span>}
-            </div>
-        </div>
-    );
+    return <AnswerRow>{rendered.length > 0 ? rendered : <Waiting>{t('Thinking…')}</Waiting>}</AnswerRow>;
 }
 
 const SUGGESTIONS: { text: string; area?: Area }[] = [
@@ -513,14 +494,7 @@ const SUGGESTIONS: { text: string; area?: Area }[] = [
 
 function Welcome({ areas, onPick }: { areas: Record<Area, boolean>; onPick: (text: string) => void }) {
     return (
-        <div className="aia:flex aia:flex-col aia:items-center aia:py-10 aia:text-center">
-            <span className="aia:flex aia:size-12 aia:items-center aia:justify-center aia:rounded-2xl aia:bg-accent-tint aia:text-primary aia:shadow-card">
-                <Bot className="aia:size-6" aria-hidden />
-            </span>
-            <h2 className="sunrice-page-title aia:mt-4 aia:text-xl">{t('How can I help with the store?')}</h2>
-            <p className="aia:mt-1 aia:max-w-md aia:text-sm aia:text-muted-foreground">
-                {t('Answers come from your store\'s own data. Changes go live at once, are logged, and each one can be undone.')}
-            </p>
+        <Start title={t('How can I help with the store?')} text={t('Answers come from your store\'s own data. Changes go live at once, are logged, and each one can be undone.')}>
             <div className="aia:mt-6 aia:grid aia:w-full aia:max-w-xl aia:gap-2 aia:sm:grid-cols-2">
                 {SUGGESTIONS.filter((s) => !s.area || areas[s.area]).map((s, index) => (
                     <button key={s.text} type="button" onClick={() => onPick(t(s.text))} style={{ '--i': index } as CSSProperties}
@@ -529,6 +503,6 @@ function Welcome({ areas, onPick }: { areas: Record<Area, boolean>; onPick: (tex
                     </button>
                 ))}
             </div>
-        </div>
+        </Start>
     );
 }

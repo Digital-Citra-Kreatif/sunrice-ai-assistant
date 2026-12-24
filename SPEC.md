@@ -330,26 +330,29 @@ Text for the privacy page of the app is in the docs. Whether an agreement with t
 ## 12. Screens
 The same chat as staff have: same components, look, dark mode. What changes:
 
-- Above the messages: `Acme · 2 sites`. A tap shows the list. "New chat" asks for the workspace, and "All" or chosen things. With one workspace it isn't asked.
-- On a phone: the list of chats is a drawer, the field stays above the keyboard, cards are as wide as the screen with two large buttons.
+- Above the messages: the workspace, and "Everything in it" or the names of the chosen things. A tap shows them in full. Before the first message a tap changes them; a new chat starts with the first workspace and everything in it, so nobody has to answer a question first.
+- On a phone: the list of chats is behind a button, the field stays above the keyboard, cards are as wide as the screen with two large buttons.
+- When nothing was answered, the text goes back into the field. That holds without credits, without internet and after "stop" too.
+- Texts that the chat of staff also has are new ones here, so an Indonesian store sees no change.
 - Routes come from the panel. Two places have fixed names of the default panel today (`ConversationController.php:58`, `src/Attachments/Attachment.php:77`).
 - All text goes through translation. The Indonesian texts are in `lang/id.json`.
 
 | English | Indonesian |
 |---|---|
-| Ask about your sites | Tanya apa saja soal situs Anda |
-| This chat can only see: Acme, 2 sites | Chat ini hanya bisa melihat: Acme, 2 situs |
-| To use other sites, start a new chat. | Untuk situs lain, mulai chat baru. |
+| What would you like to know? | Apa yang ingin Anda ketahui? |
+| This chat can only see: Acme, Shop | Chat ini hanya bisa melihat: Acme, Shop |
+| Need something else? Start a new chat. | Perlu yang lain? Mulai chat baru. |
 | Rename this site? | Ganti nama situs ini? |
 | Nothing has changed yet. | Belum ada yang berubah. |
 | Confirm · Cancel | Konfirmasi · Batal |
 | This was changed in the meantime. Ask again. | Datanya baru saja berubah. Coba minta lagi. |
 | There are not enough AI credits left this month. New ones come on 1 January. | Kredit AI bulan ini tidak cukup lagi. Kredit baru tersedia 1 Januari. |
 | 120 of 500 credits used | 120 dari 500 kredit terpakai |
+| You are offline. What you write stays here until you send it. | Koneksi internet terputus. Tulisan Anda tetap tersimpan di sini. |
 | The assistant is off in this workspace. Ask the owner. | Asisten nonaktif di workspace ini. Hubungi pemiliknya. |
 | The assistant is off for now. You can still read your chats. | Asisten sedang nonaktif. Chat lama tetap bisa dibaca. |
 | Your messages and the data needed to answer go to :companies. Don't share passwords. | Pesan Anda dan data untuk menjawabnya dikirim ke :companies. Jangan bagikan kata sandi. |
-| Only you can read this chat. | Hanya Anda yang bisa membaca chat ini. |
+| The assistant looks things up for you, and changes nothing. Only you can read this chat. | Asisten mencarikan informasi tanpa mengubah apa pun. Hanya Anda yang bisa membaca chat ini. |
 | Answers can be wrong. Check what matters. | Jawaban AI bisa keliru. Cek lagi hal yang penting. |
 | Let members use the assistant | Izinkan anggota memakai asisten |
 

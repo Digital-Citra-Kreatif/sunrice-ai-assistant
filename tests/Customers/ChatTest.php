@@ -18,8 +18,10 @@ use Sunrice\AiAssistant\Customers\Chat\CustomerAgent;
 use Sunrice\AiAssistant\Customers\Chat\ScopedTool;
 use Sunrice\AiAssistant\Customers\Cleanup;
 use Sunrice\AiAssistant\Customers\Conversation;
+use Sunrice\AiAssistant\Customers\WorkspaceSwitch;
 use Sunrice\Saas\Workspaces\Role;
 use Workbench\App\Customers\Tools\Careless;
+use Workbench\App\Models\User;
 
 /*
  * Olga owns A (Acme) and B (Bakery), and Mia is a member of both. A provider
@@ -407,4 +409,17 @@ it('shows an owner what each person used of their credits, and no more', functio
         $name === 'Ada' && admit($person, $this->a, Role::Admin);
         $this->actingAs($person, 'account')->get($url)->assertNotFound();
     }
+});
+
+it('is in the menu of who can use it, turn it on or read a chat', function () {
+    $menu = fn (User $person): bool => str_contains((string) json_encode($this->actingAs($person, 'account')->get('/app')->assertOk()->original->getData()['page']['props']['navigation']), '"ai-customers.chat"');
+    expect($menu($this->olga))->toBeTrue()->and($menu($this->mia))->toBeTrue()->and($menu(person('Sam')))->toBeFalse();
+
+    WorkspaceSwitch::set($this->olga, $this->a->id, true, false);
+    WorkspaceSwitch::set($this->olga, $this->b->id, true, false);
+    expect($menu($this->mia))->toBeFalse()->and($menu($this->olga))->toBeTrue();
+
+    conversation($this->mia, $this->a);
+    openForCustomers(['enabled' => false]);
+    expect($menu($this->mia))->toBeTrue()->and($menu($this->olga))->toBeFalse();
 });
