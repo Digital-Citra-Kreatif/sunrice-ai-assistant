@@ -16,7 +16,8 @@ return [
      * is a laravel/ai driver: openrouter, openai, anthropic, gemini, groq,
      * mistral, deepseek, xai, ollama, or openai-compatible for any server
      * speaking the OpenAI chat API at "url". A provider without a key is
-     * skipped (except ollama). Keys belong in .env only.
+     * skipped (except ollama). Keys belong in .env only. Customers are told
+     * which companies get their messages: "company" names one yourself.
      */
     'providers' => [
         'openrouter' => [
@@ -27,6 +28,7 @@ return [
         // Meta's own Model API (Muse models), OpenAI-compatible chat completions with tools and streaming.
         'meta' => [
             'driver' => 'openai-compatible',
+            'company' => 'Meta',
             'key' => env('META_API_KEY'),
             'url' => env('META_API_URL', 'https://api.meta.ai/v1'),
         ],
@@ -261,5 +263,11 @@ return [
         'keep_days' => (int) env('AI_ASSISTANT_LOG_DAYS', 90),
         // Characters of prompt and reply kept per request.
         'max_chars' => 20000,
+    ],
+
+    // The assistant for customers of a multi-tenant app. Its switch, model, ceiling and retention are under Settings → AI for customers.
+    'customers' => [
+        // Months to keep the numbers of what customers used, without any text. null keeps them.
+        'keep_numbers_months' => 24,
     ],
 ];

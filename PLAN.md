@@ -51,6 +51,8 @@ Accepted when:
 - With the switch off, the staff page says so in the admin's words and not with the name of a file. `AI_ASSISTANT_ENABLED=false` still wins.
 
 ### A2. ai-assistant: base for customers, no chat yet
+In two pull requests: first tables, plugins, settings, switches and cleanup (built), then the ledger, `ScopedCall` and the page with use and cost.
+
 Two plugins, five tables, settings page, switches of a workspace, `ScopedCall` with the guard, `CreditLedger`, cleanup, listener for `Anonymized`, page with use and cost.
 
 Accepted when:

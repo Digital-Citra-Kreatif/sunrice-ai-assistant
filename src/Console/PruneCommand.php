@@ -13,6 +13,7 @@ use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Sunrice\AiAssistant\Agent\StoreAssistant;
 use Sunrice\AiAssistant\Attachments\Attachment;
+use Sunrice\AiAssistant\Customers\Cleanup;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Models\AssistantRequest;
 use Sunrice\AiAssistant\Tools\ConfirmationGate;
@@ -20,7 +21,8 @@ use Sunrice\AiAssistant\Tools\ConfirmationGate;
 /**
  * Deletes what is older than its retention, daily: the request log with its
  * undo records (ai-assistant.log.keep_days), and chats with their files
- * (ai-assistant.chats.keep_days, null by default: chats are kept).
+ * (ai-assistant.chats.keep_days, null by default: chats are kept). What
+ * customers wrote has rules of its own (Customers\Cleanup).
  */
 final class PruneCommand extends Command
 {
@@ -28,12 +30,14 @@ final class PruneCommand extends Command
 
     protected $description = 'Delete AI assistant log entries, and chats when a retention is set, older than their retention period';
 
-    public function handle(ConfirmationGate $gate): int
+    public function handle(ConfirmationGate $gate, Cleanup $customers): int
     {
         $log = $this->option('days') ?? config('ai-assistant.log.keep_days');
         $this->pruneLog($log === null || $log === '' ? null : now()->subDays(max(1, (int) $log)));
         $chats = config('ai-assistant.chats.keep_days');
         $this->pruneChats(is_numeric($chats) && (int) $chats >= 1 ? now()->subDays((int) $chats) : null);
+        $deleted = $customers->run();
+        $deleted === 0 || $this->info("Deleted {$deleted} conversation(s) of customers.");
         $this->deleteLooseFiles();
         $gate->prune();
 

@@ -16,8 +16,11 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class KeepChatsPrivate
 {
-    /** @param  Closure(Request): Response  $next */
-    public function handle(Request $request, Closure $next): Response
+    /**
+     * @param  Closure(Request): Response  $next
+     * @param  string  $page  which says so, in the bundle of the panel
+     */
+    public function handle(Request $request, Closure $next, string $page = 'AiAssistant/Private'): Response
     {
         // Impersonation came with sunrice/admin 0.8.22.
         if (! class_exists(Impersonation::class) || ! app(Impersonation::class)->active()) {
@@ -27,6 +30,6 @@ final class KeepChatsPrivate
             return response()->json(['message' => __('Chats with the assistant are private.')], 403);
         }
 
-        return Inertia::render('AiAssistant/Private')->toResponse($request)->setStatusCode(403);
+        return Inertia::render($page)->toResponse($request)->setStatusCode(403);
     }
 }

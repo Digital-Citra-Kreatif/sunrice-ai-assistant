@@ -41,10 +41,13 @@ jobs:
       - name: Pest
         run: vendor/bin/pest
 
-      - name: Pest without the CMS and Commerce
+      - name: Pest with customers
+        run: vendor/bin/pest --testsuite=customers
+
+      - name: Pest without the CMS, Commerce and SaaS
         run: |
-          composer remove --dev sunrice/cms sunrice/commerce --no-interaction --no-progress --no-audit
-          test ! -e vendor/sunrice/cms && test ! -e vendor/sunrice/commerce
+          composer remove --dev sunrice/cms sunrice/commerce sunrice/saas --no-interaction --no-progress --no-audit
+          test ! -e vendor/sunrice/cms && test ! -e vendor/sunrice/commerce && test ! -e vendor/sunrice/saas
           vendor/bin/pest --testsuite=without-store
 
   assets:
