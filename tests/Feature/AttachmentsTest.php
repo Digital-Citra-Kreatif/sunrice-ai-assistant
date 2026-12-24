@@ -227,7 +227,8 @@ it('keeps only links in the conversation, never file content', function () {
 
     $row = DB::table('agent_conversation_messages')->where('role', 'user')->sole();
     expect($row->content)->toBe('Use these')
-        ->and($row->attachments)->not->toContain('base64')->toContain(json_encode($files[0]['url']))->toContain(json_encode($files[1]['url']))
+        ->and($row->attachments)->not->toContain('base64')
+        ->and(array_column(json_decode($row->attachments, true), 'url'))->toBe([$files[0]['url'], $files[1]['url']])
         ->and(DB::table('agent_conversation_messages')->get()->implode('attachments'))->not->toContain('base64')
         ->and(Attachment::query()->whereNull('conversation_id')->count())->toBe(0);
 

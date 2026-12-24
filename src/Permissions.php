@@ -30,6 +30,9 @@ final class Permissions
     /** Records, blueprints, actions, and changing tools other plugins add. */
     public const OTHER = 'ai-assistant.edit.other';
 
+    /** Switch it on and off for staff (Settings → AI assistant); the panel registers it with the section. */
+    public const SWITCH = 'ai-assistant.settings.ai-assistant';
+
     /** Area key => permission. */
     public const AREAS = [
         'products' => self::PRODUCTS,

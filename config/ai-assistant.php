@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 return [
 
-    // The kill switch: false hides nothing but refuses every chat request with a clear message.
+    // The kill switch: false hides nothing but refuses every chat request with a clear message, whatever Settings → AI assistant says.
     'enabled' => (bool) env('AI_ASSISTANT_ENABLED', true),
 
     /*

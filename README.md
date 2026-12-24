@@ -1,6 +1,6 @@
 # Sunrice AI Assistant
 
-An AI assistant inside the Sunrice admin for a Sunrice Commerce store. Admins ask about sales, stock and orders, and have it edit products, pages, menus, store settings and the theme's templates. Every change goes live immediately, is logged, and shows in the chat as a card with what it was before, what it is now and an **Undo** button.
+An AI assistant inside the Sunrice admin for the staff of a Sunrice Commerce store. Admins ask about sales, stock and orders, and have it edit products, pages, menus, store settings and the theme's templates. Every change goes live immediately, is logged, and shows in the chat as a card with what it was before, what it is now and an **Undo** button.
 
 - **Backend:** [Laravel AI SDK](https://github.com/laravel/ai) (`laravel/ai`). It provides agents, tools, conversations, provider failover and the Vercel AI SDK stream protocol.
 - **Frontend:** a React page in the Sunrice admin (Inertia, React 19, the panel's own UI components). It uses `@ai-sdk/react`'s `useChat` and [Streamdown](https://streamdown.ai) for streamed Markdown.
@@ -12,6 +12,7 @@ An AI assistant inside the Sunrice admin for a Sunrice Commerce store. Admins as
 - [Install](#install)
 - [.env keys](#env-keys)
 - [Configuration](#configuration)
+- [Switching it off](#switching-it-off)
 - [Permissions](#permissions)
 - [What the assistant can do](#what-the-assistant-can-do)
 - [Guardrails](#guardrails)
@@ -23,16 +24,18 @@ An AI assistant inside the Sunrice admin for a Sunrice Commerce store. Admins as
 
 ## Requirements
 
-- PHP 8.4, Laravel 12 or 13
-- `sunrice/admin` and `sunrice/cms` ^0.8.14, `sunrice/commerce` ^0.6.135
+- PHP 8.4, Laravel 13
+- `sunrice/admin` ^0.8.14
+- `sunrice/cms` ^0.8.14 and `sunrice/commerce` ^0.6.135, for the assistant of a store's staff. The package installs without them, and then adds nothing to the admin. An assistant for the customers of a multi-tenant app is planned: see [SPEC.md](SPEC.md) and [PLAN.md](PLAN.md).
 - Commerce's **Store tools for AI agents** module (`ai_tools`, on by default). The read tools reuse Commerce's MCP tools, and those refuse to run while that module is off.
 
 ## Install
 
-Install from [Packagist](https://packagist.org/packages/sunrice/ai-assistant):
+Install from [Packagist](https://packagist.org/packages/sunrice/ai-assistant), in an app that requires the CMS and Commerce itself:
 
 ```bash
-composer require sunrice/ai-assistant:dev-main   # or sunrice/ai-assistant once a release tag is published
+composer require sunrice/cms sunrice/commerce    # not needed when composer.json has them
+composer require sunrice/ai-assistant
 php artisan migrate                  # its tables, and laravel/ai's conversation tables when missing
 php artisan vendor:publish --tag=ai-assistant-config           # config/ai-assistant.php, to read and change the settings
 php artisan vendor:publish --tag=ai-assistant-assets --force   # the admin page's JS/CSS (also published with laravel-assets)
@@ -40,7 +43,7 @@ php artisan vendor:publish --tag=ai-assistant-assets --force   # the admin page'
 
 `config/ai-assistant.php` is where the providers, model tiers, fallbacks, limits and editable folders are set as plain PHP arrays. Keys belong in `.env` only. Publish it again with `--force` after an update to get new settings, keeping your edits.
 
-Then add the plugin to the admin panel next to the CMS and Commerce:
+Then add the plugin to the admin panel next to the CMS and Commerce (`sunrice:install` doesn't do it, since not every app has a store):
 
 ```php
 // app/Providers/AdminPanelProvider.php
@@ -69,7 +72,7 @@ API keys live in `.env` only. They are never stored in the database, shown in th
 | `AI_ASSISTANT_TIER` | `general` | Default tier key from `tiers` in `config/ai-assistant.php`. |
 | `AI_ASSISTANT_PROVIDER`, `AI_ASSISTANT_MODEL` | `openrouter`, `meta/muse-ember-1.1:free` | Provider and model for the default `general` tier. |
 | `AI_ASSISTANT_TOPIC_PROVIDER`, `AI_ASSISTANT_TOPIC_MODEL`, `AI_ASSISTANT_TOPIC_CHECK` | `openrouter`, `meta/muse-ember-1.1:free`, `true` | The small model of the topic check, and whether it runs. |
-| `AI_ASSISTANT_ENABLED` | `true` | Kill switch: `false` refuses every request with a clear message. |
+| `AI_ASSISTANT_ENABLED` | `true` | Kill switch: `false` refuses every request with a clear message, whatever **Settings → AI assistant** says. |
 | `AI_ASSISTANT_SHOW_TOOL_CALLS` | `false` | Show raw tool-call cards in the chat (`tools.show_calls`). Change and confirmation cards always show. |
 
 A provider without a key is skipped when resolving a tier's primary model and fallbacks. With no usable key at all, the chat says so instead of calling anything.
@@ -80,7 +83,7 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 
 | Key | Use |
 | --- | --- |
-| `enabled` | The kill switch. |
+| `enabled` | The kill switch. See [Switching it off](#switching-it-off). |
 | `providers` | Named providers: a `laravel/ai` driver (`openrouter`, `openai`, `anthropic`, `gemini`, `groq`, `mistral`, `deepseek`, `xai`, `ollama` or `openai-compatible`), `key` and `url`. |
 | `default` | The default tier key from `tiers` (`AI_ASSISTANT_TIER`, default `general`). |
 | `tiers` | Named tiers as plain PHP arrays (`label`, `provider`, `model`, `fallbacks`). Admins only ever see tier labels—never model names. With one tier configured, the tier picker is hidden. Fallbacks may mix providers (e.g. `meta` first, `openrouter` as fallback) and are tried in order on outage, rate limit or out-of-credit before the first streamed token. The log (behind `ai-assistant.logs.view`) records the real provider and model. |
@@ -91,6 +94,10 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `guard` | The cheap topic check before each request: on/off, and its provider and model. |
 | `templates`, `styles` | The folders the assistant may edit. See [Templates and stylesheets](#templates-and-stylesheets). |
 | `log` | `keep_days` (retention for the prune command) and `max_chars` (prompt and reply length kept). |
+
+## Switching it off
+
+**Settings → AI assistant** has a switch for staff. It is on until someone turns it off. While it is off, nobody can send the assistant a message. Chats, the log, usage and Undo stay, and nothing is deleted. `AI_ASSISTANT_ENABLED=false` wins over the switch.
 
 ## Permissions
 
@@ -105,6 +112,7 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `ai-assistant.edit.orders` | Let it update/create orders, record refunds and review payment confirmations (each asks first). *Privileged.* |
 | `ai-assistant.edit.promotions` | Let it create/update vouchers, flash sales and pricing rules. |
 | `ai-assistant.edit.other` | Let it make other changes: records, blueprints, actions and other plugins' tools. *Privileged.* |
+| `ai-assistant.settings.ai-assistant` | Switch the assistant on and off for staff. |
 
 These permissions only decide what the assistant may attempt. Each tool then runs as the logged-in admin through Commerce's and the CMS's own actions and policies. An admin who may not edit products in the admin can't have the assistant do it either, even with `ai-assistant.edit.products`. A tool the admin lacks the permission for is not offered to the model at all.
 
@@ -217,7 +225,7 @@ MCP tools registered on the Sunrice panel (`$panel->tools(...)`) are picked up a
 
 ```bash
 composer install && npm install
-composer test       # Pest: permissions, guardrails, limits, logging, undo, templates
+composer test       # Pest: permissions, guardrails, limits, logging, undo, templates; then an app without a store
 composer lint       # Pint
 composer analyse    # Larastan
 npm run build       # the admin bundle in dist/ (committed)

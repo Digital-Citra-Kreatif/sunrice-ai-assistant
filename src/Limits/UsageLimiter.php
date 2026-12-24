@@ -8,9 +8,10 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\RateLimiter;
 use Sunrice\AiAssistant\Models\AssistantRequest;
+use Sunrice\AiAssistant\Settings\AssistantSettings;
 
 /**
- * The kill switch and the usage limits: requests per minute per admin,
+ * The switch and the usage limits: requests per minute per admin,
  * tokens per admin per day, and per store per month.
  * Each request is counted from the log when it's checked.
  */
@@ -20,7 +21,7 @@ final class UsageLimiter
     public function blocked(Authenticatable $user, string $language = 'en'): ?string
     {
         $id = $language === 'id';
-        if (! (bool) config('ai-assistant.enabled', true)) {
+        if (! AssistantSettings::isOn()) {
             return $id ? 'Asisten AI sedang dimatikan oleh pemilik toko.' : 'The AI assistant is switched off for this store.';
         }
         $perMinute = (int) config('ai-assistant.limits.per_minute', 10);

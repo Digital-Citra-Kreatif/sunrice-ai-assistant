@@ -8,6 +8,7 @@ use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
 use Sunrice\AiAssistant\Support\AssistantContext;
 use Sunrice\AiAssistant\Tests\TestCase;
+use Sunrice\AiAssistant\Tests\WithoutStoreTestCase;
 use Sunrice\AiAssistant\Tools\ToolRegistry;
 use Sunrice\Cms\Actions\Entries\CreateEntry;
 use Sunrice\Cms\Actions\Entries\PublishEntry;
@@ -17,7 +18,8 @@ use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\Commerce\Catalog\Actions\ScaffoldStore;
 use Workbench\App\Models\User;
 
-uses(TestCase::class)->in('Feature', 'Unit');
+uses(TestCase::class)->in('Feature');
+uses(WithoutStoreTestCase::class)->in('WithoutStore');
 
 /** An admin with these permissions (Sunrice's are synced first), signed in. */
 function admin(string ...$permissions): User

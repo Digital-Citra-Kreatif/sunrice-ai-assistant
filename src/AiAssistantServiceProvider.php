@@ -59,6 +59,7 @@ class AiAssistantServiceProvider extends PackageServiceProvider
     public function packageBooted(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        $this->loadJsonTranslationsFrom(__DIR__.'/../lang');
         // What each tool call changes, kept for undo (ChangeJournal only keeps anything while a call runs).
         Event::listen(['eloquent.created: *', 'eloquent.updated: *', 'eloquent.deleted: *'], function (string $event, array $payload): void {
             if ($this->app->resolved(ChangeJournal::class)) {

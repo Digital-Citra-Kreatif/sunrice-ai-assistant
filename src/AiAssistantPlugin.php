@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Support\Facades\Route;
 use Sunrice\Admin\Assets\PluginBundle;
 use Sunrice\Admin\BasePlugin;
+use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Permissions\Permission;
@@ -18,6 +19,7 @@ use Sunrice\AiAssistant\Http\Controllers\ConfirmationController;
 use Sunrice\AiAssistant\Http\Controllers\ConversationController;
 use Sunrice\AiAssistant\Http\Controllers\LogController;
 use Sunrice\AiAssistant\Http\Controllers\UsageController;
+use Sunrice\AiAssistant\Settings\AssistantSettings;
 use Sunrice\Cms\CmsPlugin;
 use Sunrice\Commerce\CommercePlugin;
 
@@ -40,6 +42,12 @@ final class AiAssistantPlugin extends BasePlugin
     /** @return list<string> */
     public function requires(): array
     {
+        foreach (['sunrice/cms' => CmsPlugin::class, 'sunrice/commerce' => CommercePlugin::class] as $package => $plugin) {
+            if (! class_exists($plugin)) {
+                throw new PanelMisconfigured("The AI assistant for staff works on a store and needs {$package}, which isn't installed: run \"composer require {$package}\", or take AiAssistantPlugin off the panel.");
+            }
+        }
+
         return [CmsPlugin::ID, CommercePlugin::ID];
     }
 
@@ -57,6 +65,8 @@ final class AiAssistantPlugin extends BasePlugin
             Permission::make(Permissions::OTHER, 'Let the AI assistant make other changes: records, blueprints, actions and other plugins\' tools', 'AI assistant')->short('Other'),
         );
         $panel->privilegedPermissions(Permissions::LOGS, Permissions::LAYOUT, Permissions::SETTINGS, Permissions::ORDERS, Permissions::OTHER);
+
+        $panel->settings(AssistantSettings::class);
 
         // AI assistant, with Chat, Log and Usage under it; shown when one of them is.
         $panel->navigation(

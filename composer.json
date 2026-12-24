@@ -10,16 +10,24 @@
         "illuminate/support": "^13.0",
         "laravel/ai": "^1.6",
         "spatie/laravel-package-tools": "^1.93",
-        "sunrice/admin": "^0.8.14",
-        "sunrice/cms": "^0.8.14",
-        "sunrice/commerce": "^0.6.135"
+        "sunrice/admin": "^0.8.14"
     },
     "require-dev": {
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.0",
         "orchestra/testbench": "^11.0",
         "pestphp/pest": "^4.0",
-        "pestphp/pest-plugin-laravel": "^4.1"
+        "pestphp/pest-plugin-laravel": "^4.1",
+        "sunrice/cms": "^0.8.14",
+        "sunrice/commerce": "^0.6.135"
+    },
+    "suggest": {
+        "sunrice/cms": "Needed with sunrice/commerce for the assistant of a store's staff (^0.8.14).",
+        "sunrice/commerce": "Needed with sunrice/cms for the assistant of a store's staff (^0.6.135)."
+    },
+    "conflict": {
+        "sunrice/cms": "<0.8.14 || >=0.9",
+        "sunrice/commerce": "<0.6.135 || >=0.7"
     },
     "autoload": {
         "psr-4": {
@@ -36,14 +44,14 @@
         "laravel": {
             "providers": [
                 "Sunrice\\AiAssistant\\AiAssistantServiceProvider"
-            ],
-            "sunrice-plugins": [
-                "Sunrice\\AiAssistant\\AiAssistantPlugin"
             ]
         }
     },
     "scripts": {
-        "test": "pest",
+        "test": [
+            "pest",
+            "pest --testsuite=without-store"
+        ],
         "lint": "pint --test",
         "format": "pint",
         "analyse": "phpstan analyse --memory-limit=1G"

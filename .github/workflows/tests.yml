@@ -41,6 +41,12 @@ jobs:
       - name: Pest
         run: vendor/bin/pest
 
+      - name: Pest without the CMS and Commerce
+        run: |
+          composer remove --dev sunrice/cms sunrice/commerce --no-interaction --no-progress --no-audit
+          test ! -e vendor/sunrice/cms && test ! -e vendor/sunrice/commerce
+          vendor/bin/pest --testsuite=without-store
+
   assets:
     runs-on: ubuntu-latest
     steps:
