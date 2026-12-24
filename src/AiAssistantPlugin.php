@@ -19,6 +19,7 @@ use Sunrice\AiAssistant\Http\Controllers\ConfirmationController;
 use Sunrice\AiAssistant\Http\Controllers\ConversationController;
 use Sunrice\AiAssistant\Http\Controllers\LogController;
 use Sunrice\AiAssistant\Http\Controllers\UsageController;
+use Sunrice\AiAssistant\Http\Middleware\KeepChatsPrivate;
 use Sunrice\AiAssistant\Settings\AssistantSettings;
 use Sunrice\Cms\CmsPlugin;
 use Sunrice\Commerce\CommercePlugin;
@@ -81,7 +82,7 @@ final class AiAssistantPlugin extends BasePlugin
         );
 
         $panel->routes(function (): void {
-            Route::middleware('can:'.Permissions::USE)->prefix('ai-assistant')->name('ai-assistant.')->group(function (): void {
+            Route::middleware([KeepChatsPrivate::class, 'can:'.Permissions::USE])->prefix('ai-assistant')->name('ai-assistant.')->group(function (): void {
                 Route::get('/', [ConversationController::class, 'page'])->name('index');
                 Route::get('c/{conversation}', [ConversationController::class, 'page'])->name('conversation')->where('conversation', '[0-9a-fA-F-]{36}');
                 Route::post('chat', ChatController::class)->name('chat');
@@ -94,7 +95,7 @@ final class AiAssistantPlugin extends BasePlugin
                 Route::post('confirmations/{confirmation}/approve', [ConfirmationController::class, 'approve'])->name('confirmations.approve')->where('confirmation', '[0-9a-f]{40}');
                 Route::post('confirmations/{confirmation}/cancel', [ConfirmationController::class, 'cancel'])->name('confirmations.cancel')->where('confirmation', '[0-9a-f]{40}');
             });
-            Route::middleware('can:'.Permissions::LOGS)->prefix('ai-assistant')->name('ai-assistant.')->group(function (): void {
+            Route::middleware([KeepChatsPrivate::class, 'can:'.Permissions::LOGS])->prefix('ai-assistant')->name('ai-assistant.')->group(function (): void {
                 Route::get('logs', [LogController::class, 'index'])->name('logs.index');
                 Route::get('logs/{assistantRequest}', [LogController::class, 'show'])->name('logs.show')->whereNumber('assistantRequest');
                 Route::get('usage', UsageController::class)->name('usage');
