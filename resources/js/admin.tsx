@@ -9,6 +9,7 @@ definePlugin({
         'AiAssistant/Usage': () => import('./pages/Usage'),
         'AiCustomers/Private': () => import('./pages/Private'),
         'AiCustomers/Settings': () => import('./pages/Customers/Settings'),
+        'AiCustomers/Usage': () => import('./pages/Customers/Usage'),
         'AiCustomers/Workspaces': () => import('./pages/Customers/Workspaces'),
     },
 });

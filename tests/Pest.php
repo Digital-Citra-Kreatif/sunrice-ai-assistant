@@ -15,6 +15,7 @@ use Sunrice\AiAssistant\Customers\CustomerSettings;
 use Sunrice\AiAssistant\Customers\WorkspaceSwitch;
 use Sunrice\AiAssistant\Support\AssistantContext;
 use Sunrice\AiAssistant\Tests\CustomersTestCase;
+use Sunrice\AiAssistant\Tests\RacesTestCase;
 use Sunrice\AiAssistant\Tests\TestCase;
 use Sunrice\AiAssistant\Tests\WithoutStoreTestCase;
 use Sunrice\AiAssistant\Tools\ToolRegistry;
@@ -33,6 +34,7 @@ use Workbench\App\Models\User;
 uses(TestCase::class)->in('Feature');
 uses(WithoutStoreTestCase::class)->in('WithoutStore');
 uses(CustomersTestCase::class)->in('Customers');
+uses(RacesTestCase::class)->in('Races');
 
 /** An admin with these permissions (Sunrice's are synced first), signed in. */
 function admin(string ...$permissions): User

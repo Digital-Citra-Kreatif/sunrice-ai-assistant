@@ -6,6 +6,7 @@ namespace Sunrice\AiAssistant\Customers;
 
 use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Settings\Settings;
+use Sunrice\Admin\Settings\SettingsStore;
 use Sunrice\AiAssistant\Agent\ModelChain;
 use Sunrice\AiAssistant\Settings\AssistantSettings;
 
@@ -40,6 +41,15 @@ final class CustomerSettings extends Settings
     public static function form(Form $form): Form
     {
         return $form;
+    }
+
+    /**
+     * Forgets what this request remembers of all settings, so that what staff
+     * changed since counts: an answer can take a minute.
+     */
+    public static function refresh(): void
+    {
+        app()->forgetInstance(SettingsStore::class);
     }
 
     /** Whether customers can use it, as far as the app goes. */

@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\AiAssistant\Customers;
+
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
+use Sunrice\Admin\Users\Impersonation;
+use Sunrice\AiAssistant\Settings\AssistantSettings;
+use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Workspaces\Role;
+use Sunrice\Saas\Workspaces\Workspace;
+
+/**
+ * Whether somebody may use the assistant in a conversation, as it is now
+ * (SPEC 4). An answer can take a minute, so nothing is kept from one time to
+ * the next, not even the settings that a request remembers.
+ *
+ * What they may know is asked first: someone who was removed doesn't hear
+ * what the plan of the owner has.
+ */
+final class EightQuestions
+{
+    /** The first no, or null when all are yes. */
+    public function ask(?Authenticatable $user, Conversation $conversation): ?Refusal
+    {
+        CustomerSettings::refresh();
+
+        if (! $user instanceof Model || $conversation->user_id !== $user->getKey()) {
+            return Refusal::NotFound;
+        }
+        if (app(Impersonation::class)->active()) {
+            return Refusal::Impersonated;
+        }
+        if (! AssistantSettings::isAllowed()) {
+            return Refusal::Setup;
+        }
+        if (! CustomerSettings::isOn()) {
+            return Refusal::App;
+        }
+        $workspace = Workspace::query()->find($conversation->workspace_id);
+        $role = $workspace?->roleOf($user);
+        if ($workspace === null || $role === null || ! $workspace->isActive()) {
+            return Refusal::Role;
+        }
+        if (! $this->reachesThings($user, $workspace, $conversation->things)) {
+            return Refusal::Things;
+        }
+        if (! Saas::for($workspace->owner)->allows(AiCustomers::FEATURE)) {
+            return Refusal::Plan;
+        }
+        $switch = WorkspaceSwitch::of($workspace);
+        if (! $switch->isOnFor($workspace)) {
+            return Refusal::Workspace;
+        }
+
+        return $role === Role::Owner || $switch->others ? null : Refusal::Others;
+    }
+
+    /** @param  array<mixed>|null  $things */
+    private function reachesThings(Authenticatable $user, Workspace $workspace, ?array $things): bool
+    {
+        if ($things === null) {
+            return true;
+        }
+
+        return $things !== [] && array_all($things, function (mixed $ids, int|string $type) use ($user, $workspace): bool {
+            $entity = Saas::entities()[$type] ?? null;
+            if ($entity === null || ! is_array($ids) || $ids === []) {
+                return false;
+            }
+            $model = new $entity->model;
+            $found = Saas::only($workspace, null, fn (): array => $model->newQuery()->scopes(['accessibleTo' => [$user]])->whereKey($ids)->toBase()->pluck($model->getQualifiedKeyName())->all());
+
+            return array_diff(array_map(strval(...), $ids), array_map(strval(...), $found)) === []; // As text: MySQL finds "0" for any word.
+        });
+    }
+}
