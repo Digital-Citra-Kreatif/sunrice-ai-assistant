@@ -10,6 +10,9 @@ use Sunrice\Admin\BasePlugin;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
+use Sunrice\AiAssistant\Customers\Http\AnswerController;
+use Sunrice\AiAssistant\Customers\Http\ChatsController;
+use Sunrice\AiAssistant\Customers\Http\InAWorkspace;
 use Sunrice\AiAssistant\Customers\Http\WorkspacesController;
 use Sunrice\AiAssistant\Http\Middleware\KeepChatsPrivate;
 use Sunrice\Saas\Workspaces\Workspace;
@@ -19,7 +22,7 @@ use Sunrice\Saas\Workspaces\Workspace;
  *
  *     $panel->aiAccess()->tools(ListSites::class)->plugin(CustomerAssistantPlugin::make());
  *
- * Not ready: there is no chat yet, only the switches of a workspace.
+ * Not ready: no release has it until its security review is done.
  */
 final class CustomerAssistantPlugin extends BasePlugin
 {
@@ -28,12 +31,27 @@ final class CustomerAssistantPlugin extends BasePlugin
     /** @var list<string> */
     private array $left = [];
 
+    private string $about = 'their workspace';
+
     /** Tools of the panel, by name, that the assistant doesn't get. */
     public function except(string ...$tools): self
     {
         $this->left = array_values([...$this->left, ...$tools]);
 
         return $this;
+    }
+
+    /** What the app is for, in English and as the model reads it: about('their websites and domains'). */
+    public function about(string $subject): self
+    {
+        $this->about = $subject;
+
+        return $this;
+    }
+
+    public function subject(): string
+    {
+        return $this->about;
     }
 
     /** @return list<string> */
@@ -64,7 +82,14 @@ final class CustomerAssistantPlugin extends BasePlugin
                 ->visible(fn (Authorizable $user): bool => CustomerSettings::isOn() && Workspace::query()->where('owner_id', $user->getAuthIdentifier())->exists()),
         );
         $panel->routes(function (): void {
-            Route::middleware(KeepChatsPrivate::class.':AiCustomers/Private')->prefix('assistant')->name('assistant.')->group(function (): void {
+            Route::middleware([KeepChatsPrivate::class.':AiCustomers/Private', InAWorkspace::class])->prefix('assistant')->name('assistant.')->group(function (): void {
+                Route::get('/', [ChatsController::class, 'index'])->name('index');
+                Route::post('chats', [ChatsController::class, 'store'])->name('chats.store');
+                Route::get('chats/{chat}', [ChatsController::class, 'show'])->whereUuid('chat')->name('chats.show');
+                Route::delete('chats/{chat}', [ChatsController::class, 'destroy'])->whereUuid('chat')->name('chats.destroy');
+                Route::post('chats/{chat}/messages', AnswerController::class)->whereUuid('chat')->name('chats.answer');
+                Route::get('workspaces/{workspace}/things', [ChatsController::class, 'things'])->where('workspace', '[0-9]{1,18}')->name('workspaces.things');
+                Route::get('workspaces/{workspace}/usage', [WorkspacesController::class, 'usage'])->where('workspace', '[0-9]{1,18}')->name('workspaces.usage');
                 Route::get('workspaces', [WorkspacesController::class, 'index'])->name('workspaces.index');
                 Route::put('workspaces/{workspace}', [WorkspacesController::class, 'update'])->where('workspace', '[0-9]{1,18}')->name('workspaces.update');
             });

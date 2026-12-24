@@ -200,3 +200,19 @@ function conversation(User $user, Workspace $workspace, ?array $things = null, s
 
     return Conversation::query()->create(['id' => $id, 'user_id' => $user->id, 'workspace_id' => $workspace->id, 'things' => $things]);
 }
+
+/** A message of the signed-in customer, with its answer read to the end: [text, parts]. */
+function ask(Conversation $chat, string $message = 'Which sites do I have?', array $extra = []): array
+{
+    $response = test()->postJson("/app/assistant/chats/{$chat->id}/messages", ['message' => $message, 'companies' => ['OpenRouter', 'Anthropic', 'OpenAI'], ...$extra])->assertOk();
+    $body = $response->streamedContent();
+    $parts = array_values(array_filter(array_map(fn (string $frame): mixed => json_decode(substr(trim($frame), 6), true), explode("\n\n", $body)), is_array(...)));
+
+    return [streamedText($body), $parts];
+}
+
+/** Why an answer ended early, as the page is told. */
+function stopped(array $parts): ?string
+{
+    return collect($parts)->firstWhere('type', 'data-stopped')['data']['why'] ?? null;
+}

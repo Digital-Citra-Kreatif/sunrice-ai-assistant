@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property int $workspace_id
  * @property array<string, non-empty-list<int|string>>|null $things
  * @property Carbon|null $unreachable_since
+ * @property Carbon|null $updated_at of its last message
  */
 final class Conversation extends Model
 {

@@ -25,7 +25,7 @@ abstract class RacesTestCase extends CustomersTestCase
             $this->markTestSkipped('Needs MariaDB or MySQL, and pcntl.');
         }
         parent::setUp();
-        $this->empty = array_values(array_filter(Schema::getTableListing(schemaQualified: false), fn (string $table): bool => ! DB::table($table)->exists()));
+        $this->empty = array_values(array_filter(Schema::getTableListing(Schema::getCurrentSchemaListing(), false), fn (string $table): bool => ! DB::table($table)->exists()));
     }
 
     protected function connectionsToTransact(): array

@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\AiAssistant\Customers\Chat;
+
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Laravel\Ai\Models\Conversation as LaravelConversation;
+use Laravel\Ai\Models\ConversationMessage;
+use Sunrice\AiAssistant\Customers\Conversation;
+use Sunrice\AiAssistant\Customers\EightQuestions;
+use Sunrice\AiAssistant\Guard\Redactor;
+use Sunrice\Saas\Workspaces\Workspace;
+
+/** The chats of a customer: only their own, and only while they still reach all that a chat is about. */
+final readonly class Chats
+{
+    private const LISTED = 100;
+
+    private const SHOWN = 200;
+
+    public function __construct(private EightQuestions $questions) {}
+
+    /** To read. Null for anyone else's, as for one that never was. */
+    public function find(?Authenticatable $user, string $id): ?Conversation
+    {
+        $chat = Conversation::query()->find($id);
+
+        return $chat !== null && $this->questions->mayRead($user, $chat) ? $chat : null;
+    }
+
+    /** @return list<array{id: string, title: string, workspace: string, at: string|null}> the newest first */
+    public function of(Authenticatable $user): array
+    {
+        $workspaces = Workspace::query()->accessibleTo($user)->pluck('name', 'id');
+        $chats = Conversation::query()->where('user_id', $user->getAuthIdentifier())->whereIn('workspace_id', $workspaces->keys())
+            ->whereIn('id', ConversationMessage::query()->select('conversation_id'))
+            ->orderByDesc('updated_at')->orderByDesc('id')->limit(self::LISTED)->get();
+        $titles = LaravelConversation::query()->findMany($chats->pluck('id'))->pluck('title', 'id');
+        $reach = []; // Many are about the same.
+
+        return array_values($chats
+            ->filter(function (Conversation $chat) use ($user, &$reach): bool {
+                return $reach["{$chat->workspace_id} ".json_encode($chat->things)] ??= $this->questions->mayRead($user, $chat);
+            })
+            ->map(fn (Conversation $chat): array => ['id' => $chat->id, 'title' => (string) ($titles[$chat->id] ?? ''), 'workspace' => $workspaces[$chat->workspace_id], 'at' => $chat->updated_at?->toIso8601String()])
+            ->all());
+    }
+
+    /** @return list<array{id: string, role: 'user'|'assistant', text: string}> the last ones, the oldest first */
+    public static function messages(string $id, int $limit = self::SHOWN): array
+    {
+        $messages = ConversationMessage::query()->where('conversation_id', $id)->orderByDesc('id')->limit($limit)->get(['id', 'role', 'content', 'steps'])->reverse()
+            ->map(fn (ConversationMessage $message): array => [
+                'id' => (string) $message->getKey(),
+                'role' => $message->getAttribute('role') === 'user' ? 'user' : 'assistant',
+                'text' => $message->getAttribute('role') === 'user' ? (string) $message->getAttribute('content') : self::answer($message),
+            ])
+            ->filter(fn (array $message): bool => trim($message['text']) !== '');
+
+        return array_values($messages->all());
+    }
+
+    /**
+     * After an answer: its chat gets a title. When the chat was deleted while
+     * it was being written, what laravel/ai has just kept goes too.
+     */
+    public static function keep(string $id, string $text): void
+    {
+        DB::transaction(function () use ($id, $text): void {
+            $chat = Conversation::query()->lockForUpdate()->find($id); // Cleanup deletes this row first.
+            if ($chat === null) {
+                ConversationMessage::query()->where('conversation_id', $id)->delete();
+                LaravelConversation::query()->whereKey($id)->delete();
+            } elseif (ConversationMessage::query()->where('conversation_id', $id)->exists()) {
+                LaravelConversation::query()->firstOrCreate(['id' => $id], [
+                    'participant_type' => Customer::class, 'participant_id' => $chat->user_id, 'title' => Str::limit(Str::squish($text), 60, '…', preserveWords: true),
+                ]);
+            }
+        }, 3);
+    }
+
+    /** As it was read while it was written: without what the model said to itself before it called a tool, unless there is nothing else. */
+    private static function answer(ConversationMessage $message): string
+    {
+        $last = $answer = '';
+        foreach ((array) $message->getAttribute('steps') as $step) {
+            $text = is_string($step['content'] ?? null) ? $step['content'] : '';
+            $last = trim($text) === '' ? $last : $text;
+            $answer .= ($step['tool_calls'] ?? []) === [] ? $text : '';
+        }
+
+        return Redactor::text(trim($answer) === '' ? $last : $answer);
+    }
+}

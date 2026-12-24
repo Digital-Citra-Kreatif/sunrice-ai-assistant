@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Workbench\App\Customers\Tools;
 
 use Closure;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -31,6 +32,11 @@ final class Careless extends CustomerTool
     public static function ability(): EntityAbility
     {
         return EntityAbility::View;
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return ['id' => $schema->integer(), 'name' => $schema->string(), 'workspace_id' => $schema->integer()];
     }
 
     protected function run(Request $request): Response

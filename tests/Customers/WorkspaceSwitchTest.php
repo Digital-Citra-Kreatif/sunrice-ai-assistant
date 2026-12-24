@@ -40,7 +40,9 @@ it('is not for anyone else', function (string $who, int $status) {
 
     $this->actingAs($user, 'account')->putJson("/app/assistant/workspaces/{$acme->id}", ['on' => false, 'others' => true])->assertStatus($status);
     expect(isOn($acme))->toBeTrue()->and(WorkspaceSwitch::of($acme)->others)->toBeFalse();
-    expect($this->get('/app/assistant/workspaces')->assertOk()->original->getData()['page']['props']['workspaces']['data'])->toBe([]);
+    $page = $this->get('/app/assistant/workspaces');
+    // Somebody without any workspace has no assistant at all.
+    $who === 'Sam' ? $page->assertNotFound() : expect($page->assertOk()->original->getData()['page']['props']['workspaces']['data'])->toBe([]);
 })->with([['Mia', 403], ['Ada', 403], ['Sam', 404]]);
 
 it('needs the app and the plan to turn it on, and nothing to turn it off', function (Closure $lose) {

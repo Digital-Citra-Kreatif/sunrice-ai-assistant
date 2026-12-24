@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\AiAssistant\Customers;
 
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -111,9 +112,20 @@ final class CreditLedger
     /** The calendar month where the business is, as sunrice/saas counts it. */
     public static function month(CarbonInterface $moment): string
     {
+        return self::there($moment)->format('Y-m');
+    }
+
+    /** The day the next month begins there. */
+    public static function renews(): CarbonImmutable
+    {
+        return self::there(now())->startOfMonth()->addMonth();
+    }
+
+    private static function there(CarbonInterface $moment): CarbonImmutable
+    {
         $zone = config('sunrice-admin.timezone');
 
-        return $moment->toImmutable()->setTimezone(is_string($zone) && $zone !== '' ? $zone : now()->getTimezone())->format('Y-m');
+        return CarbonImmutable::instance($moment)->setTimezone(is_string($zone) && $zone !== '' ? $zone : now()->getTimezone());
     }
 
     /** @param  array<string, mixed>  $values */
