@@ -165,7 +165,7 @@ What was read before the removal may already be on the screen or at the provider
 | An `exists` or `unique` rule without the workspace | Gives away that a name or id exists. Only the isolation test |
 | A model with customer data that isn't an entity | The guard doesn't know it. Its resource must use `within()` (`saas:src/CustomerResource.php:174`). Isolation test |
 | Starts a job, a mail or a web request while it only reads | Not undone. Documentation, and `DB::afterCommit()` |
-| Answers with too much, such as a secret column | Only what `run()` returns goes out. The answer is clipped (comes with the chat). Review |
+| Answers with too much, such as a secret column | Only what `run()` returns goes out. An answer of more than 16,000 characters is clipped, and the model is told so. Review |
 | Puts text of a customer in an error | The log gets the class of an error, its file and line, and the name of the tool, never its message. The model gets "That did not work." |
 
 The guard gives no false alarm with tools that use `records()` and `find()`. It is a net, not the boundary.
@@ -173,9 +173,9 @@ The guard gives no false alarm with tools that use `records()` and `find()`. It 
 **So this stays true and has to be written in the docs:** a tool is code of the app, and code that asks the database directly can read everything. The boundary holds for tools that use `records()`, `find()` and `workspaces()`. For the rest there is the test.
 
 ### 5.5 The test for apps
-`Isolation::panel()` tries strangers, over the HTTP address of the tools (`saas:src/Testing/PanelIsolation.php:599`). It doesn't try the case that matters here: **the same person in two workspaces, with the conversation in one.** This package adds `AssistantIsolation::check()`, one line in a test of the app. It calls each tool of the chat with ids and names from B, in each argument, and fails when anything of B comes back or changes. An argument that it can't fill must be named, as `Isolation::panel()` does.
+`Isolation::panel()` tries strangers, over the HTTP address of the tools (`saas:src/Testing/PanelIsolation.php:599`). It doesn't try the case that matters here: **the same person in two workspaces, with the conversation in one.** This package adds `AssistantIsolation::check()`, one line in a test of the app. It calls each tool of the chat with ids and names from B, in each argument, and fails when anything of B comes back or changes, or when the answer differs from that for an id that never was. Then B gets more records, and every tool that reads must still answer the same: that finds a count. An argument that it can't fill must be named, as `Isolation::panel()` does.
 
-The routes of the chat have tests in this package. Until saas knows that, the app gives `covered: ['ai-customers.*']` to `Isolation::panel()`.
+The routes of the chat have tests in this package. Until saas knows that, the app gives `covered: ['assistant.*']` to `Isolation::panel()`.
 
 ## 6. On and off
 | Switch | Who | Where | Default |
@@ -212,7 +212,18 @@ The routes of the chat have tests in this package. Until saas knows that, the ap
 **A month** is a calendar month in the time zone of the business, as saas counts it. A step belongs to the month of its hold, also when it ends in the next one. It is charged to who owns the workspace when a step starts. After a transfer the new owner pays for new use, and what was used stays with the old one. When a plan gets smaller, the new amount counts at once, and what was used stays used.
 
 ### 7.2 Two requests at once
-Before each step of an answer the most it can cost is **held**: the estimated tokens in, plus the maximum out. Afterwards the hold becomes what was really used. A hold takes a short transaction that locks two rows, always first that of the owner and then that of the app. Both rows are made beforehand, in a statement of their own. Nothing is read without a lock between the two, as MariaDB can then refuse the second one as out of date. No lock is kept while the provider answers.
+Before each step of an answer the most it can cost is **held**: the estimated tokens in, plus the maximum out. Afterwards the hold becomes what was really used, however the step ended:
+
+| The step | What counts |
+|---|---|
+| Ended, and the provider says what it used | That |
+| Ended without a word about its use | What was sent and what came, estimated |
+| Broke halfway, or the browser went away | What was sent and what came until then, estimated. Thoughts that the provider didn't send aren't seen |
+| Was refused before the first word: too many requests, no credit, overloaded | Nothing |
+| Taken over by a fallback | Each attempt for itself |
+| Never ended, as its process was killed | The whole hold, after 15 minutes |
+
+PHP notices that a browser is gone only when it writes. So while the model thinks, or its first words are held back, a sign of life goes out each second. While PHP waits for the first byte of a provider it can't notice anything; the step after it doesn't start. A hold takes a short transaction that locks two rows, always first that of the owner and then that of the app. Both rows are made beforehand, in a statement of their own. Nothing is read without a lock between the two, as MariaDB can then refuse the second one as out of date. No lock is kept while the provider answers.
 
 **Tried** on MariaDB before it was built, 24 processes at once, five times, an amount of 1,000 and a ceiling of 5,000:
 
@@ -227,11 +238,11 @@ There were no deadlocks. A first version that made the row inside the locking tr
 |---|---|
 | Used + held never passes the amount or the ceiling at the moment of a hold | Tokens in are estimated. A step can cost more than its hold, by the error of that estimate |
 | Two requests never get the same last credits | The provider counts. Its bill can differ |
-| An answer stops before a step that no longer fits | If the connection breaks, the use may never arrive. The hold then counts as used after 15 minutes, which is rather too much than too little. What arrives later than that changes nothing any more |
+| An answer stops before a step that no longer fits. What was written until then stays | If the connection breaks, the use never arrives, and an estimate counts. What arrives after the 15 minutes changes nothing any more |
 
 When a step did cost more, the difference is written as used and shown to staff, and it lowers what is left. So it can go over by a little, but not unnoticed. The staff page shows how often that happened.
 
-Also: one answer at a time for each conversation, a limit of messages per minute for each person counted in one atomic step, and a limit of answers at once for the app. Each answer keeps one PHP worker busy, and customers must not take all of them.
+Also: one answer at a time for each conversation, a limit of messages per minute for each person counted in one atomic step, a limit of answers at once for the app, and no step that starts more than ten minutes after its answer did. The locks and the count are in the cache of the app, so all its servers must share one. Each answer keeps one PHP worker busy, and customers must not take all of them.
 
 ## 8. Changes
 1. The model asks for a change. **Nothing runs.** The server writes a card in the table `ai_customer_confirmations` and stops the answer.
@@ -307,12 +318,12 @@ The check of the subject for the staff isn't used: it is made for a store. The i
 ## 11. What leaves the app
 | Sent to the AI provider | Not sent |
 |---|---|
-| The message and the last 20 of the conversation | Name, email, phone and IP address of the person, unless they are in a message or record |
+| The message and the last 20 of the conversation, as text only. What a tool found earlier isn't sent again: it is looked up again, as it can have changed or be out of reach | Name, email, phone and IP address of the person, unless they are in a message or record |
 | What tools return: names and details of records | Records nobody asked for |
 | Text or pictures of files added to the chat | Passwords and keys: tools must not return them |
 | Name of the workspace, names of tools | Members, plan, invoices |
 
-The owner reads this before turning it on. Each person reads a short form before their first message. Both name the companies from the chosen model and its fallbacks. When staff choose another company, the notice comes again.
+The owner reads this before turning it on. Each person reads a short form before their first message. Both name the companies from the chosen model and its fallbacks. When staff choose another company, the notice comes again: with each message the browser says which companies its person was told of, and the server refuses a message when one is missing. What they were told is kept in the browser and in no table, so on another device it is asked again.
 
 Text for the privacy page of the app is in the docs. Whether an agreement with the provider is needed, and in which country it works, the operator has to decide. The software can't.
 
@@ -333,7 +344,7 @@ The same chat as staff have: same components, look, dark mode. What changes:
 | Nothing has changed yet. | Belum ada yang berubah. |
 | Confirm · Cancel | Konfirmasi · Batal |
 | This was changed in the meantime. Ask again. | Datanya baru saja berubah. Coba minta lagi. |
-| You used all AI credits for this month. You get new ones on 1 January. | Kredit AI bulan ini sudah habis. Kredit baru tersedia 1 Januari. |
+| There are not enough AI credits left this month. New ones come on 1 January. | Kredit AI bulan ini tidak cukup lagi. Kredit baru tersedia 1 Januari. |
 | 120 of 500 credits used | 120 dari 500 kredit terpakai |
 | The assistant is off in this workspace. Ask the owner. | Asisten nonaktif di workspace ini. Hubungi pemiliknya. |
 | The assistant is off for now. You can still read your chats. | Asisten sedang nonaktif. Chat lama tetap bisa dibaca. |
@@ -349,12 +360,12 @@ The same chat as staff have: same components, look, dark mode. What changes:
 |---|---|---|---|
 | Rights at each call | `saas:src/CustomerTool.php:84` | – | – |
 | One workspace, chosen things | `Saas::only()`, saas 0.4.2 | – | – |
-| Tools that go around it | start check, `Isolation::panel()` | same person in two workspaces | Guard (built), and `AssistantIsolation::check()` |
+| Tools that go around it | start check, `Isolation::panel()` | same person in two workspaces | Guard and `AssistantIsolation::check()` (both built) |
 | Yes or no in a plan | `saas:src/Saas.php:80` | – | – |
 | Monthly amount | `Saas::amount()`, saas 0.4.3 | – | – |
 | Limits | `src/Limits/UsageLimiter.php:20` | per owner, exact | `CreditLedger` (built). The old one stays for staff |
-| Chat and streaming | `ChatController.php`, `src/Agent/FailoverStream.php` | parts without a store | New controller. Share the stream and the models |
-| Instructions | `src/Agent/Instructions.php:11` (store) | for customers | New, short class |
+| Chat and streaming | `ChatController.php`, `src/Agent/FailoverStream.php` | parts without a store | `AnswerController` (built). Shares the stream and the models |
+| Instructions | `src/Agent/Instructions.php:11` (store) | for customers | `CustomerAgent` (built), short |
 | Settings page | `admin:src/Panel.php:809`, `:855` | – | Use it |
 | Confirmation | `src/Tools/ConfirmationGate.php` (staff) | workspace, conversation, one run | New table and class |
 | Clean up at anonymizing and deleting | event `Anonymized` of Sunrice Account, the `deleted` event of the user model | listeners | Two listeners |
@@ -366,6 +377,6 @@ Files, undo, voice, chats shared in a workspace, staff reading a chat with conse
 
 ## 15. Not proven
 - The describing of a change was designed and not tried.
-- The hold is tested with many processes and not inside an answer of `laravel/ai`. Its middleware for each step is there; that it can stop an answer cleanly was only read.
+- The hold is tried inside whole answers of `laravel/ai` with a made-up provider, also with many at once, and with a real server and a browser that goes away. PHP-FPM behind nginx wasn't tried.
 - How far the estimate of tokens is off, for Indonesian too, is not measured. That needs a real provider.
 - Nothing was sent to a real provider.

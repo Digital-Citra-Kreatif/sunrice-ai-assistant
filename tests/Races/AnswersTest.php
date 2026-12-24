@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
+use Laravel\Ai\Responses\Data\Meta;
+use Laravel\Ai\Responses\Data\TextUsage;
+use Laravel\Ai\Responses\TextResponse;
+use Sunrice\AiAssistant\Customers\Chat\CustomerAgent;
+use Sunrice\AiAssistant\Customers\Conversation;
+use Workbench\App\Customers\Tools\Careless;
+
+/* Whole answers at the same time, over the route. The provider is made up. */
+beforeEach(function () {
+    // The cache is shared by the processes, as in an app with more than one.
+    Schema::hasTable('cache') || (require __DIR__.'/../../vendor/orchestra/testbench-core/laravel/migrations/0001_01_01_000001_testbench_create_cache_table.php')->up();
+    config(['cache.default' => 'database', 'cache.stores.database.connection' => null, 'ai-assistant.customers.per_minute' => 100]);
+    RateLimiter::clearResolvedInstances();
+    app()->forgetInstance(Illuminate\Cache\RateLimiter::class); // Made with the cache of before.
+    Careless::$does = null;
+    $this->a = workspaceWithAssistant();
+    allow($this->a->owner, 'ai_credits', 1000);
+    $this->actingAs($this->a->owner, 'account');
+});
+
+/** Sends a message; counts itself as done, for those that wait: 'answered', or why it wasn't. */
+function sendOne(Conversation $chat): string
+{
+    $response = test()->postJson("/app/assistant/chats/{$chat->id}/messages", ['message' => 'Hello?', 'companies' => ['OpenRouter', 'Anthropic', 'OpenAI']]);
+    $why = $response->getStatusCode() === 200 ? (preg_match('/"data-stopped".*?"why":"(\w+)"/', $response->streamedContent(), $found) ? $found[1] : 'answered') : (string) $response->json('why', $response->getContent());
+    DB::table('cache')->insert(['key' => 'done:'.uniqid('', true), 'value' => $why, 'expiration' => PHP_INT_MAX]);
+
+    return $why;
+}
+
+/** An answer that takes until so many others were refused. */
+function answersOnceRefused(int $others): void
+{
+    CustomerAgent::fake(function () use ($others): TextResponse {
+        for ($i = 0; $i < 600 && DB::table('cache')->where('key', 'like', 'done:%')->count() < $others; $i++) {
+            usleep(50_000);
+        }
+
+        return new TextResponse('Yes.', new TextUsage(4000, 0), new Meta('ai-assistant-0', 'anthropic/claude-haiku-5.5'));
+    });
+}
+
+it('gives one answer at a time in a chat', function () {
+    $chat = conversation($this->a->owner, $this->a);
+    answersOnceRefused(11);
+
+    $results = $this->race(array_fill(0, 12, fn (): string => sendOne($chat)));
+
+    expect(array_count_values($results))->toEqual(['answered' => 1, 'busy' => 11])->and(DB::table('ai_customer_requests')->count())->toBe(1);
+});
+
+it('gives no more answers at once than there are places', function () {
+    config(['ai-assistant.customers.at_once' => 3]);
+    $chats = array_map(fn (): Conversation => conversation($this->a->owner, $this->a), range(1, 12));
+    answersOnceRefused(9);
+
+    $results = $this->race(array_map(fn (Conversation $chat): Closure => fn (): string => sendOne($chat), $chats));
+
+    expect(array_count_values($results))->toEqual(['answered' => 3, 'busy' => 9])->and(DB::table('ai_customer_requests')->count())->toBe(3);
+});
+
+it('counts the messages of a minute that come together', function () {
+    config(['ai-assistant.customers.at_once' => 20, 'ai-assistant.customers.per_minute' => 4]);
+    $chats = array_map(fn (): Conversation => conversation($this->a->owner, $this->a), range(1, 12));
+    answersOnceRefused(8);
+
+    $results = $this->race(array_map(fn (Conversation $chat): Closure => fn (): string => sendOne($chat), $chats));
+
+    expect(array_count_values($results))->toEqual(['answered' => 4, 'slow' => 8]);
+});
+
+it('never answers for more than the amount', function () {
+    config(['ai-assistant.customers.at_once' => 20]);
+    allow($this->a->owner, 'ai_credits', 30); // Each holds about 10 and uses 5.
+    $chats = array_map(fn (): Conversation => conversation($this->a->owner, $this->a), range(1, 12));
+    answersOnceRefused(0);
+
+    $results = $this->race(array_map(fn (Conversation $chat): Closure => fn (): string => sendOne($chat), $chats));
+
+    $answered = array_count_values($results)['answered'];
+    expect($answered)->toBeGreaterThan(1)->and(array_diff($results, ['answered', 'credits']))->toBe([])
+        ->and(DB::table('ai_customer_usage')->where('owner_id', $this->a->owner_id)->sole())->used->toEqual($answered * 5)->used->toBeLessThanOrEqual(30)->held->toEqual(0);
+});
+
+afterEach(fn () => array_map(fn (string $table) => DB::table($table)->delete(), ['cache', 'cache_locks']));

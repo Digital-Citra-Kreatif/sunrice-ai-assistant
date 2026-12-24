@@ -95,7 +95,7 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `guard` | The cheap topic check before each request: on/off, and its provider and model. |
 | `templates`, `styles` | The folders the assistant may edit. See [Templates and stylesheets](#templates-and-stylesheets). |
 | `chats` | `keep_days` (`AI_ASSISTANT_CHAT_DAYS`): days to keep a chat after its last message. `null` by default: chats are kept. See [Chats](#chats). |
-| `customers` | For [customers](#for-customers-not-ready-yet): `keep_numbers_months` (24), how long the numbers of what they used are kept; `weights`, the credits for 1,000 tokens in and out by model (1 and 4); `prices`, what 1,000,000 tokens cost you by model, shown to staff only. |
+| `customers` | For [customers](#for-customers-not-ready-yet): `per_minute` (10), messages of one person; `at_once` (5), answers in the whole app; `max_steps` (12) and `max_tokens_per_step` (2000) of one answer; `keep_numbers_months` (24), how long the numbers of what they used are kept; `weights`, the credits for 1,000 tokens in and out by model (1 and 4); `prices`, what 1,000,000 tokens cost you by model, shown to staff only. |
 | `log` | `keep_days` (retention of the log for the prune command) and `max_chars` (prompt and reply length kept). |
 
 ## Chats
@@ -236,7 +236,7 @@ MCP tools registered on the Sunrice panel (`$panel->tools(...)`) are picked up a
 
 ## For customers: not ready yet
 
-**Don't use this in an app yet.** An assistant for the customers of a multi-tenant app ([sunrice/saas](https://packagist.org/packages/sunrice/saas) ^0.4.3) is being built in steps ([SPEC.md](SPEC.md), [PLAN.md](PLAN.md)). There is no chat yet, and no release has it until a security review is done. In a store, in single tenant and without `sunrice/saas` nothing of it exists: no page, route, permission or setting, and its tables stay empty.
+**Don't use this in an app yet.** An assistant for the customers of a multi-tenant app ([sunrice/saas](https://packagist.org/packages/sunrice/saas) ^0.4.3) is being built in steps ([SPEC.md](SPEC.md), [PLAN.md](PLAN.md)). There is no page for the chat yet, and no release has it until a security review is done. In a store, in single tenant and without `sunrice/saas` nothing of it exists: no page, route, permission or setting, and its tables stay empty.
 
 What is there now:
 
@@ -245,10 +245,10 @@ What is there now:
 return AiCustomers::staff(Saas::staff($panel->path('admin')));
 
 // The panel of customers (CustomerPanelProvider)
-$panel->aiAccess()->tools(ListSites::class, RenameSite::class)->plugin(CustomerAssistantPlugin::make()->except('rename_site'));
+$panel->aiAccess()->tools(ListSites::class, RenameSite::class)->plugin(CustomerAssistantPlugin::make()->about('their websites and domains')->except('list_invoices'));
 ```
 
-`except()` names tools that the assistant doesn't get. AI programs that a customer connects keep them.
+`about()` tells the model what your app is for. `except()` names tools that the assistant doesn't get; AI programs that a customer connects keep them. For now the assistant only gets tools that are marked with `#[IsReadOnly]`.
 
 - **Settings → AI for customers**, behind the permission `ai-customers-staff.settings`: the switch for all customers, their model, the credits a month for all of them together, and after how many days without a message a chat is deleted (90, or empty to keep them). It can't be turned on without a model that works and a limit. Only the super admin has the permission until someone gives it, and AI agents of staff can't read or change this page.
 - The page names the companies that get the messages, fallbacks included. A provider in `config/ai-assistant.php` can say so itself with `company`.
@@ -256,7 +256,19 @@ $panel->aiAccess()->tools(ListSites::class, RenameSite::class)->plugin(CustomerA
 - **Customer AI usage**, behind the permission `ai-customers-staff.usage`: credits and cost for each month, customer and step. It shows no text of customers. Set `customers.prices` to see costs.
 - **AI assistant** in the panel of customers: the owner of a workspace turns it on there, for themselves or for its members too. After a transfer it is off until the new owner turns it on.
 - One way from the assistant to a tool (`ScopedCall`): at each call it asks again who the person is, their role, the plan, the switches and the chosen things, and runs the tool in `Saas::only()`. A record from outside that a tool loads with Eloquent ends the call. **A tool is your code:** one that asks the database with `DB::table()`, `count()` or `pluck()` instead of `records()` and `find()` can read everything, and nothing stops it.
+- The server side of the chat. A chat is held to one workspace, and to the things chosen for it, from its first message. Before each step of an answer everything above is asked again and the most it can cost is held; afterwards what it used counts, also when it breaks or the browser goes away. A chat is there only for who had it, and only while they still reach all it is about.
+- One answer at a time for a chat, and a few for the whole app (`customers.at_once`), as each keeps a PHP worker busy. This uses the cache, so servers of one app must share it.
 - `ai-assistant:prune` deletes what customers wrote when its time has come, in single tenant too: when it is too old, and 30 days after someone lost the workspace or a chosen thing, or since the row of their account or workspace is missing. So a cleanup in the middle of a restore deletes nothing that you still need. Of an account that is anonymized, or deleted through its model, it goes at once.
+
+Test your tools for this, in a multi-tenant test of your app. `Isolation::panel()` of SaaS tries strangers; this tries the same person in two workspaces, with a chat in one:
+
+```php
+AssistantIsolation::check([
+    'sites' => fn (Workspace $workspace, string $name) => Site::query()->forceCreate(['workspace_id' => $workspace->id, 'name' => $name]),
+]);
+```
+
+It gives each tool ids and names of the other workspace and fails when anything of it comes back, changes or is counted. A tool with an argument it can't fill is named, for the second parameter. Give `covered: ['assistant.*']` to `Isolation::panel()`, as the routes of the assistant are tested here.
 
 ## Development
 

@@ -51,7 +51,7 @@ it('adds the staff side only in multi-tenant', function () {
 it('has an Indonesian text for each text of its screens', function () {
     app()->setLocale('id');
     $root = dirname(__DIR__, 2);
-    $code = implode("\n", array_map(file_get_contents(...), [...glob("{$root}/src/Customers/*.php"), ...glob("{$root}/src/Customers/Http/*.php"), ...glob("{$root}/resources/js/pages/Customers/*.tsx")]));
+    $code = implode("\n", array_map(file_get_contents(...), [...glob("{$root}/src/Customers/*.php"), ...glob("{$root}/src/Customers/*/*.php"), ...glob("{$root}/resources/js/pages/Customers/*.tsx")]));
     preg_match_all("/\\b(?:t|__|label|make|amount)\\((?:self::[A-Z]+, |CreditLedger::AMOUNT, )?'((?:[^'\\\\]|\\\\.)*)'/", $code, $found);
     $texts = array_filter(array_unique(array_map(stripslashes(...), $found[1])), fn (string $text): bool => preg_match('/^:?[A-Za-z][^.]* |^[A-Z]/', $text) === 1);
 

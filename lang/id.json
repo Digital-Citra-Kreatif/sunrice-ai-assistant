@@ -69,5 +69,14 @@
     "Only the owner can use the assistant in this workspace.": "Di workspace ini, asisten hanya untuk pemilik.",
     "This chat can no longer be used. Start a new one.": "Chat ini tidak bisa dilanjutkan. Mulai chat baru.",
     "That did not work.": "Permintaan tidak berhasil.",
-    "Done": "Selesai"
+    "Done": "Selesai",
+    "An answer is still being written in this chat. Wait until it is done.": "Jawaban sebelumnya masih ditulis. Tunggu sampai selesai.",
+    "It is busy right now. Try again in a minute.": "Asisten sedang ramai dipakai. Coba lagi sebentar lagi.",
+    "You are sending messages too fast. Wait a minute.": "Pesan terkirim terlalu cepat. Tunggu sebentar, lalu coba lagi.",
+    "The assistant has done all it can this month. It is back on :date.": "Kuota asisten bulan ini sudah habis. Asisten aktif lagi pada :date.",
+    "There are not enough AI credits left this month. New ones come on :date.": "Kredit AI bulan ini tidak cukup lagi. Kredit baru tersedia :date.",
+    "This took too long. Ask for a smaller part of it.": "Jawabannya terlalu lama. Coba tanyakan sebagian dulu.",
+    "Who gets your messages has changed. Read it, and send your message again.": "Penerima pesan Anda berubah. Baca dulu, lalu kirim ulang pesannya.",
+    "The assistant could not answer just now. Try again.": "Asisten belum bisa menjawab. Coba lagi.",
+    "Someone whose account is gone": "Akun yang sudah dihapus"
 }

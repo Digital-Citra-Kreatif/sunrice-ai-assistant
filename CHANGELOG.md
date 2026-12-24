@@ -14,7 +14,7 @@
 - Links in answers show their full address and ask before they open, except links to the panel itself. Images are drawn only from the site itself; others become a link.
 - Chats and their files are kept unless you set the new `chats.keep_days` (`AI_ASSISTANT_CHAT_DAYS`). Files in chats now follow that setting instead of the log's, so they are no longer deleted after 90 days by default. `ai-assistant:prune --days` is about the log only.
 - Each Confirm runs its action once, with any cache store. When a confirmed action fails, the chat says so, and asking again shows a new card.
-- An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, and the one way to a tool. A store sees nothing of it.
+- An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, the one way to a tool, the server side of a chat that reads, and `AssistantIsolation::check()` to test an app's tools. A store sees nothing of it.
 
 ## 0.1.0 (2026-12-19)
 

@@ -58,6 +58,21 @@ final class EightQuestions
         return $role === Role::Owner || $switch->others ? null : Refusal::Others;
     }
 
+    /**
+     * Whether they may still read it. A switch, a plan or an inactive
+     * workspace takes nothing away, but losing the workspace or a chosen
+     * thing takes all of it.
+     */
+    public function mayRead(?Authenticatable $user, Conversation $conversation): bool
+    {
+        if (! $user instanceof Model || $conversation->user_id !== $user->getKey() || app(Impersonation::class)->active()) {
+            return false;
+        }
+        $workspace = Workspace::query()->find($conversation->workspace_id);
+
+        return $workspace?->roleOf($user) !== null && $this->reachesThings($user, $workspace, $conversation->things);
+    }
+
     /** @param  array<mixed>|null  $things */
     private function reachesThings(Authenticatable $user, Workspace $workspace, ?array $things): bool
     {

@@ -267,6 +267,13 @@ return [
 
     // The assistant for customers of a multi-tenant app. Its switch, model, ceiling and retention are under Settings → AI for customers.
     'customers' => [
+        // Of the staff's limits none holds for customers: these do. Messages a person can send in a minute.
+        'per_minute' => 10,
+        // Answers at the same time in the whole app. Each keeps a PHP worker busy, so leave some for the rest.
+        'at_once' => 5,
+        // Steps of one answer (at most 12), and tokens the model may write in each. A step starts only when the most it can cost is left.
+        'max_steps' => 12,
+        'max_tokens_per_step' => 2000,
         // Months to keep the numbers of what customers used, without any text. null keeps them.
         'keep_numbers_months' => 24,
         // What customers pay with: credits for 1,000 tokens in and out, by model id (* wildcards, the longest that fits counts).
