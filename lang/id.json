@@ -3,5 +3,12 @@
     "When it is off, nobody can send it a message. Chats, the log and Undo stay.": "Saat nonaktif, tidak ada yang bisa mengirim pesan ke asisten. Chat, log, dan Undo tetap tersedia.",
     "The AI assistant is switched off in the setup of this site. The switch below only works once your developer turns it on there.": "Asisten AI dinonaktifkan di konfigurasi situs ini. Tombol di bawah baru berfungsi setelah developer Anda mengaktifkannya di sana.",
     "The AI assistant is off. You can still read your chats.": "Asisten AI sedang nonaktif. Chat Anda tetap bisa dibaca.",
-    "Turn it on in Settings": "Aktifkan di Pengaturan"
+    "Turn it on in Settings": "Aktifkan di Pengaturan",
+    "Chats with the assistant are private.": "Chat dengan asisten bersifat pribadi.",
+    "You are using the panel as someone else. Return to your own account to use the assistant.": "Anda sedang masuk sebagai pengguna lain. Kembali ke akun Anda untuk memakai asisten.",
+    "Open this link?": "Buka tautan ini?",
+    "It leaves the panel. Only open it if you know this address.": "Tautan ini mengarah ke luar panel. Buka hanya jika Anda mengenali alamatnya.",
+    "Open link": "Buka tautan",
+    "Image": "Gambar",
+    "Failed": "Gagal"
 }
