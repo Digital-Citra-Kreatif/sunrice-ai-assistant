@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Ai\Models\Conversation as LaravelConversation;
+use Sunrice\AiAssistant\Customers\Changes\Card;
 use Sunrice\AiAssistant\Customers\Chat\Chats;
 use Sunrice\AiAssistant\Customers\Chat\NotNow;
 use Sunrice\AiAssistant\Customers\Chat\Things;
@@ -88,7 +89,7 @@ final readonly class ChatsController
                 'id' => $chat->id,
                 'title' => (string) LaravelConversation::query()->whereKey($chat->id)->value('title'),
                 'scope' => $this->scope($chat),
-                'messages' => Chats::messages($chat->id),
+                'messages' => array_map(fn (array $message): array => [...$message, 'cards' => array_map(fn (Card $card): array => $card->toCard(), $message['cards'])], Chats::messages($chat->id)),
                 'closed' => $closed?->message(),
             ],
             'workspaces' => $workspaces = $this->usable($user),

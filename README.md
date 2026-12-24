@@ -236,7 +236,7 @@ MCP tools registered on the Sunrice panel (`$panel->tools(...)`) are picked up a
 
 ## For customers: not ready yet
 
-**Don't use this in an app yet.** An assistant for the customers of a multi-tenant app ([sunrice/saas](https://packagist.org/packages/sunrice/saas) ^0.4.3) is being built in steps ([SPEC.md](SPEC.md), [PLAN.md](PLAN.md)). So far it only reads, and no release has it until a security review is done. In a store, in single tenant and without `sunrice/saas` nothing of it exists: no page, route, permission or setting, and its tables stay empty.
+**Don't use this in an app yet.** An assistant for the customers of a multi-tenant app ([sunrice/saas](https://packagist.org/packages/sunrice/saas) ^0.4.3) is being built in steps ([SPEC.md](SPEC.md), [PLAN.md](PLAN.md)). No release has it until a security review is done. In a store, in single tenant and without `sunrice/saas` nothing of it exists: no page, route, permission or setting, and its tables stay empty.
 
 What is there now:
 
@@ -248,7 +248,27 @@ return AiCustomers::staff(Saas::staff($panel->path('admin')));
 $panel->aiAccess()->tools(ListSites::class, RenameSite::class)->plugin(CustomerAssistantPlugin::make()->about('their websites and domains')->except('list_invoices'));
 ```
 
-`about()` tells the model what your app is for. `except()` names tools that the assistant doesn't get; AI programs that a customer connects keep them. For now the assistant only gets tools that are marked with `#[IsReadOnly]`.
+`about()` tells the model what your app is for. `except()` names tools that the assistant doesn't get; AI programs that a customer connects keep them.
+
+The assistant gets the tools that only read (`#[IsReadOnly]`), and those that can say what they change:
+
+```php
+final class RenameSite extends CustomerTool implements DescribesChange
+{
+    public function describe(Request $request): Change
+    {
+        $site = $this->find($request->get('id'));
+
+        return Change::of(__('Rename this site?'), $site)->value(__('Name'), $site->name, $request->validate(self::RULES)['name']);
+    }
+
+    // name, resource(), ability(), schema() and run() as for any CustomerTool
+}
+```
+
+`describe()` says everything that `run()` would do with the same arguments, refuses what `run()` would refuse, and changes nothing. For something new there is `Change::new(__('Add this site?'))->with(__('Name'), $name)`. The person sees this on a card, and nothing runs until they press Confirm. A tool that changes something and doesn't describe it isn't offered, and the log names it once a day.
+
+A confirmed tool runs in one transaction with its card. Like every `CustomerTool` it should leave mail, jobs and calls to other servers to `DB::afterCommit()`: only then is it certain that the change was saved.
 
 - **Settings → AI for customers**, behind the permission `ai-customers-staff.settings`: the switch for all customers, their model, the credits a month for all of them together, and after how many days without a message a chat is deleted (90, or empty to keep them). It can't be turned on without a model that works and a limit. Only the super admin has the permission until someone gives it, and AI agents of staff can't read or change this page.
 - The page names the companies that get the messages, fallbacks included. A provider in `config/ai-assistant.php` can say so itself with `company`.
@@ -258,6 +278,7 @@ $panel->aiAccess()->tools(ListSites::class, RenameSite::class)->plugin(CustomerA
 - The owner of a workspace turns it on there, for themselves or for its members too, and sees how many credits each person used, never what they asked. After a transfer it is off until the new owner turns it on.
 - One way from the assistant to a tool (`ScopedCall`): at each call it asks again who the person is, their role, the plan, the switches and the chosen things, and runs the tool in `Saas::only()`. A record from outside that a tool loads with Eloquent ends the call. **A tool is your code:** one that asks the database with `DB::table()`, `count()` or `pluck()` instead of `records()` and `find()` can read everything, and nothing stops it.
 - A chat is held to one workspace, and to the things chosen for it, from its first message. Before each step of an answer everything above is asked again and the most it can cost is held; afterwards what it used counts, also when it breaks or the browser goes away. A chat is there only for who had it, and only while they still reach all it is about.
+- A change needs a card with the workspace, the record, and the old and new value. Only its person can confirm it, for 30 minutes, once. At that moment the role, plan, switches and scope are asked again, and if the record isn't the same any more, nothing runs. The activity log has it with "AI assistant". When its process dies halfway, the card says that nobody knows what came of it, and it doesn't run again.
 - One answer at a time for a chat, and a few for the whole app (`customers.at_once`), as each keeps a PHP worker busy. This uses the cache, so servers of one app must share it.
 - `ai-assistant:prune` deletes what customers wrote when its time has come, in single tenant too: when it is too old, and 30 days after someone lost the workspace or a chosen thing, or since the row of their account or workspace is missing. So a cleanup in the middle of a restore deletes nothing that you still need. Of an account that is anonymized, or deleted through its model, it goes at once.
 
@@ -269,7 +290,7 @@ AssistantIsolation::check([
 ]);
 ```
 
-It gives each tool ids and names of the other workspace and fails when anything of it comes back, changes or is counted. A tool with an argument it can't fill is named, for the second parameter. Give `covered: ['assistant.*']` to `Isolation::panel()`, as the routes of the assistant are tested here.
+It gives each tool ids and names of the other workspace and fails when anything of it comes back, changes or is counted. Of a tool that changes something it also reads the card: the text it was given has to be on it, and no other record may change. A tool with an argument it can't fill is named, for the second parameter. Give `covered: ['assistant.*']` to `Isolation::panel()`, as the routes of the assistant are tested here.
 
 ## Development
 

@@ -29,6 +29,7 @@ use Laravel\Ai\Streaming\Events\TextDelta;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Ai\Streaming\Events\ToolInputDelta;
 use Sunrice\AiAssistant\Agent\ModelChain;
+use Sunrice\AiAssistant\Customers\Changes\Card;
 use Sunrice\AiAssistant\Customers\Conversation;
 use Sunrice\AiAssistant\Customers\CreditLedger;
 use Sunrice\AiAssistant\Customers\Credits;
@@ -54,6 +55,9 @@ final class StepMeter
     /** What ended the answer early, for the page. */
     public private(set) ?NotNow $stopped = null;
 
+    /** The change that this answer asked for. It ends there: the person decides. */
+    public ?Card $card = null;
+
     /** @var array{hold: int, provider: string, model: string, index: int, in: int}|null the step that runs now */
     private ?array $open = null;
 
@@ -72,7 +76,7 @@ final class StepMeter
     public function handle(PendingStep $step, Closure $next): StepResult
     {
         $this->close('Abandoned'); // Of an attempt that a fallback took over.
-        if (connection_aborted() === 1) {
+        if ($this->card !== null || connection_aborted() === 1) {
             return StepResult::stop();
         }
         try {

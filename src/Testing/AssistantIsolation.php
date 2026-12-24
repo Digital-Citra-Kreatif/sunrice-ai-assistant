@@ -19,6 +19,7 @@ use Sunrice\Admin\Panel;
 use Sunrice\Admin\Panels;
 use Sunrice\Admin\Settings\SettingsStore;
 use Sunrice\AiAssistant\Customers\AiCustomers;
+use Sunrice\AiAssistant\Customers\Changes\Change;
 use Sunrice\AiAssistant\Customers\Conversation;
 use Sunrice\AiAssistant\Customers\CustomerSettings;
 use Sunrice\AiAssistant\Customers\ScopedCall;
@@ -42,6 +43,10 @@ use Sunrice\Saas\Workspaces\Workspaces;
  * each tool gets an id, a name and the workspace of the second one, and has to
  * be answered as for one that never was. Then the second gets more, and what
  * reads has to answer the same as before: so a count is found too.
+ *
+ * One that changes something also has to say on its card what it does: the
+ * text it is given, the record it changes and no other, and nothing that it
+ * refuses once somebody confirms it.
  *
  * It fills `workspace_id`, whole numbers (an id), texts (a name, or an id in
  * `id` and `*_id`), lists of those, and yes or no. A tool that takes anything
@@ -153,7 +158,7 @@ final class AssistantIsolation
         }
         foreach ($parts as $part) {
             foreach (['theirs' => 'another workspace', ...$chat->things === null ? [] : ['other' => 'the workspace that wasn\'t chosen']] as $side => $from) {
-                if ($side === 'other' && ! str_starts_with($part, 'id')) {
+                if ($side === 'other' && ! str_starts_with($part, 'an id of ')) {
                     continue; // The name and the workspace of what is ours.
                 }
                 [$one, $never] = array_map(fn (string $of): BridgeResult => $this->ask($chat, $tool, $fill([$part => $of]), $called), [$side, 'gone']);
@@ -163,6 +168,7 @@ final class AssistantIsolation
                 }
             }
         }
+        $reads || $this->card($chat, $plan, $called, $ours->ok);
         if ($reads) {
             DB::beginTransaction();
             foreach ($this->make as $make) {
@@ -178,6 +184,52 @@ final class AssistantIsolation
     }
 
     /**
+     * What the person would read before they confirm: it has to be what runs.
+     *
+     * @param  array{tool: CustomerTool, fill: Closure(array<string, string>): array<string, mixed>, parts: list<string>}  $plan
+     */
+    private function card(Conversation $chat, array $plan, string $called, bool $runs): void
+    {
+        ['tool' => $tool, 'fill' => $fill, 'parts' => $parts] = $plan;
+        $describe = fn (array $sides): Change|BridgeResult => app(ScopedCall::class)->describe($chat->id, $tool->name(), $fill($sides));
+        $change = $describe([]);
+        if (($change instanceof Change) !== $runs) {
+            $this->problems[] = "{$called}: ".($runs ? 'it can\'t say what it changes, though it does it: '.($change->error ?? '') : 'its card offers what it refuses once somebody confirms it.');
+        }
+        foreach (array_filter($parts, fn (string $part): bool => str_starts_with($part, 'an id of ')) as $part) {
+            $never = $describe([$part => 'gone']);
+            foreach (['theirs', ...$chat->things === null ? [] : ['other']] as $side) {
+                if ($never instanceof Change || $describe([$part => $side]) != $never) {
+                    $this->problems[] = "{$called}: its card for {$part} from outside isn't refused as one that never was.";
+                }
+            }
+        }
+        if (! $change instanceof Change) {
+            return;
+        }
+        $name = $this->of['gone']['name'];
+        $named = $describe(['a name' => 'gone']);
+        if (str_contains((string) json_encode($fill(['a name' => 'gone'])), $name) && ! ($named instanceof Change && array_any($named->values, fn (array $value): bool => str_contains((string) $value['new'], $name)))) {
+            $this->problems[] = "{$called}: its card leaves out a text that it is given.";
+        }
+        if (str_contains((string) json_encode([$change->question, $change->values]), $this->of['theirs']['name'])) {
+            $this->problems[] = "{$called}: its card shows something of another workspace.";
+        }
+        DB::beginTransaction();
+        $before = $this->rows('ours');
+        app(ScopedCall::class)->run($chat->id, $tool->name(), $fill(['a name' => 'gone']), confirmed: true);
+        $after = $this->rows('ours');
+        DB::rollBack();
+        $changed = array_filter(array_keys($before + $after), fn (string $key): bool => ($before[$key] ?? null) !== ($after[$key] ?? null));
+        // One record: the one on the card, or the new one that it is about.
+        $table = (new ($tool::resource()::model()))->getTable();
+        $its = fn (string $key): bool => $change->record === null ? ! isset($before[$key]) && str_starts_with($key, "{$table} ") : $key === "{$table} {$change->record->getKey()}";
+        if (count($changed) > 1 || ! array_all($changed, $its)) {
+            $this->problems[] = "{$called}: it changes or adds more than the record on its card.";
+        }
+    }
+
+    /**
      * One call, of which nothing stays.
      *
      * @param  array<string, mixed>  $arguments
@@ -185,9 +237,9 @@ final class AssistantIsolation
     private function ask(Conversation $chat, CustomerTool $tool, array $arguments, string $called): BridgeResult
     {
         DB::beginTransaction();
-        $before = $this->stored();
+        $before = $this->rows('theirs');
         $answer = app(ScopedCall::class)->run($chat->id, $tool->name(), $arguments, confirmed: true);
-        if ($this->stored() !== $before) {
+        if ($this->rows('theirs') !== $before) {
             $this->problems[] = "{$called}: it changes another workspace.";
         }
         DB::rollBack();
@@ -198,11 +250,18 @@ final class AssistantIsolation
         return $answer;
     }
 
-    /** All rows of the other workspace. */
-    private function stored(): string
+    /** @return array<string, array<string, mixed>> all rows of a workspace, by table and id */
+    private function rows(string $side): array
     {
-        return serialize(array_map(fn (string $type): array => DB::table((new (Saas::entities()[$type]->model))->getTable())
-            ->where('workspace_id', $this->of['theirs']['workspace'])->orderBy('id')->get()->map(fn (object $row): array => (array) $row)->all(), array_keys($this->make)));
+        $rows = [];
+        foreach (array_keys($this->make) as $type) {
+            $model = new (Saas::entities()[$type]->model);
+            foreach (DB::table($model->getTable())->where('workspace_id', $this->of[$side]['workspace'])->orderBy($model->getKeyName())->get() as $row) {
+                $rows["{$model->getTable()} {$row->{$model->getKeyName()}}"] = (array) $row;
+            }
+        }
+
+        return $rows;
     }
 
     /** What it says, without what it was given. */

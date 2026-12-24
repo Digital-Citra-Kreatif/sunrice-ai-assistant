@@ -58,8 +58,11 @@ return new class extends Migration
             $table->json('things')->nullable();
             $table->string('tool');
             $table->json('arguments');
-            $table->string('fingerprint', 64)->nullable();   // of the record as the card showed it
+            $table->string('fingerprint', 64);   // of the record and the values as the card showed them
+            $table->json('shown');   // the text of the card: what was old isn't known any more later
             $table->string('status', 20)->default('waiting');
+            $table->string('said', 500)->nullable();   // why it was refused
+            $table->string('message_id', 36)->nullable()->index();   // the answer it belongs to
             $table->timestamp('expires_at')->index();
             $table->timestamps();
         });

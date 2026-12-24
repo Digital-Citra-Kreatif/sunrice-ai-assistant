@@ -45,7 +45,9 @@ final class Cleanup
             DB::table('ai_customer_workspaces')->whereExists(fn (Query $workspaces) => $workspaces->from('saas_workspaces')
                 ->whereColumn('saas_workspaces.id', 'ai_customer_workspaces.workspace_id')->whereColumn('saas_workspaces.owner_id', '!=', 'ai_customer_workspaces.enabled_by'))->delete();
         }
-        DB::table('ai_customer_confirmations')->where('expires_at', '<', now()->subDay())->delete();
+        // They stay as long as their chat, which shows what came of them.
+        DB::table('ai_customer_confirmations')->where('expires_at', '<', now()->subDay())
+            ->whereNotExists(fn (Query $chats) => $chats->from('ai_customer_conversations')->whereColumn('ai_customer_conversations.id', 'ai_customer_confirmations.conversation_id'))->delete();
         app(CreditLedger::class)->expire();
         $this->deleteNumbers();
 

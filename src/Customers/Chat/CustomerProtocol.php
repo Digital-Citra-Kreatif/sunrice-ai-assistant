@@ -22,7 +22,8 @@ use Sunrice\AiAssistant\Support\AssistantContext;
 use Throwable;
 
 /**
- * An answer on its way to a customer: its text, and why it ended early.
+ * An answer on its way to a customer: its text, the card of a change it
+ * asked for, and why it ended early.
  * Tools, tokens, thoughts and the words of a provider's error stay here.
  */
 final class CustomerProtocol extends AssistantProtocol
@@ -49,6 +50,9 @@ final class CustomerProtocol extends AssistantProtocol
             }
         } finally {
             ($this->end)();
+        }
+        if ($this->meter->card !== null) {
+            yield from $this->yieldPart(['type' => 'data-card', 'id' => $this->meter->card->id, 'data' => $this->meter->card->toCard()]);
         }
         if ($this->meter->stopped !== null) {
             yield from $this->yieldPart(['type' => 'data-stopped', 'data' => $this->meter->stopped->toArray(), 'transient' => true]);

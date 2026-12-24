@@ -37,7 +37,7 @@ it('deletes old conversations with their messages, cards and files, and no other
     $old = conversation($this->mia, $this->acme, text: 'old');
     Storage::disk('local')->put('a.txt', 'secret');
     Attachment::query()->forceCreate(['id' => (string) Str::uuid(), 'conversation_id' => $old->id, 'user_id' => $this->mia->id, 'disk' => 'local', 'path' => 'a.txt', 'name' => 'a.txt', 'extension' => 'txt', 'mime' => 'text/plain', 'size' => 6, 'created_at' => now()->subDays(91)]);
-    DB::table('ai_customer_confirmations')->insert(['id' => 'x', 'conversation_id' => $old->id, 'user_id' => $this->mia->id, 'workspace_id' => $this->acme->id, 'tool' => 'rename_site', 'arguments' => '{}', 'expires_at' => now()->addDay()]);
+    DB::table('ai_customer_confirmations')->insert(['id' => 'x', 'conversation_id' => $old->id, 'user_id' => $this->mia->id, 'workspace_id' => $this->acme->id, 'tool' => 'rename_site', 'arguments' => '{}', 'fingerprint' => '-', 'shown' => '{}', 'expires_at' => now()->addDay()]);
     $request = request_($this->mia->id, $this->acme->id, ['conversation_id' => $old->id]);
     Conversation::query()->whereKey($old->id)->toBase()->update(['updated_at' => now()->subDays(91)]);
     conversation($this->mia, $this->acme, text: 'new');
@@ -149,7 +149,7 @@ it('deletes nothing at once when rows are missing, and forgets it when they are 
     foreach (['of Mia' => $this->mia, 'of Olga' => $this->acme->owner] as $text => $person) {
         $chat = conversation($person, $this->acme, text: $text);
         request_($person->id, $this->acme->id);
-        DB::table('ai_customer_confirmations')->insert(['id' => $text, 'conversation_id' => $chat->id, 'user_id' => $person->id, 'workspace_id' => $this->acme->id, 'tool' => 'rename_site', 'arguments' => '{}', 'expires_at' => now()->addDays(60)]);
+        DB::table('ai_customer_confirmations')->insert(['id' => $text, 'conversation_id' => $chat->id, 'user_id' => $person->id, 'workspace_id' => $this->acme->id, 'tool' => 'rename_site', 'arguments' => '{}', 'fingerprint' => '-', 'shown' => '{}', 'expires_at' => now()->addDays(60)]);
     }
     $all = fn (): array => array_map(fn (string $table): array => DB::table($table)->get()->map(json_encode(...))->sort()->values()->all(),
         ['agent_conversation_messages', 'ai_customer_conversations', 'ai_customer_requests', 'ai_customer_confirmations', 'ai_customer_workspaces']);

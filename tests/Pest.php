@@ -10,6 +10,9 @@ use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Tools\Request;
 use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
+use Sunrice\Admin\Panels;
+use Sunrice\AiAssistant\Customers\Changes\Card;
+use Sunrice\AiAssistant\Customers\Changes\Cards;
 use Sunrice\AiAssistant\Customers\Conversation;
 use Sunrice\AiAssistant\Customers\CustomerSettings;
 use Sunrice\AiAssistant\Customers\WorkspaceSwitch;
@@ -160,7 +163,7 @@ function transfer(Workspace $workspace, User $to): void
 
 function site(string $name, Workspace $workspace): Site
 {
-    return Site::query()->create(['name' => $name, 'workspace_id' => $workspace->id]);
+    return DB::transaction(fn (): Site => Site::query()->create(['name' => $name, 'workspace_id' => $workspace->id]));
 }
 
 /** What staff decide for one customer: a limit, or a feature (1). */
@@ -215,4 +218,13 @@ function ask(Conversation $chat, string $message = 'Which sites do I have?', arr
 function stopped(array $parts): ?string
 {
     return collect($parts)->firstWhere('type', 'data-stopped')['data']['why'] ?? null;
+}
+
+/** A change that the model asked for in a chat, on its card. The person of the chat is signed in from here. */
+function card(Conversation $chat, array $arguments, string $tool = 'rename_site'): Card
+{
+    test()->actingAs(User::query()->findOrFail($chat->user_id), 'account');
+    $card = Panels::run('customer', fn () => app(Cards::class)->write($chat->id, $tool, $arguments));
+
+    return $card instanceof Card ? $card : throw new RuntimeException((string) $card->error);
 }
