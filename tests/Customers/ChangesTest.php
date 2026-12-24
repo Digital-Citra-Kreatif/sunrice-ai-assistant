@@ -22,6 +22,7 @@ use Sunrice\AiAssistant\Customers\Chat\StepMeter;
 use Sunrice\AiAssistant\Customers\Conversation;
 use Sunrice\AiAssistant\Customers\CreditLedger;
 use Sunrice\AiAssistant\Customers\EightQuestions;
+use Sunrice\AiAssistant\Customers\ScopedCall;
 use Sunrice\Saas\Workspaces\Role;
 use Sunrice\Saas\Workspaces\Workspaces;
 use Workbench\App\Customers\Site;
@@ -47,8 +48,10 @@ beforeEach(function () {
     $this->press = fn (Card $card, string $what = 'confirm', array $body = []) => $this->postJson("/app/assistant/changes/{$card->id}/{$what}", $body);
     $this->sites = fn (): array => DB::table('sites')->orderBy('id')->get(['name', 'workspace_id', 'deleted_at'])->map(fn (object $row): array => array_values((array) $row))->all();
     $this->before = ($this->sites)();
-    RenameSite::$then = RenameSite::$says = null;
+    RenameSite::$then = RenameSite::$says = Site::$on = null;
 });
+
+afterEach(fn () => Site::$on = null);
 
 /** The model calls a tool, and would like to say more. */
 function asks(Conversation $chat, string $tool, array $arguments): array
@@ -182,8 +185,18 @@ it('asks everything again at the press', function (Closure $lose, ?string $says)
     '6. a workspace that isn\'t in use' => [fn ($test) => DB::table('saas_workspaces')->where('id', $test->a->id)->update(['inactive_reason' => 'staff']), 'This chat can no longer be used. Start a new one.'],
     '7. the thing moved' => [fn ($test) => DB::table('sites')->where('id', $test->shop->id)->update(['workspace_id' => $test->b->id]), null],
     '7. the thing in the trash' => [fn ($test) => DB::table('sites')->where('id', $test->shop->id)->update(['deleted_at' => now()]), null],
-    'the tool, by the app' => [fn () => Panels::get('customer')->getPlugin('ai-customers')->except('rename_site'), 'There is no tool "rename_site" that changes something.'],
+    'the tool, by the app' => [fn () => Panels::get('customer')->getPlugin('ai-customers')->except('rename_site'), 'That did not work.'],
 ]);
+
+it('runs nothing whose model is on another connection by now', function () {
+    $card = ($this->rename)();
+    config(['database.connections.elsewhere' => config('database.connections.'.config('database.default'))]);
+    DB::extend('elsewhere', fn () => DB::connection()); // It has all that is needed, so only its name can stop it.
+    Site::$on = 'elsewhere';
+
+    ($this->press)($card)->assertOk()->assertJsonPath('card.status', 'refused')->assertJsonPath('card.said', 'That did not work.');
+    expect(($this->sites)())->toBe($this->before);
+});
 
 it('asks for the role at the press', function (string $tool, array $arguments) {
     $card = card($this->chat, $arguments ?: ['id' => $this->shop->id], $tool);
@@ -312,6 +325,36 @@ it('undoes what a tool writes while it only says what it would change', function
     expect(($this->sites)())->toBe($this->before);
 });
 
+it('takes no word of a tool that ends the transaction, and saves nothing of it', function (Closure $end) {
+    $card = ($this->rename)();
+    Log::spy();
+    $level = DB::transactionLevel();
+    RenameSite::$says = function (Site $site, string $name) use ($end): Change {
+        $end($site);
+
+        return Change::of(__('Rename this site?'), $site)->value(__('Name'), 'Shop', $name);
+    };
+
+    ($this->press)($card)->assertOk()->assertJsonPath('card.status', 'refused')->assertJsonPath('card.said', 'That did not work.');
+    expect(($this->sites)())->toBe($this->before)
+        ->and(fn () => ($this->rename)('Other'))->toThrow(RuntimeException::class, 'That did not work.')
+        ->and(Card::query()->count())->toBe(1)->and(DB::transactionLevel())->toBe($level);
+    Log::shouldHaveReceived('error')->twice()->withArgs(fn (string $message): bool => str_contains($message, 'rename_site') && str_contains($message, 'LogicException'));
+})->with([
+    'it commits' => [function (Site $site) {
+        $site->update(['name' => 'Shop']);
+        DB::commit();
+    }],
+    'it begins one and leaves it open' => [fn () => DB::beginTransaction()],
+    'it rolls back' => [fn () => DB::rollBack()],
+]);
+
+it('writes no card for a record on another connection', function () {
+    RenameSite::$says = fn (Site $site, string $name): Change => Change::of('Rename this site?', $site->setConnection('elsewhere'))->value('Name', 'Shop', $name);
+
+    expect(fn () => ($this->rename)())->toThrow(RuntimeException::class, 'That did not work.')->and(Card::query()->count())->toBe(0);
+});
+
 it('writes no card when there is nothing to change', function () {
     expect(fn () => ($this->rename)('Shop'))->toThrow(RuntimeException::class, 'like that already')->and(Card::query()->count())->toBe(0);
 });
@@ -384,6 +427,19 @@ it('tells the app once a day which tools it doesn\'t offer', function () {
     $boot();
     $boot();
 
-    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message): bool => str_contains($message, ': archive_site.') && str_contains($message, 'DescribesChange'));
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message): bool => str_contains($message, ': archive_site (') && str_contains($message, 'DescribesChange') && ! str_contains($message, 'rename_site'));
     expect(Site::query()->count())->toBe(2);
+});
+
+it('offers no tool that changes something on another connection than the cards, and says why', function () {
+    Site::$on = 'elsewhere';
+    Log::spy();
+    Cache::flush();
+    $tools = Panels::run('customer', fn (): array => array_keys(ScopedCall::tools()));
+    Panels::get('customer')->getPlugin('ai-customers')->boot(Panels::get('customer'));
+
+    expect($tools)->toBe(['list_sites', 'careless']); // Reading is saved nowhere.
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message): bool => str_contains($message, 'rename_site (its model is on another database connection'));
+    Site::$on = config('database.default'); // The same one, by its name.
+    expect(ScopedCall::isOffered(app(RenameSite::class)))->toBeTrue();
 });

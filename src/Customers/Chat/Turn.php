@@ -6,36 +6,57 @@ namespace Sunrice\AiAssistant\Customers\Chat;
 
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\RateLimiter;
 use Sunrice\AiAssistant\Customers\Conversation;
+use Sunrice\Saas\Workspaces\Workspace;
+use Throwable;
 
 /**
- * One answer: the only one of its conversation, and one of a few in the whole
- * app, as each keeps a PHP worker busy. The locks are of the cache and end by
- * themselves when the process is gone.
+ * One answer: the only one of its conversation, one of a few of its person
+ * and of the owner of the workspace, and one of a few in the whole app, as
+ * each keeps a PHP worker busy. So nobody can take all places of the app.
+ * The locks are of the cache and end by themselves when the process is gone.
  */
 final class Turn
 {
     /** No step starts later than this. */
     public const MAX_SECONDS = 600;
 
+    /** Tries for each message a minute that is allowed, counted before anything else is looked at. */
+    private const TRIES = 6;
+
     /** @param  list<Lock>  $locks */
     private function __construct(private array $locks) {}
 
-    /** @throws NotNow */
+    /**
+     * All of its places or none. The place of the app is the last one, so
+     * whoever is refused never stands in the way of others.
+     *
+     * @throws NotNow
+     */
     public static function begin(Conversation $conversation): self
     {
         $seconds = self::MAX_SECONDS + (int) config('ai-assistant.timeout', 90) + 60;
-        $own = Cache::lock("ai-customers:answer:{$conversation->id}", $seconds);
-        $own->get() || throw new NotNow('busy', __('An answer is still being written in this chat. Wait until it is done.'));
-        for ($place = 0; $place < max(1, (int) config('ai-assistant.customers.at_once', 5)); $place++) {
-            $lock = Cache::lock("ai-customers:place:{$place}", $seconds);
-            if ($lock->get()) {
-                return new self([$own, $lock]);
-            }
-        }
-        $own->release();
+        $owner = Workspace::query()->whereKey($conversation->workspace_id)->value('owner_id');
+        $all = self::atOnce();
+        $locks = [];
+        try {
+            $locks[] = self::place("answer:{$conversation->id}", 1, $seconds)
+                ?? throw new NotNow('busy', __('An answer is still being written in this chat. Wait until it is done.'));
+            $locks[] = self::place("person:{$conversation->user_id}", self::part('at_once_per_person', 2, $all), $seconds)
+                ?? throw new NotNow('busy', __('Your answers in other chats are still being written. Wait until one is done.'));
+            $message = $locks[] = self::count($conversation->user_id);
+            $locks[] = self::place("owner:{$owner}", self::part('at_once_per_owner', 3, $all), $seconds)
+                ?? throw new NotNow('busy', __('Others on the plan of this workspace are getting answers right now. Try again in a minute.'));
+            $locks[] = self::place('place', $all, $seconds)
+                ?? throw new NotNow('busy', __('It is busy right now. Try again in a minute.'), 503);
+        } catch (Throwable $e) {
+            (new self($locks))->end();
 
-        throw new NotNow('busy', __('It is busy right now. Try again in a minute.'), 503);
+            throw $e;
+        }
+
+        return new self(array_values(array_filter($locks, fn (Lock $lock): bool => $lock !== $message))); // That one lasts its minute.
     }
 
     public function end(): void
@@ -53,14 +74,53 @@ final class Turn
      *
      * @throws NotNow
      */
-    public static function count(int $user, string $what = 'message'): void
+    public static function count(int $user, string $what = 'message'): Lock
     {
-        for ($place = 0; $place < max(1, (int) config('ai-assistant.customers.per_minute', 10)); $place++) {
-            if (Cache::lock("ai-customers:{$what}:{$user}:{$place}", 60)->get()) {
-                return;
+        return self::place("{$what}:{$user}", self::perMinute(), 60) ?? throw self::tooFast();
+    }
+
+    /**
+     * What bounds the work for someone who is refused and keeps trying. It is
+     * asked for each try and has to be cheap, so it is a plain counter: that
+     * it can miss one does no harm here.
+     *
+     * @throws NotNow
+     */
+    public static function try(int $user): void
+    {
+        RateLimiter::hit("ai-customers:try:{$user}", 60) <= self::TRIES * self::perMinute() || throw self::tooFast();
+    }
+
+    private static function place(string $of, int $places, int $seconds): ?Lock
+    {
+        for ($place = 0; $place < $places; $place++) {
+            $lock = Cache::lock("ai-customers:{$of}:{$place}", $seconds);
+            if ($lock->get()) {
+                return $lock;
             }
         }
 
-        throw new NotNow('slow', __('You are sending messages too fast. Wait a minute.'), 429);
+        return null;
+    }
+
+    /** Never all places of the app, unless it has only one. */
+    private static function part(string $key, int $default, int $all): int
+    {
+        return max(1, min((int) config("ai-assistant.customers.{$key}", $default), $all - 1));
+    }
+
+    private static function atOnce(): int
+    {
+        return max(1, (int) config('ai-assistant.customers.at_once', 5));
+    }
+
+    private static function perMinute(): int
+    {
+        return max(1, (int) config('ai-assistant.customers.per_minute', 10));
+    }
+
+    private static function tooFast(): NotNow
+    {
+        return new NotNow('slow', __('You are sending messages too fast. Wait a minute.'), 429);
     }
 }

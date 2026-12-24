@@ -47,7 +47,9 @@ namespace {
     use Sunrice\AiAssistant\Customers\Chat\StepMeter;
     use Sunrice\AiAssistant\Customers\Chat\Turn;
     use Sunrice\AiAssistant\Customers\CustomerSettings;
+    use Sunrice\Saas\Workspaces\Workspace;
     use Workbench\App\Customers\Tools\Careless;
+    use Workbench\App\Models\User;
 
     /*
      * What a whole answer of laravel/ai does to the credits. The provider is
@@ -253,7 +255,7 @@ namespace {
     });
 
     it('is one answer at a time for a chat, and a few for the app', function () {
-        $held = Cache::lock("ai-customers:answer:{$this->chat->id}", 60);
+        $held = Cache::lock("ai-customers:answer:{$this->chat->id}:0", 60);
         $held->get();
         $send = fn () => $this->postJson("/app/assistant/chats/{$this->chat->id}/messages", ['message' => 'Hi', 'companies' => ['OpenRouter', 'Anthropic', 'OpenAI']]);
         expect($send()->assertStatus(409)->json('why'))->toBe('busy');
@@ -270,6 +272,80 @@ namespace {
         $places[0]->release();
         $places[1]->release();
         config(['ai-assistant.customers.at_once' => 5]);
+    });
+
+    /** Whether a turn begins in a new chat of somebody, or the sentence that says why not. */
+    function begins(User $user, Workspace $workspace): Turn|string
+    {
+        try {
+            return Turn::begin(conversation($user, $workspace));
+        } catch (NotNow $e) {
+            return $e->getMessage();
+        }
+    }
+
+    it('leaves a place for others, whoever comes first', function () {
+        config(['ai-assistant.customers.at_once' => 5, 'ai-assistant.customers.at_once_per_person' => 2, 'ai-assistant.customers.at_once_per_owner' => 3]);
+        [$mine, $others, $busy] = ['Your answers in other chats are still being written. Wait until one is done.', 'Others on the plan of this workspace are getting answers right now. Try again in a minute.', 'It is busy right now. Try again in a minute.'];
+        [$mia, $noah] = [person('Mia'), person('Noah')];
+        admit($mia, $this->a);
+        admit($noah, $this->a);
+        $second = workspaceWithAssistant(name: 'Second', others: true);
+        [$b, $c] = [workspaceWithAssistant('Bob', 'Bakery'), workspaceWithAssistant('Cleo', 'Cafe')];
+
+        $turns = [begins($this->olga, $this->a), begins($this->olga, $second)];
+        expect($turns)->each->toBeInstanceOf(Turn::class)->and(begins($this->olga, $second))->toBe($mine);
+        $turns[] = begins($mia, $this->a);
+        expect($turns[2])->toBeInstanceOf(Turn::class)->and(begins($noah, $this->a))->toBe($others);
+        $turns = [...$turns, begins($b->owner, $b), begins($b->owner, $b)];
+        expect($turns)->each->toBeInstanceOf(Turn::class)->and(begins($c->owner, $c))->toBe($busy);
+
+        $turns[0]->end();
+        expect($last = begins($noah, $this->a))->toBeInstanceOf(Turn::class); // Whoever was refused holds nothing.
+        array_map(fn (Turn $turn) => $turn->end(), [...$turns, $last]);
+    });
+
+    it('never gives one of them all places, and works with one place', function (int $all, int $answers) {
+        config(['ai-assistant.customers.at_once' => $all, 'ai-assistant.customers.at_once_per_person' => 50, 'ai-assistant.customers.at_once_per_owner' => 50]);
+        $turns = array_map(fn (): Turn|string => begins($this->olga, $this->a), range(1, 6));
+
+        $begun = array_filter($turns, fn (Turn|string $turn): bool => $turn instanceof Turn);
+        expect($begun)->toHaveCount($answers);
+        array_map(fn (Turn $turn) => $turn->end(), $begun);
+        config(['ai-assistant.customers.at_once' => 5, 'ai-assistant.customers.at_once_per_person' => 2, 'ai-assistant.customers.at_once_per_owner' => 3]);
+    })->with([[1, 1], [2, 1], [4, 3]]);
+
+    it('takes neither a place nor a message for a try that is refused', function () {
+        config(['ai-assistant.customers.per_minute' => 3, 'ai-assistant.customers.at_once' => 2]);
+        $taken = [Cache::lock('ai-customers:place:0', 600), Cache::lock('ai-customers:place:1', 600)];
+        foreach ($taken as $lock) {
+            $lock->get();
+        }
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson("/app/assistant/chats/{$this->chat->id}/messages", ['message' => 'Hi', 'companies' => ['OpenRouter', 'Anthropic', 'OpenAI']])->assertStatus(503);
+        }
+        foreach ($taken as $lock) {
+            $lock->release();
+        }
+
+        expect(sendMany(5, $this->chat->user_id))->toBe(3)
+            ->and(Cache::lock("ai-customers:person:{$this->olga->id}:0", 1)->get())->toBeTrue()->and(Cache::lock("ai-customers:owner:{$this->olga->id}:0", 1)->get())->toBeTrue();
+        config(['ai-assistant.customers.per_minute' => 10, 'ai-assistant.customers.at_once' => 5]);
+        Cache::flush();
+    });
+
+    it('looks at no more than a few tries for each message of a minute', function () {
+        config(['ai-assistant.customers.per_minute' => 1]);
+        $try = fn (): int => $this->postJson("/app/assistant/chats/{$this->chat->id}/messages", ['message' => 'Hi', 'companies' => []])->status();
+        $answers = array_map(fn (): int => $try(), range(1, 8));
+        $asked = 0;
+        DB::listen(function ($query) use (&$asked): void {
+            $asked += (int) str_contains($query->sql, 'ai_customer_');
+        });
+
+        expect($answers)->toBe([409, 409, 409, 409, 409, 409, 429, 429])->and($try())->toBe(429)->and($asked)->toBe(0);
+        config(['ai-assistant.customers.per_minute' => 10]);
+        Cache::flush();
     });
 
     /** How many of these messages are taken. */

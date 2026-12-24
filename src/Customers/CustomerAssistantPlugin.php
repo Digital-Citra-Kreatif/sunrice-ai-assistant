@@ -14,7 +14,6 @@ use Sunrice\Admin\BasePlugin;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
-use Sunrice\AiAssistant\Customers\Changes\DescribesChange;
 use Sunrice\AiAssistant\Customers\Chat\Chats;
 use Sunrice\AiAssistant\Customers\Http\AnswerController;
 use Sunrice\AiAssistant\Customers\Http\CardsController;
@@ -119,8 +118,12 @@ final class CustomerAssistantPlugin extends BasePlugin
             $names = array_map(fn (Tool $tool): string => $tool->name(), $tools);
             $unknown = array_diff($this->left, $names);
             $unknown === [] || throw new PanelMisconfigured('CustomerAssistantPlugin::except() names tools that the panel of customers doesn\'t have: '.implode(', ', $unknown).'.');
-            $silent = array_filter($tools, fn (Tool $tool): bool => $tool instanceof CustomerTool && ! in_array($tool->name(), $this->left, true) && ! ScopedCall::isOffered($tool));
-            $silent === [] || $this->tell(implode(', ', array_map(fn (Tool $tool): string => $tool->name(), $silent)));
+            $not = [];
+            foreach ($tools as $tool) {
+                $why = $tool instanceof CustomerTool && ! in_array($tool->name(), $this->left, true) ? ScopedCall::whyNot($tool) : null;
+                $why === null || $not[] = "{$tool->name()} ({$why})";
+            }
+            $not === [] || $this->tell(implode('; ', $not));
         });
     }
 
@@ -131,6 +134,6 @@ final class CustomerAssistantPlugin extends BasePlugin
         } catch (Throwable) {
             return; // An app that is still being set up.
         }
-        $isNew && Log::warning("The assistant for customers doesn't offer these tools, which change something: {$tools}. Let them say what they change (".DescribesChange::class.'), or name them in CustomerAssistantPlugin::except(). Tools for members, plans, invoices and accounts are never offered.');
+        $isNew && Log::warning("The assistant for customers doesn't offer these tools: {$tools}. Change them, or name them in CustomerAssistantPlugin::except().");
     }
 }

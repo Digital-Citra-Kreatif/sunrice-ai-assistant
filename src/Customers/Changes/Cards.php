@@ -120,8 +120,9 @@ final readonly class Cards
             $people = app(Panel::class)->getUserModel()::query();
             $people->whereKey(array_filter([$user->getKey(), $owner]))->orderBy($people->getModel()->getKeyName())->lockForUpdate()->get();
             $workspace = Workspace::query()->whereKey($card->workspace_id)->lockForUpdate()->first();
-            $record = ScopedCall::modelOf($card->tool);
-            $record === null || $card->shown['id'] === null || self::row($record, $card->shown['id'], lock: true);
+            // A tool that isn't offered any more, for whatever reason, runs nothing.
+            $record = ScopedCall::modelOf($card->tool) ?? throw new NotDone(Status::Refused, __('That did not work.'));
+            $card->shown['id'] === null || self::row($record, $card->shown['id'], lock: true);
             // From here on the database shows it as it is now, and all of it stays so.
             $chat = Conversation::query()->find($card->conversation_id);
             if ($chat === null || $chat->user_id !== $card->user_id || $chat->workspace_id !== $card->workspace_id || $chat->things !== $card->things || $workspace?->owner_id !== $owner) {

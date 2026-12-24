@@ -14,4 +14,12 @@ class Site extends Model
     use BelongsToWorkspace, SoftDeletes;
 
     protected $guarded = [];
+
+    /** The connection that a test puts it on. */
+    public static ?string $on = null;
+
+    public function getConnectionName(): ?string
+    {
+        return self::$on ?? parent::getConnectionName();
+    }
 }
