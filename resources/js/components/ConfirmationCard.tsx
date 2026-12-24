@@ -26,7 +26,7 @@ export function ConfirmationCard({ confirmation, onAnswer }: { confirmation: Con
     };
 
     const status: Record<string, string> = {
-        approved: t('Confirmed'), used: t('Confirmed'), cancelled: t('Cancelled'), expired: t('Expired'),
+        approved: t('Confirmed'), used: t('Confirmed'), cancelled: t('Cancelled'), failed: t('Failed'), expired: t('Expired'),
     };
 
     return (
