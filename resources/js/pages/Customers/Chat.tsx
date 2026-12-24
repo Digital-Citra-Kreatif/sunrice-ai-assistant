@@ -7,17 +7,18 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogH
 import { ArrowUp, MessageSquarePlus, MessagesSquare, Square, Trash2 } from 'lucide-react';
 import { AnswerRow, AnswerText, FIELD, OwnText, PANE, Start, TEXT, Waiting, chatRow } from '../../components/chat';
 import { Warning } from '../../components/form';
+import { type Card, CustomerCard } from '../../components/customer-card';
 import { type Choice, type Scope, ScopeBar, ScopeDialog } from '../../components/scope';
 import { locale, number, request, when, xsrfToken } from '../../lib';
 
 type Row = { id: string; title: string; workspace: string; at: string | null };
 type Stopped = { why: string; message: string };
-type Message = UIMessage<unknown, { stopped: Stopped; looking: boolean; alive: boolean }>;
+type Message = UIMessage<unknown, { stopped: Stopped; looking: boolean; alive: boolean; card: Card }>;
 type Props = {
     me: number;
     chats: Row[];
     /** `closed` says why no new message can be sent, when that is so. */
-    chat: { id: string; title: string; scope: Scope; messages: { id: string; role: 'user' | 'assistant'; text: string }[]; closed: string | null } | null;
+    chat: { id: string; title: string; scope: Scope; messages: { id: string; role: 'user' | 'assistant'; text: string; cards: Card[] }[]; closed: string | null } | null;
     /** Where they can start a chat now. */
     workspaces: { id: number; name: string }[];
     on: boolean;
@@ -93,6 +94,7 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
     const [starting, setStarting] = useState(false);
     const [looking, setLooking] = useState(false);
     const [halted, setHalted] = useState(false);
+    const [arrived, setArrived] = useState<string>();
     const [problem, setProblem] = useState<string>();
     const [told, setTold] = useTold(me);
     const online = useOnline();
@@ -111,7 +113,7 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
     }), []);
 
     const { messages, setMessages, sendMessage, status, stop } = useChat<Message>({
-        messages: chat?.messages.map(({ id: key, role, text }) => ({ id: key, role, parts: [{ type: 'text', text }] })),
+        messages: chat?.messages.map(({ id: key, role, text, cards }) => ({ id: key, role, parts: [{ type: 'text', text }, ...cards.map((card) => ({ type: 'data-card' as const, id: card.id, data: card }))] })),
         transport,
         onData: (part) => {
             if (part.type === 'data-looking') setLooking(true);
@@ -122,7 +124,8 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
     const answering = status === 'submitted' || status === 'streaming';
     const busy = starting || answering;
     const last = messages[messages.length - 1];
-    const written = last?.role === 'assistant' && textOf(last) !== '';
+    const written = last?.role === 'assistant' && (textOf(last) !== '' || cardsOf(last).length > 0);
+    const newest = messages.flatMap(cardsOf).at(-1)?.id;
 
     // However an answer ended.
     useEffect(() => {
@@ -137,7 +140,9 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
             setMessages((all) => all.slice(0, all.map(({ role }) => role).lastIndexOf('user')));
             setInput((now) => now || sending.current);
         }
-        field.current?.focus();
+        const card = last && cardsOf(last).at(-1);
+        if (card) setArrived(card.id); // It takes the focus.
+        else field.current?.focus();
         router.reload({ only: ['chats', 'credits', 'companies', 'free'] });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [answering]);
@@ -178,6 +183,7 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
         event.preventDefault();
         submit();
     };
+    const change = (card: Card) => setMessages((all) => all.map((message) => ({ ...message, parts: message.parts.map((part) => (part.type === 'data-card' && part.data.id === card.id ? { ...part, data: card } : part)) })));
     const remove = async () => {
         setDialog(undefined);
         try {
@@ -210,10 +216,20 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
             </ScopeBar>
             <div className="aia:flex-1 aia:overflow-y-auto" role="log" aria-live="polite" aria-busy={busy}>
                 <div className="aia:mx-auto aia:max-w-3xl aia:space-y-6 aia:px-4 aia:py-6">
-                    {messages.length === 0 && <Start title={t('What would you like to know?')} text={t('The assistant looks things up for you, and changes nothing. Only you can read this chat.')} />}
+                    {messages.length === 0 && <Start title={t('What would you like to know?')} text={t('The assistant looks things up for you. It changes nothing until you confirm it. Only you can read this chat.')} />}
                     {messages.map((message) => message.role === 'user'
                         ? <div key={message.id} className="aia-message-in aia:flex aia:flex-col aia:items-end"><OwnText>{textOf(message)}</OwnText></div>
-                        : textOf(message) !== '' && <AnswerRow key={message.id}><AnswerText text={textOf(message)} streaming={busy && message === last} /></AnswerRow>)}
+                        : (textOf(message) !== '' || cardsOf(message).length > 0) && (
+                            <AnswerRow key={message.id}>
+                                {textOf(message) !== '' && <AnswerText text={textOf(message)} streaming={busy && message === last} />}
+                                {cardsOf(message).map((card) => (
+                                    // On a phone it is as wide as the screen, so below the icon.
+                                    <div key={card.id} className={`aia:max-sm:-ml-10 ${textOf(message) === '' ? 'aia:max-sm:pt-10' : ''}`}>
+                                        <CustomerCard card={replaced(card, newest)} onChange={change} arrived={card.id === arrived} />
+                                    </div>
+                                ))}
+                            </AnswerRow>
+                        ))}
                     {busy && !starting && !written && <AnswerRow><Waiting>{looking ? t('Looking it up…') : t('Thinking about it…')}</Waiting></AnswerRow>}
                     {halted && !busy && written && <p className="aia:pl-10 aia:text-xs aia:text-muted-foreground">{t('You stopped this answer.')}</p>}
                     <div ref={bottom} />
@@ -263,6 +279,11 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
 }
 
 const textOf = (message: Message) => message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
+
+const cardsOf = (message: Message) => message.parts.flatMap((part) => (part.type === 'data-card' ? [part.data] : []));
+
+/** A newer card in this chat has cancelled it. */
+const replaced = (card: Card, newest?: string): Card => (card.status === 'waiting' && card.id !== newest ? { ...card, status: 'cancelled' } : card);
 
 /** What the server chose, by type; null for all of the workspace. */
 const ids = ({ things }: Choice) => things && Object.fromEntries(things.map(({ type, items }) => [type, items.map((item) => item.id)]));
