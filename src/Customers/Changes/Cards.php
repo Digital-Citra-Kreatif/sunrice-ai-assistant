@@ -61,7 +61,7 @@ final readonly class Cards
 
             return Card::query()->create([
                 'id' => Str::random(40), 'conversation_id' => $chat->id, 'user_id' => $chat->user_id, 'workspace_id' => $chat->workspace_id, 'things' => $chat->things,
-                'tool' => $tool, 'arguments' => $arguments, 'fingerprint' => self::fingerprint($change), 'status' => Status::Waiting, 'expires_at' => now()->addMinutes(Card::MINUTES),
+                'tool' => $tool, 'arguments' => $arguments, 'fingerprint' => self::fingerprint($tool, $change), 'status' => Status::Waiting, 'expires_at' => now()->addMinutes(Card::MINUTES),
                 'shown' => ['question' => $change->question, 'workspace' => Workspace::query()->findOrFail($chat->workspace_id)->name, 'record' => self::title($tool, $change), 'id' => $change->record?->getKey(), 'values' => $change->values],
             ]);
         });
@@ -130,7 +130,7 @@ final readonly class Cards
             try {
                 $change = $this->calls->describe($chat->id, $card->tool, $card->arguments);
                 $change instanceof Change || throw new NotDone(Status::Refused, (string) $change->error);
-                self::fingerprint($change) === $card->fingerprint || throw new NotDone(Status::Changed);
+                self::fingerprint($card->tool, $change) === $card->fingerprint || throw new NotDone(Status::Changed);
                 $started = true;
                 $answer = $this->calls->run($chat->id, $card->tool, $card->arguments, confirmed: true);
             } catch (Refused $e) {
@@ -153,12 +153,16 @@ final readonly class Cards
         return (array) $record->newQueryWithoutScopes()->toBase()->where($record->getKeyName(), $id)->when($lock, fn (Query $query) => $query->lockForUpdate())->first();
     }
 
-    /** The whole record, and the values on the card. */
-    private static function fingerprint(Change $change): string
+    /**
+     * The whole record, and what the card says of it. The record was read a
+     * moment before its row is, so what the tool had of it goes over that:
+     * then a card about something older never fits the row it is compared with.
+     */
+    private static function fingerprint(string $tool, Change $change): string
     {
         $record = $change->record;
 
-        return hash('sha256', serialize([$record === null ? null : [$record::class, self::row($record, $record->getKey())], array_map(fn (array $value): array => [$value['old'], $value['new']], $change->values)]));
+        return hash('sha256', serialize([$record === null ? null : [$record::class, [...self::row($record, $record->getKey()), ...$record->getRawOriginal()]], $change->question, self::title($tool, $change), array_map(fn (array $value): array => [$value['old'], $value['new']], $change->values)]));
     }
 
     private static function title(string $tool, Change $change): ?string

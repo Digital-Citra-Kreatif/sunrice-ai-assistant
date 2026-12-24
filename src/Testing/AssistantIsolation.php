@@ -158,7 +158,7 @@ final class AssistantIsolation
         }
         foreach ($parts as $part) {
             foreach (['theirs' => 'another workspace', ...$chat->things === null ? [] : ['other' => 'the workspace that wasn\'t chosen']] as $side => $from) {
-                if ($side === 'other' && ! str_starts_with($part, 'id')) {
+                if ($side === 'other' && ! str_starts_with($part, 'an id of ')) {
                     continue; // The name and the workspace of what is ours.
                 }
                 [$one, $never] = array_map(fn (string $of): BridgeResult => $this->ask($chat, $tool, $fill([$part => $of]), $called), [$side, 'gone']);
@@ -196,7 +196,7 @@ final class AssistantIsolation
         if (($change instanceof Change) !== $runs) {
             $this->problems[] = "{$called}: ".($runs ? 'it can\'t say what it changes, though it does it: '.($change->error ?? '') : 'its card offers what it refuses once somebody confirms it.');
         }
-        foreach (array_filter($parts, fn (string $part): bool => str_starts_with($part, 'id')) as $part) {
+        foreach (array_filter($parts, fn (string $part): bool => str_starts_with($part, 'an id of ')) as $part) {
             $never = $describe([$part => 'gone']);
             foreach (['theirs', ...$chat->things === null ? [] : ['other']] as $side) {
                 if ($never instanceof Change || $describe([$part => $side]) != $never) {
@@ -218,10 +218,14 @@ final class AssistantIsolation
         DB::beginTransaction();
         $before = $this->rows('ours');
         app(ScopedCall::class)->run($chat->id, $tool->name(), $fill(['a name' => 'gone']), confirmed: true);
-        $changed = array_keys(array_filter($before, fn (array $row, string $key): bool => $row !== ($this->rows('ours')[$key] ?? null), ARRAY_FILTER_USE_BOTH));
+        $after = $this->rows('ours');
         DB::rollBack();
-        if (array_diff($changed, $change->record === null ? [] : [$change->record->getTable().' '.$change->record->getKey()]) !== []) {
-            $this->problems[] = "{$called}: it changes more than the record on its card.";
+        $changed = array_filter(array_keys($before + $after), fn (string $key): bool => ($before[$key] ?? null) !== ($after[$key] ?? null));
+        // One record: the one on the card, or the new one that it is about.
+        $table = (new ($tool::resource()::model()))->getTable();
+        $its = fn (string $key): bool => $change->record === null ? ! isset($before[$key]) && str_starts_with($key, "{$table} ") : $key === "{$table} {$change->record->getKey()}";
+        if (count($changed) > 1 || ! array_all($changed, $its)) {
+            $this->problems[] = "{$called}: it changes or adds more than the record on its card.";
         }
     }
 

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -216,6 +217,19 @@ it('writes nothing over what changed meanwhile, and says why', function (Closure
     'to what it would be' => fn ($test) => $test->shop->update(['name' => 'Store']),
     'something that the card doesn\'t show' => fn ($test) => DB::table('sites')->where('id', $test->shop->id)->update(['updated_at' => now()->addMinute()]),
 ]);
+
+it('writes nothing over what changed while the card was written', function (string $tool, array $arguments) {
+    // Right after the tool said what it would change, and before the card has it.
+    $once = false;
+    Event::listen(function (TransactionRolledBack $event) use (&$once): void {
+        $once || DB::table('sites')->where('id', $this->shop->id)->update(['name' => 'Theirs']);
+        $once = true;
+    });
+    $card = card($this->chat, $arguments + ['id' => $this->shop->id], $tool);
+    expect($card->shown['record'])->toBe('Shop')->and($once)->toBeTrue();
+
+    expect(($this->press)($card)->json('card.status'))->toBe('changed')->and(($this->sites)()[0])->toBe(['Theirs', $this->a->id, null]);
+})->with(['the trash' => ['trash_site', []], 'a new name' => ['rename_site', ['name' => 'Store']]]);
 
 it('saves nothing of a tool that fails, and never claims that it did', function (Closure $then, string $status) {
     $card = ($this->rename)();

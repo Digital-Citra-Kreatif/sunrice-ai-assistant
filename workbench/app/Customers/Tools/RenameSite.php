@@ -25,6 +25,9 @@ final class RenameSite extends CustomerTool implements DescribesChange
     /** @var (Closure(Site, string): Change)|null what a test lets it say instead */
     public static ?Closure $says = null;
 
+    /** @var (Closure(mixed): mixed)|null what a test lets it do with the id, before it looks for the site */
+    public static ?Closure $first = null;
+
     protected string $name = 'rename_site';
 
     public static function resource(): string
@@ -44,6 +47,7 @@ final class RenameSite extends CustomerTool implements DescribesChange
 
     public function describe(Request $request): Change
     {
+        self::$first === null || (self::$first)($request->get('id'));
         $site = $this->find($request->get('id'));
 
         $name = $this->values($request)['name'];
