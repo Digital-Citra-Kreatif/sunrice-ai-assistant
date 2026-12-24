@@ -270,7 +270,12 @@ return [
         // Of the staff's limits none holds for customers: these do. Messages a person can send in a minute.
         'per_minute' => 10,
         // Answers at the same time in the whole app. Each keeps a PHP worker busy, so leave some for the rest.
+        // With 1 there is one answer at a time for all customers together: enough to try it, not for real use.
         'at_once' => 5,
+        // Of those, the most for one person, and for all workspaces of one owner together.
+        // Both stay below at_once, whatever they say, so nobody can take the last place. Only with at_once 1 can they.
+        'at_once_per_person' => 2,
+        'at_once_per_owner' => 3,
         // Steps of one answer (at most 12), and tokens the model may write in each. A step starts only when the most it can cost is left.
         'max_steps' => 12,
         'max_tokens_per_step' => 2000,

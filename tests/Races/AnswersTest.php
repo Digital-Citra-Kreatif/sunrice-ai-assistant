@@ -9,13 +9,15 @@ use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\TextResponse;
 use Sunrice\AiAssistant\Customers\Chat\CustomerAgent;
 use Sunrice\AiAssistant\Customers\Conversation;
+use Sunrice\AiAssistant\Customers\WorkspaceSwitch;
 use Workbench\App\Customers\Tools\Careless;
 
 /* Whole answers at the same time, over the route. The provider is made up. */
 beforeEach(function () {
     // The cache is shared by the processes, as in an app with more than one.
     Schema::hasTable('cache') || (require __DIR__.'/../../vendor/orchestra/testbench-core/laravel/migrations/0001_01_01_000001_testbench_create_cache_table.php')->up();
-    config(['cache.default' => 'database', 'cache.stores.database.connection' => null, 'ai-assistant.customers.per_minute' => 100]);
+    config(['cache.default' => 'database', 'cache.stores.database.connection' => null, 'ai-assistant.customers.per_minute' => 100,
+        'ai-assistant.customers.at_once_per_person' => 20, 'ai-assistant.customers.at_once_per_owner' => 20]);
     Careless::$does = null;
     $this->a = workspaceWithAssistant();
     allow($this->a->owner, 'ai_credits', 1000);
@@ -55,12 +57,55 @@ it('gives one answer at a time in a chat', function () {
 
 it('gives no more answers at once than there are places', function () {
     config(['ai-assistant.customers.at_once' => 3]);
-    $chats = array_map(fn (): Conversation => conversation($this->a->owner, $this->a), range(1, 12));
+    $runs = [];
+    for ($i = 0; $i < 12; $i++) { // Each of another owner, so that only the places of the app count.
+        $workspace = workspaceWithAssistant("Owner {$i}", "Workspace {$i}");
+        allow($workspace->owner, 'ai_credits', 1000);
+        $chat = conversation($workspace->owner, $workspace);
+        $runs[] = fn (): string => $this->actingAs($workspace->owner, 'account') ? sendOne($chat) : '';
+    }
     answersOnceRefused(9);
 
-    $results = $this->race(array_map(fn (Conversation $chat): Closure => fn (): string => sendOne($chat), $chats));
+    $results = $this->race($runs);
 
     expect(array_count_values($results))->toEqual(['answered' => 3, 'busy' => 9])->and(DB::table('ai_customer_requests')->count())->toBe(3);
+});
+
+it('has an answer for the next owner, however many one person asks for', function () {
+    config(['ai-assistant.customers.at_once' => 3, 'ai-assistant.customers.at_once_per_person' => 2]);
+    $b = workspaceWithAssistant('Bob', 'Bakery');
+    allow($b->owner, 'ai_credits', 1000);
+    $chats = array_map(fn (): Conversation => conversation($this->a->owner, $this->a), range(1, 12));
+    $theirs = conversation($b->owner, $b);
+    answersOnceRefused(10);
+    $runs = array_map(fn (Conversation $chat): Closure => fn (): string => sendOne($chat), $chats);
+    $runs[] = function () use ($b, $theirs): string {
+        for ($i = 0; $i < 600 && DB::table('cache')->where('key', 'like', 'done:%')->count() < 10; $i++) { // Once the first two are at work.
+            usleep(20_000);
+        }
+
+        return $this->actingAs($b->owner, 'account') ? sendOne($theirs) : '';
+    };
+
+    $results = $this->race($runs);
+
+    expect(array_pop($results))->toBe('answered')->and(array_count_values($results))->toEqual(['answered' => 2, 'busy' => 10]);
+});
+
+it('has a place left when all members of one owner ask', function () {
+    config(['ai-assistant.customers.at_once' => 4, 'ai-assistant.customers.at_once_per_person' => 1, 'ai-assistant.customers.at_once_per_owner' => 3]);
+    WorkspaceSwitch::set($this->a->owner, $this->a->id, true, true);
+    $runs = [];
+    for ($i = 0; $i < 8; $i++) {
+        admit($member = person("Member {$i}"), $this->a);
+        $chat = conversation($member, $this->a);
+        $runs[] = fn (): string => $this->actingAs($member, 'account') ? sendOne($chat) : '';
+    }
+    answersOnceRefused(5);
+
+    expect(array_count_values($this->race($runs)))->toEqual(['answered' => 3, 'busy' => 5]);
+    $places = DB::table('cache_locks')->where('key', 'like', '%ai-customers:p%')->orWhere('key', 'like', '%ai-customers:owner%')->count();
+    expect($places)->toBe(0); // All of them given back.
 });
 
 it('counts the messages of a minute that come together', function () {

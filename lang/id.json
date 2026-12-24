@@ -71,6 +71,8 @@
     "That did not work.": "Permintaan tidak berhasil.",
     "Done": "Selesai",
     "An answer is still being written in this chat. Wait until it is done.": "Jawaban sebelumnya masih ditulis. Tunggu sampai selesai.",
+    "Your answers in other chats are still being written. Wait until one is done.": "Jawaban di chat Anda yang lain masih ditulis. Tunggu sampai salah satunya selesai.",
+    "Others on the plan of this workspace are getting answers right now. Try again in a minute.": "Pengguna lain di paket workspace ini sedang menerima jawaban. Coba lagi sebentar lagi.",
     "It is busy right now. Try again in a minute.": "Asisten sedang ramai dipakai. Coba lagi sebentar lagi.",
     "You are sending messages too fast. Wait a minute.": "Pesan terkirim terlalu cepat. Tunggu sebentar, lalu coba lagi.",
     "The assistant has done all it can this month. It is back on :date.": "Kuota asisten bulan ini sudah habis. Asisten aktif lagi pada :date.",

@@ -38,19 +38,19 @@ final readonly class AnswerController
 
     public function __invoke(Request $request, string $chat): Response
     {
+        $user = $request->user();
+        Turn::try((int) $user?->getAuthIdentifier());
         $values = $request->validate([
             'message' => ['required', 'string', 'max:8000'],
             'companies' => ['present', 'array', 'max:50'],
             'companies.*' => ['string', 'max:200'],
         ]);
-        $user = $request->user();
         $found = $this->chats->find($user, $chat) ?? abort(404);
         $why = $this->questions->ask($user, $found);
         $why === null || throw NotNow::refused($why);
         $chain = app(CustomerSettings::class)->chain();
         array_diff(Companies::behind($chain), $values['companies']) === []
             || throw new NotNow('notice', __('Who gets your messages has changed. Read it, and send your message again.'));
-        Turn::count($found->user_id);
         $turn = Turn::begin($found);
         try {
             $found->touch(); // The cleanup looks at the last message.
