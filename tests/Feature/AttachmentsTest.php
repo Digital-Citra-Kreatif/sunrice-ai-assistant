@@ -315,16 +315,20 @@ it('saves an attachment into the media library, in an "AI uploads" folder, only 
     expect((new SaveAttachment)->availableTo(admin('ai-assistant.use', 'ai-assistant.edit.content')))->toBeFalse();
 });
 
-it('prunes attachments with the log, and files never sent after a day', function () {
+it('deletes files never sent after a day, and keeps those of a chat with the chat', function () {
     admin('ai-assistant.use');
-    $old = Attachment::query()->findOrFail(upload(UploadedFile::fake()->createWithContent('a.txt', 'a'))->json('id'));
-    $old->forceFill(['conversation_id' => (string) Str::uuid(), 'created_at' => now()->subDays(100)])->save();
-    $unsent = Attachment::query()->findOrFail(upload(UploadedFile::fake()->createWithContent('b.txt', 'b'))->json('id'));
-    $unsent->forceFill(['created_at' => now()->subDays(2)])->save();
-    $kept = Attachment::query()->findOrFail(upload(UploadedFile::fake()->createWithContent('c.txt', 'c'))->json('id'));
+    $file = function (string $name, array $set): Attachment {
+        $attachment = Attachment::query()->findOrFail(upload(UploadedFile::fake()->createWithContent($name, $name))->json('id'));
+        $attachment->forceFill($set)->save();
+
+        return $attachment;
+    };
+    $inChat = $file('a.txt', ['conversation_id' => (string) Str::uuid(), 'created_at' => now()->subYears(2)]);
+    $unsent = $file('b.txt', ['created_at' => now()->subDays(2)]);
+    $new = $file('c.txt', []);
 
     $this->artisan('ai-assistant:prune')->assertSuccessful();
 
-    expect(Attachment::query()->pluck('id')->all())->toBe([$kept->id]);
-    Storage::disk('local')->assertMissing($old->path);
+    expect(Attachment::query()->pluck('id')->all())->toEqualCanonicalizing([$inChat->id, $new->id]);
+    Storage::disk('local')->assertExists($inChat->path)->assertMissing($unsent->path);
 });
