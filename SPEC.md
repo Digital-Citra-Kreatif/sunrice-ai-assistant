@@ -1,0 +1,346 @@
+# AI assistant for customers: specification
+For `sunrice/ai-assistant` (this repository) in an app that is multi-tenant with `sunrice/saas`. [PLAN.md](PLAN.md) says in what order it is built.
+Line numbers of `src/…` are those of 0.1.0.
+
+`saas:` and `admin:` are the packages `sunrice/saas` (commit 17c6517, plus the later commit with public extension points) and `sunrice/admin` 0.8.26.
+"Tried" means: tried in a throwaway copy that is deleted again. "Read" means: only read in the code.
+
+## 1. In short
+- One package, two sides. The staff assistant stays as it is. A second plugin gives the customer panel an assistant of its own.
+- A conversation belongs to one person and one workspace, and if they like to chosen things in it (sites, or any other entity type of the app). That scope never changes. Another scope is a new conversation.
+- The boundary is in the code of `sunrice/saas`, where roles are read. It is asked again at each tool call. The prompt plays no part in it.
+- The assistant only gets tools that extend `CustomerTool`. It reads first. A change needs a card that the person confirms.
+- Everything is off until staff turn it on, the plan includes it, and the owner of the workspace turns it on.
+- Staff see use and cost. They don't see the text.
+- `sunrice/saas` gets two small public additions that say nothing about AI: a way to narrow a call to one workspace, and a monthly amount in a plan.
+
+## 2. What there was in 0.1.0
+| Question | Answer |
+|---|---|
+| Which tools does it take? | All staff tools, plus those of the current panel (`src/Tools/McpRegistry.php:22`). Each asks for staff permissions, so they are of no use to customers |
+| Can it end up in the customer panel by accident? | No. The panel refuses `permissions()` (`admin:src/Panel.php:1364`). Tried |
+| Does it need Commerce and CMS? | Yes, in `composer.json` and in `src/AiAssistantPlugin.php:41` |
+| Where is it switched on and off? | In `.env` only (`config/ai-assistant.php:12`) |
+| Whom do the limits count? | Each member of staff per day, and the whole app per month (`src/Limits/UsageLimiter.php:66`). They are no exact amounts, as the README says. Customers need an amount for each owner |
+| Who reads the texts? | Staff with the log permission (`src/Http/Controllers/LogController.php:28`). For customers that must be different |
+| Is `CustomerTool` of saas a safe base? | Yes, for tools that use `records()` and `find()`. A tool can go around them (section 5.4) |
+| Is `Customer\Reach` of saas the place to narrow a conversation? | **No.** See below |
+
+Narrowing only in `Reach` was tried, for a person in workspaces A and B with a conversation in A:
+
+- A tool could still **create** a record in B. Writes ask `Access::role()` and never `Reach` (`saas:src/Limits/Places.php:94`).
+- "The newest 5" gave nothing, since the 5 newest were in B and were removed after the query.
+- The list took 33 queries instead of 3, and chosen sites had no effect.
+
+Three things the customer side has to do differently from the start:
+
+- **Staff who use the panel as a customer** must not read that customer's conversations. The panel sees them as the customer (`admin:src/Users/Impersonation.php`). Section 9 says how.
+- **Staff and customers share one table of users**, so conversations need to know which side they belong to.
+- **Texts of customers have an end.** Old messages are deleted too (section 9).
+
+## 3. How the customer side fits in
+### 3.1 Three plugins in one package
+| Plugin | Panel | Needs | What it is |
+|---|---|---|---|
+| `AiAssistantPlugin`, id `ai-assistant` (exists) | default | CMS, Commerce | The staff assistant. Unchanged |
+| `CustomerAssistantPlugin`, id `ai-customers` (new) | customer | saas | The chat, and the switches of a workspace |
+| `CustomerAssistantStaffPlugin`, id `ai-customers-staff` (new) | default | saas | Settings for customers, use and cost |
+
+The app writes this once:
+
+```php
+return AiCustomers::staff($panel->path('admin'));             // staff panel
+$panel->aiAccess()->tools(ListSites::class, RenameSite::class) // customer panel, as today
+    ->plugin(CustomerAssistantPlugin::make()->about('your websites and their domains'));
+```
+
+`AiCustomers::staff()` adds its plugin only in multi-tenant, as `Saas::staff()` does (`saas:src/Saas.php:45`). The assistant uses the tools the customer panel already has. A tool can be left out of the chat by name. `aiAccess()` also lets customers connect AI programs of their own to these tools. That exists today, and the switches here don't change it.
+
+### 3.2 Composer
+- `sunrice/cms` and `sunrice/commerce` move from `require` to `suggest` and `require-dev`, with a `conflict` for versions that are too old. `sunrice/saas` is in `suggest` too.
+- A plugin whose package is missing stops with one clear sentence that names the package and the command.
+- `extra.laravel.sunrice-plugins` makes the installer add the staff plugin (`admin:src/Actions/Install/AddPanelPlugins.php`). In an app without a store that would stop the app. The entry goes, and the README gives the line to add.
+
+### 3.3 Existing stores
+- Same plugin, tables, routes, permissions, config keys and settings. The new tables stay empty. Without `sunrice/saas`, nothing of the customer side is registered.
+- **One exception, for the release notes.** A store that never required Commerce or CMS itself, and has them only through this package, would lose them. So this comes out as 0.2.0. A store on `^0.1` doesn't get it by itself, and the first line of the upgrade notes is `composer require sunrice/cms sunrice/commerce`. For all others there is no step.
+
+### 3.4 Other ways, and why not
+| Way | Why not |
+|---|---|
+| One plugin for both panels | The customer panel refuses its permissions, and the staff tools are always in it |
+| Let staff tools serve customers | They ask for staff permissions and know no workspace. One mistake opens everything |
+| A separate package for customers | The chat, streaming, providers and files would be copied, or need a third package. It can still be split later |
+| Build it into `sunrice/saas` | Every multi-tenant app would carry it. The owner wants it optional |
+| Filter the answers of tools afterwards | Text in a record can hide anything. Writes have happened by then |
+| Tell the model its boundary | A prompt is no boundary |
+| A global scope on the models | It changes the whole app, and `DB::table` ignores it |
+
+## 4. Who may do what
+"Owner" is the owner of the workspace. "Admin" and "member" are the other roles in it (`saas:src/Workspaces/Role.php`).
+
+| | Staff with the settings permission | Staff with the use permission | Owner | Admin, member | Removed, stranger |
+|---|---|---|---|---|---|
+| Turn it on for the app, choose models, set the ceiling | yes | no | no | no | no |
+| Put it in a plan, or give it to one customer | with the saas permissions for that | no | no | no | no |
+| Turn it on for a workspace | no | no | yes | no | no |
+| Let others in the workspace use it | no | no | yes | no | no |
+| Chat | no | no | when on | when on for others too | no |
+| Read a conversation | no | no | only their own | only their own | no |
+| See a record through it | no | no | what their role sees | what their role sees | no |
+| Confirm a change | no | no | their own card | their own card, if their role may do it | no |
+| Delete a conversation | no | no | their own | their own | no |
+| See use and cost | no | everyone's, in numbers | their workspaces, and per person | their own | no |
+| Read text, as staff signed in as the customer | no | no | – | – | – |
+
+Whether someone may chat now, all of these have to be yes, asked at each message and before each step of an answer:
+
+1. `AI_ASSISTANT_ENABLED` isn't false.
+2. The staff switch for customers is on, and a model is chosen.
+3. The owner's plan has the feature `ai_assistant`.
+4. The switch of the workspace is on, and was turned on by its owner of now.
+5. The person is the owner, or the switch for others is on.
+6. The person has a role in the workspace, and it is active.
+7. All chosen things are there and visible to them.
+8. Nobody is using the panel as someone else.
+
+## 5. The boundary
+### 5.1 The rule
+What a tool reaches = what the person may do **now** ∩ the workspace of the conversation ∩ the things chosen for it.
+
+- With no things chosen, it is the whole workspace, as far as the role goes.
+- With sites chosen, only those sites are there. Other entity types are not there at all. Nothing can be created, since a new thing was not chosen.
+- What isn't in the scope is "Not found.", as for a stranger. So the answer doesn't give away that it exists.
+
+### 5.2 The one place
+A new public method in `sunrice/saas`:
+
+```php
+Saas::only($workspace, ['sites' => [12, 15]], fn () => app(ListSites::class)->handle($request));
+```
+
+It can only narrow, never widen. One inside another gives what both allow. It ends when the closure ends, also after an error. It knows nothing of AI, and could later serve an access token for one workspace, which saas SPEC 14 left out.
+
+It is enforced in **`saas:src/Workspaces/Access.php`**, in `workspaces()` (line 62) and `role()` (line 134). All reads pass the first and all writes the second:
+
+```
+tool → records(), find() → CustomerResource::query()  → accessibleTo() → Access::workspaces()  ← narrowed
+     → can()             → Reach                      → accessibleTo() → Access::workspaces()  ← narrowed
+     → create, update    → Places                     → Access::lock() → Access::role()        ← narrowed
+```
+
+The chosen things are asked in four more lines: `saas:src/BelongsToWorkspace.php:78` and `:90`, `saas:src/CustomerResource.php:151`, and `saas:src/Entity.php:46` for creating. The memory of `Reach` for one request (`saas:src/Customer/Reach.php:34`) gets the scope in its key.
+
+**Tried:** seven changed lines and one small class. The newest 5 were right, with 3 queries. With one site chosen only that one came. Finding in B and creating in B gave "Not found.". Creating in A worked. After the closure everything was as before. The existing tests of tools, isolation, resources and roles passed with it: 151 tests, 14,142 assertions.
+
+The assistant calls a tool in one place only, a class `ScopedCall`. That class loads the conversation, asks the eight questions of section 4, and then runs the tool in `Saas::only()`. No other class may call `handle()`, and a test checks that.
+
+### 5.3 During an answer
+An answer can take a minute. The role is not kept from its start: each call asks anew, because `Reach` remembers only in GET requests and the chat is a POST.
+
+**Tried:** a member was removed halfway through a streamed answer. The first call gave the site. The same call after the removal gave an empty list. The panel was still the customer panel.
+
+What was read before the removal may already be on the screen or at the provider. That can't be taken back.
+
+### 5.4 What a tool of an app can do wrong
+| Mistake | What stops it |
+|---|---|
+| Extends `Tool` and not `CustomerTool` | Refused at start (exists, `saas:src/Customer/CustomerPlugin.php:104`) |
+| Deletes for good | Refused at start (exists) |
+| Says "read only" and writes | Its transaction is undone (exists, `saas:src/CustomerTool.php:102`) |
+| Starts from the model: `Site::find($id)` | Nothing at start. New guard, tried: during a call, a record of an entity type that is loaded from outside the scope ends the call with an error |
+| `count()`, `pluck()`, `toBase()`, `DB::table()` | The guard **doesn't see these. Tried.** Only the isolation test finds them, if it covers that argument |
+| An `exists` or `unique` rule without the workspace | Gives away that a name or id exists. Only the isolation test |
+| A model with customer data that isn't an entity | The guard doesn't know it. Its resource must use `within()` (`saas:src/CustomerResource.php:174`). Isolation test |
+| Starts a job, a mail or a web request while it only reads | Not undone. Documentation, and `DB::afterCommit()` |
+| Answers with too much, such as a secret column | Only what `run()` returns goes out. The answer is clipped. Review |
+| Puts text of a customer in an error | The assistant reports the class of an error and never its message |
+
+The guard gave no false alarm with the four example tools of saas. In production it ends the call and reports the name of the tool. It is a net, not the boundary.
+
+**So this stays true and has to be written in the docs:** a tool is code of the app, and code that asks the database directly can read everything. The boundary holds for tools that use `records()`, `find()` and `workspaces()`. For the rest there is the test.
+
+### 5.5 The test for apps
+`Isolation::panel()` tries strangers, over the HTTP address of the tools (`saas:src/Testing/PanelIsolation.php:599`). It doesn't try the case that matters here: **the same person in two workspaces, with the conversation in one.** This package adds `AssistantIsolation::check()`, one line in a test of the app. It calls each tool of the chat with ids and names from B, in each argument, and fails when anything of B comes back or changes. An argument that it can't fill must be named, as `Isolation::panel()` does.
+
+The routes of the chat have tests in this package. Until saas knows that, the app gives `covered: ['ai-customers.*']` to `Isolation::panel()`.
+
+## 6. On and off
+| Switch | Who | Where | Default |
+|---|---|---|---|
+| `AI_ASSISTANT_ENABLED` | who deploys | `.env` | on. Off beats all others |
+| Assistant for customers | staff | Settings → AI for customers | off |
+| Models customers get | staff | same page | none. Without one the switch stays off |
+| Ceiling for the app per month | staff | same page | must be filled in. There is no "unlimited" |
+| Feature `ai_assistant` and the monthly amount | staff | Plans and Access, in saas | not included, 0 |
+| Assistant in this workspace | owner | page of the workspace | off |
+| Others may use it | owner | same | off |
+| Staff assistant | staff | Settings → AI assistant | on |
+
+- **Off stops new use at once** and takes nothing away. Conversations can still be read, as in saas SPEC 10.
+- The settings are a page without open fields, so an AI agent of staff can't change them (`admin:src/Panel.php:855`).
+- The staff switch of the staff assistant is simple: one setting that starts as "on". If the config says off, it is off. So nothing changes in an existing store.
+- The switch of a workspace keeps **who** turned it on. After a transfer that isn't the owner any more, so it counts as off until the new owner agrees. No event of saas is needed.
+- The models are chosen by label. The page names the companies behind each, fallbacks included. A fallback can be another company than the first (`config/ai-assistant.php:66`).
+- The model of the default config is a free one. Free models may keep what they get. It is never chosen for customers by itself, and the page says so.
+
+## 7. Plan and monthly amount
+### 7.1 What a plan says
+- The feature `ai_assistant`, with `Saas::feature()`. This exists.
+- An amount `ai_credits`: so many credits a month. This is missing. A plan knows numbers only for workspaces and entities, and for features only yes and no (`saas:src/Limits/Allowance.php:101`).
+- New and general in saas: `Saas::amount('ai_credits', 'AI credits', used: …)`. The package that uses an amount says how much is used. saas shows it on plans, on the page of a customer and under usage. An amount that nobody set is 0, not 1.
+
+**A credit** is a fixed weight of tokens for each model, set in the config: by default 1 credit for 1,000 tokens in, and 4 for 1,000 out. A customer never sees tokens. The costs in money are for staff only, from a price per model in the config. The column for it exists and nothing fills it (`database/migrations/2026_12_10_000002_…`).
+
+**A month** is a calendar month in the time zone of the app. It is charged to who owns the workspace when a step starts. After a transfer the new owner pays for new use, and what was used stays with the old one. When a plan gets smaller, the new amount counts at once, and what was used stays used.
+
+### 7.2 Two requests at once
+Before each step of an answer the most it can cost is **held**: the estimated tokens in, plus the maximum out. Afterwards the hold becomes what was really used. A hold takes a short transaction that locks two rows, always first that of the owner and then that of the app. Both rows are made beforehand, in a statement of their own. No lock is kept while the provider answers.
+
+**Tried** on MariaDB, 24 processes at once, five times, an amount of 1,000 and a ceiling of 5,000:
+
+| | Highest for one owner | Highest for the app |
+|---|---|---|
+| Check, then write | 1,200 to 1,900 | – |
+| Hold, then settle | 990 | 4,950 |
+
+There were no deadlocks. A first version that made the row inside the locking transaction had hundreds, so that detail matters.
+
+| Exact | Not exact |
+|---|---|
+| Used + held never passes the amount or the ceiling at the moment of a hold | Tokens in are estimated. A step can cost more than its hold, by the error of that estimate |
+| Two requests never get the same last credits | The provider counts. Its bill can differ |
+| An answer stops before a step that no longer fits | If the connection breaks, the use may never arrive. The hold then counts as used after 15 minutes, which is rather too much than too little |
+
+When a step did cost more, the difference is written as used and shown to staff, and it lowers what is left. So it can go over by a little, but not unnoticed. The staff page shows how often that happened.
+
+Also: one answer at a time for each conversation, a limit of messages per minute for each person counted in one atomic step, and a limit of answers at once for the app. Each answer keeps one PHP worker busy, and customers must not take all of them.
+
+## 8. Changes
+1. The model asks for a change. **Nothing runs.** The server writes a card in the table `ai_customer_confirmations` and stops the answer.
+2. The card has the person, conversation, workspace, chosen things, tool, exact values, a fingerprint of the record as it is now, and 30 minutes to live. Its id is random.
+3. The text of the card comes from the server: the name of the tool, the record, the workspace, and old → new for each value. The words of the model stay outside the card.
+4. The person presses Confirm. One update takes the card from "waiting" to "running", so a double click runs once.
+5. The **server** runs the kept values. The model isn't asked again and can't change them. The eight questions, the scope and the role are asked again.
+6. If the record has changed since, nothing happens and the card says so. Between this look and the write there is a moment of milliseconds, as with two people who save the same form.
+7. The result goes to the conversation and to the activity log, with source AI. The log says who, not the text of the chat.
+
+The confirmation of the staff assistant (`src/Tools/ConfirmationGate.php`) isn't used for this. It knows no workspace, and after it the model repeats the call.
+
+- A tool that changes something is offered only when it can describe its change (a small interface of this package). Without that it isn't in the chat, and the app is told at start.
+- **Nothing is deleted for good.** Such tools are refused at start. Moving to the trash is possible where a type has a trash, with a card. Restoring is done on the page of the thing.
+- **No undo in the first version.** The undo of the staff assistant asks for staff permissions and knows no workspace, so it must not be offered. The customer can change the value back.
+- Never in the chat: members, transfer, plans, invoices, the switches of the assistant.
+
+## 9. Conversations, files and logs
+New tables: `ai_customer_conversations` (person, workspace, chosen things), `ai_customer_requests` (numbers only), `ai_customer_confirmations`, `ai_customer_usage`, `ai_customer_workspaces` (switches). The messages stay in the tables of `laravel/ai`, with a kind of participant of its own, so staff and customer chats never mix.
+
+| | Who sees it |
+|---|---|
+| Conversation, its cards and files | Only who wrote it, while they have access to the workspace and all chosen things |
+| Use of the workspace | Its owner: credits, per person and month. No titles, no text |
+| Request log | Staff: when, owner, workspace, model, credits, cost, how it ended. No text, IP address or browser |
+| Activity log | Staff, as for any change by a customer |
+
+Staff who use the panel as a customer get a page that says conversations are private. All routes of the assistant refuse them. Someone who can read the database can read the text: that isn't prevented, and we don't claim it.
+
+| What happens | Conversations | New use |
+|---|---|---|
+| Removed from the workspace, or leaves | Gone from the next request, for them and all others. The text is deleted after 30 days; until then it returns if they do | none |
+| A chosen thing is deleted, moved or no longer visible | The same | none |
+| Role changes | Stay. Calls follow the new role | as the role |
+| Transfer | Everyone keeps their own | off until the new owner agrees |
+| Workspace deleted | Text and files deleted by the next daily cleanup | none |
+| Workspace inactive | Can be read | none |
+| Plan over, amount used up, any switch off | Can be read and deleted | none |
+| Account locked | Can't sign in. Kept | none |
+| Account anonymized or deleted | Text, files and cards deleted. Numbers stay, without the person | none |
+| Back to single tenant | Nothing is registered. Data stays, and the daily cleanup goes on | none |
+| 90 days old (setting) | Text and files deleted. Numbers stay 24 months, for invoices | – |
+
+A customer can delete a conversation at any time. This is really deleted, as it is their own text and no record of the app. The cleanup runs in every mode.
+
+**Files** come in a later step. They are private, per person and workspace, on a private disk. Pictures are drawn again and a PDF is only ever a download (`saas:src/Support/PrivateFiles.php`). They open only while the conversation does.
+
+## 10. Hostile text
+Everything in a record, file or name can be an order to the model, written by another member or a visitor of a site. We take it as given that the model will sometimes obey. What it can then do:
+
+| It tries to | What happens |
+|---|---|
+| Read another workspace, or a site that wasn't chosen | Not found. The scope isn't in its hands |
+| Change something | A card, which shows the real values |
+| Make the card look harmless | The card is made by the server. Names are plain text, on one line, clipped, without hidden characters |
+| Send data out through a picture | Pictures from other addresses aren't drawn, whatever the security headers say |
+| Send data out through a link | A link shows its full address and asks before it opens |
+| Use up the amount | At most 12 steps for each answer, the hold, and the amount |
+| Carry an order into a later chat | Within the conversation it can. It never reaches another one |
+
+**What remains:** a hostile text can make the assistant say something false, or show a wrong link. The chat says that answers can be wrong.
+
+The check of the subject for the staff isn't used: it is made for a store. The instructions for customers are short, and the app gives the subject.
+
+## 11. What leaves the app
+| Sent to the AI provider | Not sent |
+|---|---|
+| The message and the last 20 of the conversation | Name, email, phone and IP address of the person, unless they are in a message or record |
+| What tools return: names and details of records | Records nobody asked for |
+| Text or pictures of files added to the chat | Passwords and keys: tools must not return them |
+| Name of the workspace, names of tools | Members, plan, invoices |
+
+The owner reads this before turning it on. Each person reads a short form before their first message. Both name the companies from the chosen model and its fallbacks. When staff choose another company, the notice comes again.
+
+Text for the privacy page of the app is in the docs. Whether an agreement with the provider is needed, and in which country it works, the operator has to decide. The software can't.
+
+## 12. Screens
+The same chat as staff have: same components, look, dark mode. What changes:
+
+- Above the messages: `Acme · 2 sites`. A tap shows the list. "New chat" asks for the workspace, and "All" or chosen things. With one workspace it isn't asked.
+- On a phone: the list of chats is a drawer, the field stays above the keyboard, cards are as wide as the screen with two large buttons.
+- Routes come from the panel. Two places have fixed names of the default panel today (`ConversationController.php:58`, `src/Attachments/Attachment.php:77`).
+- All text goes through translation. This package has no language file yet; it gets `lang/id.json`.
+
+| English | Indonesian |
+|---|---|
+| Ask about your sites | Tanya apa saja soal situs Anda |
+| This chat can only see: Acme, 2 sites | Chat ini hanya bisa melihat: Acme, 2 situs |
+| To use other sites, start a new chat. | Untuk situs lain, mulai chat baru. |
+| Rename this site? | Ganti nama situs ini? |
+| Nothing has changed yet. | Belum ada yang berubah. |
+| Confirm · Cancel | Konfirmasi · Batal |
+| This was changed in the meantime. Ask again. | Datanya baru saja berubah. Coba minta lagi. |
+| You used all AI credits for this month. You get new ones on 1 January. | Kredit AI bulan ini sudah habis. Kredit baru tersedia 1 Januari. |
+| 120 of 500 credits used | 120 dari 500 kredit terpakai |
+| The assistant is off in this workspace. Ask the owner. | Asisten nonaktif di workspace ini. Hubungi pemiliknya. |
+| The assistant is off for now. You can still read your chats. | Asisten sedang nonaktif. Chat lama tetap bisa dibaca. |
+| Your messages and the data needed to answer go to :companies. Don't share passwords. | Pesan Anda dan data untuk menjawabnya dikirim ke :companies. Jangan bagikan kata sandi. |
+| Only you can read this chat. | Hanya Anda yang bisa membaca chat ini. |
+| Answers can be wrong. Check what matters. | Jawaban AI bisa keliru. Cek lagi hal yang penting. |
+| Let members use the assistant | Izinkan anggota memakai asisten |
+
+"Only you can read this chat" is about the app. The privacy page says that whoever runs the database could.
+
+## 13. What exists, what is missing, the smallest change
+| Need | Exists | Missing | Smallest change |
+|---|---|---|---|
+| Rights at each call | `saas:src/CustomerTool.php:84` | – | – |
+| One workspace, chosen things | – | all | `Saas::only()`: one class, seven lines |
+| Tools that go around it | start check, `Isolation::panel()` | same person in two workspaces | Guard, and `AssistantIsolation::check()` |
+| Yes or no in a plan | `saas:src/Saas.php:80` | – | – |
+| Monthly amount | – | all | `Saas::amount()`. Touches Allowance, plans, access, usage |
+| Limits | `src/Limits/UsageLimiter.php:20` | per owner, exact | New `CreditLedger`. The old one stays for staff |
+| Chat and streaming | `ChatController.php`, `src/Agent/FailoverStream.php` | parts without a store | New controller. Share the stream and the models |
+| Instructions | `src/Agent/Instructions.php:11` (store) | for customers | New, short class |
+| Settings page | `admin:src/Panel.php:809`, `:855` | – | Use it |
+| Confirmation | `src/Tools/ConfirmationGate.php` (staff) | workspace, conversation, one run | New table and class |
+| Clean up at anonymizing | event `Anonymized` of Sunrice Account | listener | One listener |
+| Start without a store | – | CMS and Commerce are required | `composer.json`, a clear error |
+| Indonesian | – | language file | `lang/id.json` |
+
+## 14. Not in the first version
+Files, undo, voice, chats shared in a workspace, staff reading a chat with consent, buying extra credits, own keys of customers, scheduled tasks, several workspaces in one chat.
+
+## 15. Not proven
+- `Saas::amount()` and the describing of a change were designed and not tried.
+- The hold was tried with a small script and not inside an answer of `laravel/ai`. Its middleware for each step is there; that it can stop an answer cleanly was only read.
+- How far the estimate of tokens is off, for Indonesian too, is not measured. That needs a real provider.
+- Nothing was sent to a real provider.

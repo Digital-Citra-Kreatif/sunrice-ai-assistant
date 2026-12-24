@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**Before you update from 0.1:** if your `composer.json` doesn't name the CMS and Commerce, run `composer require sunrice/cms sunrice/commerce` first. This package no longer brings them, and Composer would remove them. All other stores have nothing to do: chats, log, usage, files, Undo, permissions and settings stay as they are, and there is no new migration.
+
+- The CMS and Commerce are no longer required, so an app without a store can install the package. `AiAssistantPlugin` still needs both, and says which one is missing and how to install it.
+- **Settings → AI assistant** switches the assistant on and off for staff. It is on by default, and has a permission of its own. `AI_ASSISTANT_ENABLED=false` still wins.
+- When the assistant is off, the chat says so without the name of a setting in `.env`, and links to Settings for those who may turn it on.
+- `sunrice:install` no longer adds the plugin by itself: add `->plugin(AiAssistantPlugin::make())` as the README says.
+- [SPEC.md](SPEC.md) and [PLAN.md](PLAN.md) describe an assistant for the customers of a multi-tenant app. It isn't built yet.
+
 ## 0.1.0 (2026-12-19)
 
 - Introduce the Sunrice Commerce admin assistant with streaming replies, provider fallbacks, permission checks, change history and Undo for supported edits.

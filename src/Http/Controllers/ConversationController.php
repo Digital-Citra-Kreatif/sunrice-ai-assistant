@@ -21,6 +21,7 @@ use Sunrice\AiAssistant\Guard\Redactor;
 use Sunrice\AiAssistant\Limits\UsageLimiter;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Permissions;
+use Sunrice\AiAssistant\Settings\AssistantSettings;
 use Sunrice\AiAssistant\Tools\ConfirmationGate;
 use Sunrice\AiAssistant\Tools\ToolRegistry;
 
@@ -37,7 +38,8 @@ final class ConversationController
         }
 
         return Inertia::render('AiAssistant/Chat', [
-            'enabled' => (bool) config('ai-assistant.enabled', true),
+            'enabled' => AssistantSettings::isOn(),
+            'settingsUrl' => AssistantSettings::isAllowed() && $user->can(Permissions::SWITCH) ? route('sunrice.admin.settings.edit', AssistantSettings::key(), false) : null,
             'tiers' => $chain->options(),
             'defaultTier' => $chain->defaultTier(),
             'hasProvider' => $chain->chain() !== [],

@@ -5,3 +5,5 @@
 /phpstan.neon export-ignore
 /pint.json export-ignore
 /testbench.yaml export-ignore
+/SPEC.md export-ignore
+/PLAN.md export-ignore

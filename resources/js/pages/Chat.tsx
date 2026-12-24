@@ -20,6 +20,7 @@ type Message = UIMessage<Metadata>;
 
 type Props = {
     enabled: boolean;
+    settingsUrl: string | null;
     tiers: Tier[];
     defaultTier: string;
     hasProvider: boolean;
@@ -143,7 +144,7 @@ function UsageFooter({ usage }: { usage: Usage }) {
 
 type PaneProps = Props & { tier: string; onTier: (key: string) => void; onSaved: () => void };
 
-function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, hasProvider, attachments, areas, showToolCalls }: PaneProps) {
+function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, settingsUrl, hasProvider, attachments, areas, showToolCalls }: PaneProps) {
     const idRef = useRef<string | null>(conversation?.id ?? null);
     const tierRef = useRef(tier);
     tierRef.current = tier;
@@ -290,7 +291,12 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, h
                 <div className="aia:mx-auto aia:max-w-3xl">
                     {disabled && (
                         <p className="aia:mb-2 aia:rounded-md aia:bg-muted aia:px-3 aia:py-2 aia:text-sm aia:text-muted-foreground">
-                            {!enabled ? t('The assistant is switched off (AI_ASSISTANT_ENABLED).') : t('No AI provider is set up yet: add OPENROUTER_API_KEY (or another provider\'s key) to .env.')}
+                            {!enabled ? (
+                                <>
+                                    {t('The AI assistant is off. You can still read your chats.')}
+                                    {settingsUrl && <>{' '}<Link href={settingsUrl} className="aia:underline aia:underline-offset-4">{t('Turn it on in Settings')}</Link></>}
+                                </>
+                            ) : t('No AI provider is set up yet: add OPENROUTER_API_KEY (or another provider\'s key) to .env.')}
                         </p>
                     )}
                     <div className="aia:rounded-xl aia:border aia:border-input aia:bg-background aia:shadow-card aia:transition-shadow aia:focus-within:border-ring aia:focus-within:ring-4 aia:focus-within:ring-ring-glow"
