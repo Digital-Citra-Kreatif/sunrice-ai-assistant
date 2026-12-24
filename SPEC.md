@@ -49,7 +49,7 @@ Three things the customer side has to do differently from the start:
 The app writes this once:
 
 ```php
-return AiCustomers::staff($panel->path('admin'));             // staff panel
+return AiCustomers::staff(Saas::staff($panel->path('admin')));  // staff panel
 $panel->aiAccess()->tools(ListSites::class, RenameSite::class) // customer panel, as today
     ->plugin(CustomerAssistantPlugin::make()->about('your websites and their domains'));
 ```
@@ -170,7 +170,8 @@ The routes of the chat have tests in this package. Until saas knows that, the ap
 |---|---|---|---|
 | `AI_ASSISTANT_ENABLED` | who deploys | `.env` | on. Off beats all others |
 | Assistant for customers | staff | Settings → AI for customers | off |
-| Models customers get | staff | same page | none. Without one the switch stays off |
+| Model customers get: one of the tiers in the config, with its fallbacks | staff | same page | none. Without one the switch stays off, and when it is taken out of the config it is off again: no other one takes its place |
+| Days a chat is kept after its last message | staff | same page | 90 is filled in, and can be emptied to keep them |
 | Ceiling for the app per month | staff | same page | must be filled in. There is no "unlimited" |
 | Feature `ai_assistant` and the monthly amount | staff | Plans and Access, in saas | not included, 0 |
 | Assistant in this workspace | owner | page of the workspace | off |
@@ -180,7 +181,9 @@ The routes of the chat have tests in this package. Until saas knows that, the ap
 - **Off stops new use at once** and takes nothing away. Conversations can still be read, as in saas SPEC 10.
 - The settings are a page without open fields, so an AI agent of staff can't change them (`admin:src/Panel.php:855`).
 - The staff switch of the staff assistant is simple: one setting that starts as "on". If the config says off, it is off. So nothing changes in an existing store.
-- The switch of a workspace keeps **who** turned it on. After a transfer that isn't the owner any more, so it counts as off until the new owner agrees. No event of saas is needed.
+- The switch of a workspace keeps **who** turned it on. After a transfer that isn't the owner any more, so it counts as off until the new owner agrees. No event of saas is needed. The daily cleanup removes the old switch, so it is also off when the workspace goes back later. When it goes back on the same day, the first owner's own yes counts again.
+- Its permission is one that only the super admin has at first, as with the settings of saas.
+- Turning a workspace on asks for the staff switch and the plan. Turning it off asks for nothing.
 - The models are chosen by label. The page names the companies behind each, fallbacks included. A fallback can be another company than the first (`config/ai-assistant.php:66`).
 - The model of the default config is a free one. Free models may keep what they get. It is never chosen for customers by itself, and the page says so.
 
@@ -256,7 +259,7 @@ Staff who use the panel as a customer get a page that says conversations are pri
 | Account locked | Can't sign in. Kept | none |
 | Account anonymized or deleted | Text, files and cards deleted. Numbers stay, without the person | none |
 | Back to single tenant | Nothing is registered. Data stays, and the daily cleanup goes on | none |
-| 90 days old (setting) | Text and files deleted. Numbers stay 24 months, for invoices | – |
+| 90 days without a message (setting) | Text and files deleted. Numbers stay 24 months, for invoices | – |
 
 A customer can delete a conversation at any time. This is really deleted, as it is their own text and no record of the app. The cleanup runs in every mode.
 
@@ -297,7 +300,7 @@ The same chat as staff have: same components, look, dark mode. What changes:
 - Above the messages: `Acme · 2 sites`. A tap shows the list. "New chat" asks for the workspace, and "All" or chosen things. With one workspace it isn't asked.
 - On a phone: the list of chats is a drawer, the field stays above the keyboard, cards are as wide as the screen with two large buttons.
 - Routes come from the panel. Two places have fixed names of the default panel today (`ConversationController.php:58`, `src/Attachments/Attachment.php:77`).
-- All text goes through translation. This package has no language file yet; it gets `lang/id.json`.
+- All text goes through translation. The Indonesian texts are in `lang/id.json`.
 
 | English | Indonesian |
 |---|---|

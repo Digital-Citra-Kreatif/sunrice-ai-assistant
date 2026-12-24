@@ -13,6 +13,10 @@
         <testsuite name="without-store">
             <directory>tests/WithoutStore</directory>
         </testsuite>
+        <!-- An app with customers and without a store: other tables again. -->
+        <testsuite name="customers">
+            <directory>tests/Customers</directory>
+        </testsuite>
     </testsuites>
     <php>
         <env name="APP_KEY" value="base64:2fl+Ktvkfl+Fve4Qp/sF3rJf2fDR2lHo4SY9mZhJb+s="/>

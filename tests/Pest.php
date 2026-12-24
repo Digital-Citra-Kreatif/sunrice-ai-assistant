@@ -2,11 +2,19 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Laravel\Ai\Models\Conversation as LaravelConversation;
+use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Tools\Request;
 use Spatie\Permission\Models\Role;
 use Sunrice\Admin\Actions\Permissions\SyncPermissions;
+use Sunrice\AiAssistant\Customers\Conversation;
+use Sunrice\AiAssistant\Customers\CustomerSettings;
+use Sunrice\AiAssistant\Customers\WorkspaceSwitch;
 use Sunrice\AiAssistant\Support\AssistantContext;
+use Sunrice\AiAssistant\Tests\CustomersTestCase;
 use Sunrice\AiAssistant\Tests\TestCase;
 use Sunrice\AiAssistant\Tests\WithoutStoreTestCase;
 use Sunrice\AiAssistant\Tools\ToolRegistry;
@@ -16,10 +24,15 @@ use Sunrice\Cms\Models\Blueprint;
 use Sunrice\Cms\Models\Collection;
 use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\Commerce\Catalog\Actions\ScaffoldStore;
+use Sunrice\Saas\Workspaces\Role as WorkspaceRole;
+use Sunrice\Saas\Workspaces\Workspace;
+use Sunrice\Saas\Workspaces\Workspaces;
+use Workbench\App\Customers\Site;
 use Workbench\App\Models\User;
 
 uses(TestCase::class)->in('Feature');
 uses(WithoutStoreTestCase::class)->in('WithoutStore');
+uses(CustomersTestCase::class)->in('Customers');
 
 /** An admin with these permissions (Sunrice's are synced first), signed in. */
 function admin(string ...$permissions): User
@@ -108,4 +121,80 @@ function useConfirmedTool(string $name, array $arguments): array
     test()->postJson("/admin/ai-assistant/confirmations/{$asked['confirmation']['id']}/approve")->assertOk();
 
     return useTool($name, $asked['call_after_confirm']);
+}
+
+/** Someone with a verified address, who can be a customer. */
+function person(string $name): User
+{
+    return User::query()->create(['name' => $name, 'email' => Str::slug($name).'@example.com', 'password' => 'secret-pass', 'email_verified_at' => now()]);
+}
+
+/** Someone who opens the panel of staff, with these permissions and no others. */
+function staffMember(string ...$permissions): User
+{
+    app(SyncPermissions::class)->handle();
+
+    return person('Rina')->givePermissionTo('sunrice.access', ...$permissions);
+}
+
+/** Lets someone into a workspace as the owner does: invited, and accepted. */
+function admit(User $user, Workspace $workspace, WorkspaceRole $role = WorkspaceRole::Member): void
+{
+    $notifications = Notification::getFacadeRoot();
+    Notification::fake();
+    $invitation = app(Workspaces::class)->invite($workspace->owner, $workspace, $user->email, $role);
+    app(Workspaces::class)->accept($user, (string) $invitation->plainToken);
+    Notification::swap($notifications);
+}
+
+/** Hands a workspace over to a member: offered, and taken over. */
+function transfer(Workspace $workspace, User $to): void
+{
+    $row = $workspace->members()->where('user_id', $to->id)->sole();
+    app(Workspaces::class)->offer($workspace->owner, $workspace, $row->id);
+    app(Workspaces::class)->takeOver($to, $workspace);
+    $workspace->refresh();
+}
+
+function site(string $name, Workspace $workspace): Site
+{
+    return Site::query()->create(['name' => $name, 'workspace_id' => $workspace->id]);
+}
+
+/** What staff decide for one customer: a limit, or a feature (1). */
+function allow(User $user, string $key, ?int $value): void
+{
+    DB::table('saas_overrides')->updateOrInsert(['user_id' => $user->id, 'key' => $key], ['value' => $value, 'reason' => 'A test']);
+}
+
+/** The assistant for customers as staff turned it on. */
+function openForCustomers(array $instead = []): void
+{
+    app(CustomerSettings::class)->fill(['enabled' => true, 'tier' => 'paid', 'ceiling' => 5000, ...$instead])->save();
+    app()->forgetInstance(CustomerSettings::class);
+}
+
+/** Olga, who owns a workspace where the assistant is on and their plan has it. */
+function workspaceWithAssistant(string $owner = 'Olga', string $name = 'Acme', bool $others = false): Workspace
+{
+    $olga = User::query()->firstWhere('email', Str::slug($owner).'@example.com') ?? person($owner);
+    foreach (['workspaces' => null, 'sites' => null, 'ai_assistant' => 1] as $key => $value) {
+        allow($olga, $key, $value);
+    }
+    openForCustomers();
+    $workspace = app(Workspaces::class)->create($olga, $name);
+    WorkspaceSwitch::set($olga, $workspace->id, true, $others);
+
+    return $workspace;
+}
+
+/** A conversation of somebody, with a message in laravel/ai's tables. */
+function conversation(User $user, Workspace $workspace, ?array $things = null, string $text = 'Hello'): Conversation
+{
+    $id = (string) Str::uuid7();
+    LaravelConversation::query()->create(['id' => $id, 'title' => $text]);
+    ConversationMessage::query()->create(['id' => (string) Str::uuid7(), 'conversation_id' => $id, 'agent' => 'customers', 'role' => 'user', 'content' => $text,
+        'attachments' => '[]', 'steps' => '[]', 'usage' => '[]', 'meta' => '[]', 'status' => 'completed']);
+
+    return Conversation::query()->create(['id' => $id, 'user_id' => $user->id, 'workspace_id' => $workspace->id, 'things' => $things]);
 }

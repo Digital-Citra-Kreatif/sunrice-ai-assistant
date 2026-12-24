@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\AiAssistant\Customers;
+
+use Illuminate\Support\Facades\Event;
+use Sunrice\Account\Events\Anonymized;
+use Sunrice\Admin\Assets\PluginBundle;
+use Sunrice\Admin\Exceptions\PanelMisconfigured;
+use Sunrice\Admin\Panel;
+use Sunrice\Saas\Facades\Saas;
+
+/**
+ * The assistant for the customers of a multi-tenant app. The staff side is
+ * added in the app's own panel provider:
+ *
+ *     return AiCustomers::staff(Saas::staff($panel->path('admin')));
+ *
+ * and the customer side in its CustomerPanelProvider, with CustomerAssistantPlugin.
+ */
+final class AiCustomers
+{
+    /** What a plan includes. */
+    public const FEATURE = 'ai_assistant';
+
+    /** In multi-tenant only, as Saas::staff() does. Without sunrice/saas there are no customers. */
+    public static function staff(Panel $panel): Panel
+    {
+        return self::exist() ? $panel->plugin(CustomerAssistantStaffPlugin::make()) : $panel;
+    }
+
+    /** Whether this app has customers at all. */
+    public static function exist(): bool
+    {
+        return class_exists(Saas::class) && Saas::multiTenant();
+    }
+
+    /** @internal */
+    public static function requireSaas(string $plugin): void
+    {
+        if (! class_exists(Saas::class)) {
+            throw new PanelMisconfigured("The AI assistant for customers works in a multi-tenant app and needs sunrice/saas, which isn't installed: run \"composer require sunrice/saas\", or take {$plugin} off the panel.");
+        }
+    }
+
+    /**
+     * What the first of the two plugins declares for both, once for each app.
+     * So an app without them has nothing of it.
+     *
+     * @internal
+     */
+    public static function declare(): void
+    {
+        if (app()->bound(self::class)) {
+            return;
+        }
+        app()->instance(self::class, new self);
+        Saas::feature(self::FEATURE, 'AI assistant');
+        Event::listen(Anonymized::class, fn (Anonymized $event) => app(Cleanup::class)->forget((int) $event->profile->user_id));
+    }
+
+    /** @internal the pages of both plugins */
+    public static function bundle(): PluginBundle
+    {
+        return PluginBundle::make('ai-customers')->named('Sunrice AI Assistant for customers')
+            ->publishedFrom(dirname(__DIR__, 2).'/dist', public_path('vendor/ai-assistant'))
+            ->module('admin.js')->style('admin.css')->pages('AiCustomers/');
+    }
+}
