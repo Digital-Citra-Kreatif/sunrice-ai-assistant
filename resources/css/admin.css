@@ -100,11 +100,19 @@
 .aia-md [data-streamdown='ordered-list'],
 .aia-md ol { list-style: decimal; padding-left: 1.25rem; }
 .aia-md li + li { margin-top: 0.25em; }
-.aia-md [data-streamdown='link'],
+.aia-md .aia-link,
 .aia-md a {
     color: var(--primary);
     text-decoration: underline;
     text-underline-offset: 2px;
+}
+.aia-md .aia-link {
+    cursor: pointer;
+}
+/* Where a link really goes, beside its text. */
+.aia-md .aia-address {
+    font-size: 0.85em;
+    color: var(--muted-foreground);
 }
 .aia-md [data-streamdown='blockquote'],
 .aia-md blockquote {

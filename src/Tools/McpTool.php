@@ -15,6 +15,7 @@ use Sunrice\AiAssistant\Changes\ChangeJournal;
 use Sunrice\AiAssistant\Changes\ChangeRecorder;
 use Sunrice\AiAssistant\Permissions;
 use Sunrice\AiAssistant\Support\AssistantContext;
+use Throwable;
 
 /**
  * One of Sunrice's MCP tools, as the assistant uses it: the same name,
@@ -25,6 +26,8 @@ use Sunrice\AiAssistant\Support\AssistantContext;
  */
 final class McpTool extends AssistantTool
 {
+    private const FAILED_NOTE = 'Their Confirm is used up and nothing runs again by itself. Tell the admin that it failed and what the state is now. If they ask for it again, call this tool again: they get a new card.';
+
     public function __construct(private readonly McpServerTool $tool, private readonly ToolPolicy $policy) {}
 
     public function name(): string
@@ -88,6 +91,7 @@ final class McpTool extends AssistantTool
         $this->policy->refuseSecrets($arguments);
         $user = app(AssistantContext::class)->user ?? auth()->user();
         $gate = app(ConfirmationGate::class);
+        $approved = null;
         if ($asks === 'restore' || $asks === 'publish') {
             // Out of the trash, or public, only after the admin's own Confirm on the card for exactly this call.
             unset($arguments['confirm']);
@@ -102,7 +106,7 @@ final class McpTool extends AssistantTool
                 return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $title, $title), $arguments);
             }
             // What runs is the call the admin confirmed; a tool's own "ask first" (publishing over editor changes) is answered too.
-            $arguments = [...$approved, 'confirm' => true];
+            $arguments = [...$approved['arguments'], 'confirm' => true];
         } elseif ($asks === 'trash') {
             // Into the trash only after the admin's own Confirm on the card for exactly this call.
             unset($arguments['confirm']);
@@ -120,13 +124,13 @@ final class McpTool extends AssistantTool
 
                 return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $this->trashWhat($arguments), $this->confirmTitle($arguments)), $arguments);
             }
-            $arguments = $approved;
+            $arguments = $approved['arguments'];
         } elseif ($user instanceof Authenticatable) {
             // Only the admin confirms, on the card: a call matching a card they confirmed runs (confirm: true),
             // any other confirm: true from the model is dropped, and the tool asks again.
             $approved = $gate->consume($user, $this->name(), $arguments);
             if ($approved !== null) {
-                $arguments = [...$approved, 'confirm' => true];
+                $arguments = [...$approved['arguments'], 'confirm' => true];
             } elseif (array_key_exists('confirm', $arguments) && filter_var($arguments['confirm'], FILTER_VALIDATE_BOOL)) {
                 $arguments['confirm'] = false;
             }
@@ -135,13 +139,26 @@ final class McpTool extends AssistantTool
         }
 
         $since = (int) Activity::query()->max('id');
-        [$result, $journal] = app(ChangeJournal::class)->record(fn () => $bridge->call($this->tool::class, $arguments), $this->files($arguments));
+        try {
+            [$result, $journal] = app(ChangeJournal::class)->record(fn () => $bridge->call($this->tool::class, $arguments), $this->files($arguments));
+        } catch (Throwable $e) {
+            if ($approved === null || ! $user instanceof Authenticatable) {
+                throw $e;
+            }
+            $gate->failed($user, $approved['card']);
+            report($e);
+            throw new ToolRefusal('The confirmed call failed; don\'t guess at the reason. '.self::FAILED_NOTE);
+        }
+        $failed = $approved !== null && ! $result->ok;
+        if ($failed && $user instanceof Authenticatable) {
+            $gate->failed($user, $approved['card']);
+        }
 
         if (! $result->ok && $journal->isEmpty()) {
             if ($user instanceof Authenticatable && ConfirmationGate::asksToConfirm($result->error)) {
                 return $this->askToConfirm($gate->request($user, $this->name(), $arguments, (string) $result->error, $this->confirmTitle($arguments, $result->error)), $arguments);
             }
-            throw new ToolRefusal((string) $result->error);
+            throw new ToolRefusal($failed ? 'The confirmed call failed: '.$result->error.' '.self::FAILED_NOTE : (string) $result->error);
         }
         if ($journal->isEmpty()) {
             return ['result' => $result->data, 'changed' => false];
@@ -165,9 +182,9 @@ final class McpTool extends AssistantTool
             'changed' => true,
             'change_id' => $change->id,
             'change' => $change->card(),
-            'note' => $this->policy->trashes($this->name(), $arguments)
+            'note' => $failed ? 'It failed after making this change. '.self::FAILED_NOTE : ($this->policy->trashes($this->name(), $arguments)
                 ? 'Moved to the trash, not deleted: tell the admin it can be restored (Undo on the change card, or from the trash).'
-                : ($undoable ? 'Done. The admin sees this change with an Undo button.' : 'Done. The admin sees this change; it can\'t be undone from the chat.'),
+                : ($undoable ? 'Done. The admin sees this change with an Undo button.' : 'Done. The admin sees this change; it can\'t be undone from the chat.')),
         ];
     }
 

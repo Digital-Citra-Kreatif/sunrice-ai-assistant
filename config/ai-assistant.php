@@ -250,6 +250,12 @@ return [
         'max_kb' => 512,
     ],
 
+    'chats' => [
+        // Days to keep a chat after its last message, then ai-assistant:prune (daily) deletes it with its files.
+        // null keeps every chat: nothing is deleted unless you choose it.
+        'keep_days' => env('AI_ASSISTANT_CHAT_DAYS'),
+    ],
+
     'log' => [
         // Days to keep the request log (ai-assistant:prune, daily). null keeps it for ever.
         'keep_days' => (int) env('AI_ASSISTANT_LOG_DAYS', 90),

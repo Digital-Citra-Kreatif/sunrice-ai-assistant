@@ -93,7 +93,18 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `attachments` | Files attached in the chat: types, files and size per message, size per file, how much text the model gets per file, which models take images and PDFs, and the private disk they are kept on. |
 | `guard` | The cheap topic check before each request: on/off, and its provider and model. |
 | `templates`, `styles` | The folders the assistant may edit. See [Templates and stylesheets](#templates-and-stylesheets). |
-| `log` | `keep_days` (retention for the prune command) and `max_chars` (prompt and reply length kept). |
+| `chats` | `keep_days` (`AI_ASSISTANT_CHAT_DAYS`): days to keep a chat after its last message. `null` by default: chats are kept. See [Chats](#chats). |
+| `log` | `keep_days` (retention of the log for the prune command) and `max_chars` (prompt and reply length kept). |
+
+## Chats
+
+A chat is private to the person who had it. Someone who uses the panel as somebody else (impersonation) can't open that person's chats, files, log or usage, nor send a message: every address of the assistant shows a page that says chats are private.
+
+Chats and their files are kept until you choose otherwise. Set `chats.keep_days` (or `AI_ASSISTANT_CHAT_DAYS`) to a number of days, and the daily `ai-assistant:prune` deletes each chat without a message for that long, with its messages and files. This can't be undone. Files that were picked but never sent are deleted after a day.
+
+The request log is separate. It holds the text of each prompt and reply too, and is kept for `log.keep_days` (90 days by default, `null` to keep it).
+
+Links in an answer show their full address and ask before they open, except links to the panel itself. Images are drawn only when they are image files on the site's own address; any other image becomes a link.
 
 ## Switching it off
 
@@ -125,7 +136,7 @@ To keep input tokens low, each request sends only a small core set (`tools.core`
 Every change:
 
 - runs only if the admin has both the area's assistant permission (`ai-assistant.edit.<area>`) and the underlying Sunrice permission;
-- asks the admin to confirm in chat first via a **Confirmation card** whenever the MCP tool requires `confirm: true` (refunds, payment approvals, order cancellations, switching modules, bulk pricing rules, flash sales);
+- asks the admin to confirm in chat first via a **Confirmation card** whenever the MCP tool requires `confirm: true` (refunds, payment approvals, order cancellations, switching modules, bulk pricing rules, flash sales). Each Confirm is good for one run. If that run fails, the chat says so, and nothing runs again until the admin asks again and confirms a new card;
 - is recorded with its before and after, and shown in the chat as a card with an **Undo** button (unless listed in `tools.irreversible`);
 - is written to the Sunrice activity log with source *AI assistant*, on behalf of the admin who asked;
 - can be undone from the chat or the log. When a newer change on the same record is still applied, undo it first.

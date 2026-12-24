@@ -2,13 +2,13 @@ import { Link } from '@inertiajs/react';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport, type FileUIPart, type UIMessage } from 'ai';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { Streamdown } from 'streamdown';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
     Button, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent, TooltipTrigger, toast, useBreadcrumbs,
 } from '@imajiner/admin-sdk/ui';
 import { ArrowUp, Bot, File as FileIcon, FileJson, FileSpreadsheet, FileText, MessageSquarePlus, Paperclip, Search, ShieldCheck, Square, X } from 'lucide-react';
 import { ChangeCard } from '../components/ChangeCard';
+import { Answer } from '../components/Answer';
 import { ConfirmationCard } from '../components/ConfirmationCard';
 import { ToolCard, type ToolPart } from '../components/ToolCard';
 import {
@@ -469,7 +469,7 @@ function MessageView({ message, changes, onChange, confirmations, onAnswer, show
             if (!part.text) return null;
             return (
                 <div key={index} className={refused ? 'aia-md aia:rounded-lg aia:border aia:border-border aia:bg-muted/50 aia:px-3 aia:py-2 aia:text-sm' : 'aia-md aia:text-sm'}>
-                    <Streamdown prefix="aia" controls={false} isAnimating={streaming} mode={streaming ? 'streaming' : 'static'} linkSafety={{ enabled: false }}>{part.text}</Streamdown>
+                    <Answer text={part.text} streaming={streaming} />
                 </div>
             );
         }

@@ -4,7 +4,8 @@
     "type": "module",
     "scripts": {
         "build": "tsc --noEmit && vite build",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit",
+        "test": "node --test tests/js/*.test.mjs"
     },
     "devDependencies": {
         "@imajiner/admin-sdk": "0.8.12",
