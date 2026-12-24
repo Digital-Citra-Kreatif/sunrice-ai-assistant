@@ -46,6 +46,7 @@ final class Cleanup
                 ->whereColumn('saas_workspaces.id', 'ai_customer_workspaces.workspace_id')->whereColumn('saas_workspaces.owner_id', '!=', 'ai_customer_workspaces.enabled_by'))->delete();
         }
         DB::table('ai_customer_confirmations')->where('expires_at', '<', now()->subDay())->delete();
+        app(CreditLedger::class)->expire();
         $this->deleteNumbers();
 
         return $deleted;

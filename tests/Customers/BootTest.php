@@ -21,7 +21,7 @@ function traces(): array
 }
 
 it('has its pages in multi-tenant', function () {
-    expect(traces())->toContain('ai-customers-staff.settings', 'sunrice.admin.settings.ai-customers.edit', 'sunrice.customer.assistant.workspaces.index')
+    expect(traces())->toContain('ai-customers-staff.settings', 'sunrice.admin.settings.ai-customers.edit', 'sunrice.customer.assistant.workspaces.index', 'sunrice.admin.ai-customers.usage')
         ->and(Saas::features())->toHaveKey('ai_assistant', 'AI assistant')
         ->and(app()->bound(AiCustomers::class))->toBeTrue();
 });
@@ -52,12 +52,13 @@ it('has an Indonesian text for each text of its screens', function () {
     app()->setLocale('id');
     $root = dirname(__DIR__, 2);
     $code = implode("\n", array_map(file_get_contents(...), [...glob("{$root}/src/Customers/*.php"), ...glob("{$root}/src/Customers/Http/*.php"), ...glob("{$root}/resources/js/pages/Customers/*.tsx")]));
-    preg_match_all("/\\b(?:t|__|label|make)\\((?:self::[A-Z]+, )?'((?:[^'\\\\]|\\\\.)*)'/", $code, $found);
+    preg_match_all("/\\b(?:t|__|label|make|amount)\\((?:self::[A-Z]+, |CreditLedger::AMOUNT, )?'((?:[^'\\\\]|\\\\.)*)'/", $code, $found);
     $texts = array_filter(array_unique(array_map(stripslashes(...), $found[1])), fn (string $text): bool => preg_match('/^:?[A-Za-z][^.]* |^[A-Z]/', $text) === 1);
 
     expect(count($texts))->toBeGreaterThan(30);
+    $indonesian = app('translator')->getLoader()->load('id', '*', '*');
     foreach ($texts as $text) {
-        expect(__($text))->not->toBe($text, "\"{$text}\" has no Indonesian text.");
+        expect(array_key_exists($text, $indonesian))->toBeTrue("\"{$text}\" has no Indonesian text.");
         preg_match_all('/:[a-z]+/', $text, $wanted);
         preg_match_all('/:[a-z]+/', __($text), $kept);
         expect(collect($kept[0])->sort()->values()->all())->toBe(collect($wanted[0])->sort()->values()->all());

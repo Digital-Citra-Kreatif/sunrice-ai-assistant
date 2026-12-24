@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\AiAssistant\Customers;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
 use Sunrice\Account\Events\Anonymized;
 use Sunrice\Admin\Assets\PluginBundle;
@@ -21,7 +22,7 @@ use Sunrice\Saas\Facades\Saas;
  */
 final class AiCustomers
 {
-    /** What a plan includes. */
+    /** What a plan includes, next to an amount of credits (CreditLedger::AMOUNT). */
     public const FEATURE = 'ai_assistant';
 
     /** In multi-tenant only, as Saas::staff() does. Without sunrice/saas there are no customers. */
@@ -57,6 +58,8 @@ final class AiCustomers
         }
         app()->instance(self::class, new self);
         Saas::feature(self::FEATURE, 'AI assistant');
+        Saas::amount(CreditLedger::AMOUNT, 'AI credits', fn (int $owner, CarbonImmutable $since): int => app(CreditLedger::class)->used($owner, $since));
+        Event::listen('eloquent.retrieved: *', fn (string $event, array $payload) => ScopeGuard::look($payload[0]));
         Event::listen(Anonymized::class, fn (Anonymized $event) => app(Cleanup::class)->forget((int) $event->profile->user_id));
         // Of any model, as an app can extend the one of the panel. One that is only put in the trash still exists.
         Event::listen('eloquent.deleted: *', function (string $event, array $payload): void {

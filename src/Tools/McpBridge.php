@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace Sunrice\AiAssistant\Tools;
 
-use Generator;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Container\Container;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request as McpRequest;
-use Laravel\Mcp\Response as McpResponse;
-use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Tool as McpTool;
 use Sunrice\Admin\Activity\ActivityLog;
 
@@ -41,7 +38,7 @@ final class McpBridge
             // Undo is the admin's own doing, logged as theirs.
             $response = $asAssistant ? app(ActivityLog::class)->withSource('ai', self::VIA, $run) : $run();
 
-            return $this->result($response);
+            return BridgeResult::of($response);
         } catch (ValidationException $e) {
             return BridgeResult::failed(collect($e->errors())->flatten()->implode(' '));
         } catch (AuthorizationException $e) {
@@ -49,28 +46,5 @@ final class McpBridge
         } finally {
             $previous !== null ? $container->instance(McpRequest::class, $previous) : $container->forgetInstance(McpRequest::class);
         }
-    }
-
-    private function result(mixed $response): BridgeResult
-    {
-        if ($response instanceof ResponseFactory) {
-            $structured = $response->getStructuredContent();
-            if (is_array($structured) && $structured !== []) {
-                return BridgeResult::ok($structured);
-            }
-            $response = $response->responses()->all();
-        }
-        $items = $response instanceof Generator ? iterator_to_array($response, false) : (is_array($response) ? $response : [$response]);
-        $final = collect($items)->filter(fn ($item) => $item instanceof McpResponse && ! $item->isNotification())->last();
-        if (! $final instanceof McpResponse) {
-            return BridgeResult::ok(null);
-        }
-        $text = (string) $final->content();
-        if ($final->isError()) {
-            return BridgeResult::failed($text);
-        }
-        $decoded = json_decode($text, true);
-
-        return BridgeResult::ok(json_last_error() === JSON_ERROR_NONE ? $decoded : $text);
     }
 }

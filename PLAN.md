@@ -50,8 +50,8 @@ Accepted when:
 - `composer update` in a store that requires Commerce itself keeps it. The upgrade notes begin with the line for those who don't.
 - With the switch off, the staff page says so in the admin's words and not with the name of a file. `AI_ASSISTANT_ENABLED=false` still wins.
 
-### A2. ai-assistant: base for customers, no chat yet
-In two pull requests: first tables, plugins, settings, switches and cleanup (built), then the ledger, `ScopedCall` and the page with use and cost.
+### A2. ai-assistant: base for customers, no chat yet (built)
+In two pull requests: first tables, plugins, settings, switches and cleanup, then the ledger, `ScopedCall` and the page with use and cost.
 
 Two plugins, five tables, settings page, switches of a workspace, `ScopedCall` with the guard, `CreditLedger`, cleanup, listener for `Anonymized`, page with use and cost.
 
@@ -67,7 +67,7 @@ Accepted when:
 - Only `ScopedCall` calls `handle()`: a test over the source.
 
 ### A3. ai-assistant: chat that reads
-Routes, controller, short instructions, streaming, the scope above the chat, notices, both languages, phone.
+Routes, controller, short instructions, streaming, the scope above the chat, notices, both languages, phone. Also what needs a chat first: long answers of tools are clipped, and an owner sees the use of their workspace per person.
 
 Accepted when:
 - Only tools marked as read-only are offered.

@@ -12,7 +12,7 @@ Line numbers of `src/…` are those of 0.1.0.
 - The assistant only gets tools that extend `CustomerTool`. It reads first. A change needs a card that the person confirms.
 - Everything is off until staff turn it on, the plan includes it, and the owner of the workspace turns it on.
 - Staff see use and cost. They don't see the text.
-- `sunrice/saas` gets two small public additions that say nothing about AI: a way to narrow a call to one workspace, and a monthly amount in a plan.
+- `sunrice/saas` has two small public additions for it that say nothing about AI: a way to narrow a call to one workspace (0.4.2), and a monthly amount in a plan (0.4.3).
 
 ## 2. What there was in 0.1.0
 | Question | Answer |
@@ -54,7 +54,7 @@ $panel->aiAccess()->tools(ListSites::class, RenameSite::class) // customer panel
     ->plugin(CustomerAssistantPlugin::make()->about('your websites and their domains'));
 ```
 
-`AiCustomers::staff()` adds its plugin only in multi-tenant, as `Saas::staff()` does (`saas:src/Saas.php:45`). The assistant uses the tools the customer panel already has. A tool can be left out of the chat by name. `aiAccess()` also lets customers connect AI programs of their own to these tools. That exists today, and the switches here don't change it.
+`AiCustomers::staff()` adds its plugin only in multi-tenant, as `Saas::staff()` does (`saas:src/Saas.php:45`). The assistant uses the tools the customer panel already has. A tool can be left out of the chat by name, with `->except('rename_site')`; a name that no tool has stops the app at start. `aiAccess()` also lets customers connect AI programs of their own to these tools. That exists today, and the switches here don't change it.
 
 ### 3.2 Composer
 - `sunrice/cms` and `sunrice/commerce` move from `require` to `suggest` and `require-dev`, with a `conflict` for versions that are too old. `sunrice/saas` is in `suggest` too.
@@ -104,6 +104,8 @@ Whether someone may chat now, all of these have to be yes, asked at each message
 7. All chosen things are there and visible to them.
 8. Nobody is using the panel as someone else.
 
+They are asked in another order: first whose conversation it is, then 8, 1, 2, 6, 7, 3, 4 and 5. So somebody who was removed doesn't hear what the plan of the owner has, or which switch is off. Nothing is kept from one time to the next, not even the settings that a request remembers: the class `EightQuestions` reads them again.
+
 ## 5. The boundary
 ### 5.1 The rule
 What a tool reaches = what the person may do **now** ∩ the workspace of the conversation ∩ the things chosen for it.
@@ -113,7 +115,7 @@ What a tool reaches = what the person may do **now** ∩ the workspace of the co
 - What isn't in the scope is "Not found.", as for a stranger. So the answer doesn't give away that it exists.
 
 ### 5.2 The one place
-A new public method in `sunrice/saas`:
+A public method in `sunrice/saas`, since 0.4.2 (its SPEC 8.10):
 
 ```php
 Saas::only($workspace, ['sites' => [12, 15]], fn () => app(ListSites::class)->handle($request));
@@ -129,11 +131,21 @@ tool → records(), find() → CustomerResource::query()  → accessibleTo() →
      → create, update    → Places                     → Access::lock() → Access::role()        ← narrowed
 ```
 
-The chosen things are asked in four more lines: `saas:src/BelongsToWorkspace.php:78` and `:90`, `saas:src/CustomerResource.php:151`, and `saas:src/Entity.php:46` for creating. The memory of `Reach` for one request (`saas:src/Customer/Reach.php:34`) gets the scope in its key.
+What was built refuses more than was designed here:
 
-**Tried:** seven changed lines and one small class. The newest 5 were right, with 3 queries. With one site chosen only that one came. Finding in B and creating in B gave "Not found.". Creating in A worked. After the closure everything was as before. The existing tests of tools, isolation, resources and roles passed with it: 151 tests, 14,142 assertions.
+| | In a scope |
+|---|---|
+| Moving a thing, out of the workspace or into it | Refused, for the owner of both too |
+| Creating, copying, restoring or switching on, with things chosen | Refused. Also restoring one that was chosen: it isn't told apart from a new one |
+| A new workspace, accepting an invitation; plan, invoices and usage | Refused, or not there |
+| People, invitations and name of the workspace, with things chosen | Not there |
+| A resource whose `scope()` asks for no workspace | An error that says so |
+| An empty list of things, or a type without ids | An error, never "all" |
+| A generator, lazy collection, closure or streamed answer that comes out of it | An error: it would work later, without the boundary |
 
-The assistant calls a tool in one place only, a class `ScopedCall`. That class loads the conversation, asks the eight questions of section 4, and then runs the tool in `Saas::only()`. No other class may call `handle()`, and a test checks that.
+**What it can't hold:** code that asks nobody (`Site::find()`, `DB::table()`, `$workspace->members`), a job, mail or `DB::afterCommit()` that runs later, what other packages show about a person, and what staff do by permission. Limits count all that the owner has, inside it too. A listener, or a job that runs at once, runs inside it.
+
+The assistant calls a tool in one place only, the class `ScopedCall`. It gets the id of a conversation, the name of a tool and its arguments. It loads the conversation, asks the eight questions of section 4, and runs the tool in `Saas::only()` with the guard of 5.4 around it. It runs in the panel of customers only. A tool that isn't marked as read-only runs only when the caller says that the person confirmed exactly this call. No other class for customers may call `handle()`, and a test over the source checks that.
 
 ### 5.3 During an answer
 An answer can take a minute. The role is not kept from its start: each call asks anew, because `Reach` remembers only in GET requests and the chat is a POST.
@@ -148,15 +160,15 @@ What was read before the removal may already be on the screen or at the provider
 | Extends `Tool` and not `CustomerTool` | Refused at start (exists, `saas:src/Customer/CustomerPlugin.php:104`) |
 | Deletes for good | Refused at start (exists) |
 | Says "read only" and writes | Its transaction is undone (exists, `saas:src/CustomerTool.php:102`) |
-| Starts from the model: `Site::find($id)` | Nothing at start. New guard, tried: during a call, a record of an entity type that is loaded from outside the scope ends the call with an error |
+| Starts from the model: `Site::find($id)` | Nothing at start. The guard (`ScopeGuard`): during a call, a record of an entity type that Eloquent loads from outside the scope ends the call, also when the tool catches the error. When the workspace wasn't loaded with it, the guard looks it up. A record without its id counts as outside |
 | `count()`, `pluck()`, `toBase()`, `DB::table()` | The guard **doesn't see these. Tried.** Only the isolation test finds them, if it covers that argument |
 | An `exists` or `unique` rule without the workspace | Gives away that a name or id exists. Only the isolation test |
 | A model with customer data that isn't an entity | The guard doesn't know it. Its resource must use `within()` (`saas:src/CustomerResource.php:174`). Isolation test |
 | Starts a job, a mail or a web request while it only reads | Not undone. Documentation, and `DB::afterCommit()` |
-| Answers with too much, such as a secret column | Only what `run()` returns goes out. The answer is clipped. Review |
-| Puts text of a customer in an error | The assistant reports the class of an error and never its message |
+| Answers with too much, such as a secret column | Only what `run()` returns goes out. The answer is clipped (comes with the chat). Review |
+| Puts text of a customer in an error | The log gets the class of an error, its file and line, and the name of the tool, never its message. The model gets "That did not work." |
 
-The guard gave no false alarm with the four example tools of saas. In production it ends the call and reports the name of the tool. It is a net, not the boundary.
+The guard gives no false alarm with tools that use `records()` and `find()`. It is a net, not the boundary.
 
 **So this stays true and has to be written in the docs:** a tool is code of the app, and code that asks the database directly can read everything. The boundary holds for tools that use `records()`, `find()` and `workspaces()`. For the rest there is the test.
 
@@ -190,30 +202,32 @@ The routes of the chat have tests in this package. Until saas knows that, the ap
 ## 7. Plan and monthly amount
 ### 7.1 What a plan says
 - The feature `ai_assistant`, with `Saas::feature()`. This exists.
-- An amount `ai_credits`: so many credits a month. This is missing. A plan knows numbers only for workspaces and entities, and for features only yes and no (`saas:src/Limits/Allowance.php:101`).
-- New and general in saas: `Saas::amount('ai_credits', 'AI credits', used: …)`. The package that uses an amount says how much is used. saas shows it on plans, on the page of a customer and under usage. An amount that nobody set is 0, not 1.
+- An amount `ai_credits`: so many credits a month, with `Saas::amount('ai_credits', 'AI credits', used: …)`, since saas 0.4.3. An amount that nobody set is 0. "Unlimited" has to be chosen, and the ceiling of the app holds for it too.
+- **saas only shows and compares an amount.** It keeps what somebody may have, asks this package how much is used, and refuses nothing. So this package writes the owner down with each step, and refuses what is too much under its own lock (7.2).
+- "Used" is what was used plus what is held, so what saas shows as left is what a next step can have.
+- A form of saas takes at most 1,000,000 a month. Whoever needs more chooses "unlimited", or gives a credit more weight in the config.
 
-**A credit** is a fixed weight of tokens for each model, set in the config: by default 1 credit for 1,000 tokens in, and 4 for 1,000 out. A customer never sees tokens. The costs in money are for staff only, from a price per model in the config. The column for it exists and nothing fills it (`database/migrations/2026_12_10_000002_…`).
+**A credit** is a fixed weight of tokens for each model, set in the config (`customers.weights`): by default 1 credit for 1,000 tokens in, and 4 for 1,000 out, rounded up for each step. A customer never sees tokens. The costs in money are for staff only, from a price per model in the config (`customers.prices`). Without a price the cost isn't known, and the page of staff says for how many steps that is so.
 
-**A month** is a calendar month in the time zone of the app. It is charged to who owns the workspace when a step starts. After a transfer the new owner pays for new use, and what was used stays with the old one. When a plan gets smaller, the new amount counts at once, and what was used stays used.
+**A month** is a calendar month in the time zone of the business, as saas counts it. A step belongs to the month of its hold, also when it ends in the next one. It is charged to who owns the workspace when a step starts. After a transfer the new owner pays for new use, and what was used stays with the old one. When a plan gets smaller, the new amount counts at once, and what was used stays used.
 
 ### 7.2 Two requests at once
-Before each step of an answer the most it can cost is **held**: the estimated tokens in, plus the maximum out. Afterwards the hold becomes what was really used. A hold takes a short transaction that locks two rows, always first that of the owner and then that of the app. Both rows are made beforehand, in a statement of their own. No lock is kept while the provider answers.
+Before each step of an answer the most it can cost is **held**: the estimated tokens in, plus the maximum out. Afterwards the hold becomes what was really used. A hold takes a short transaction that locks two rows, always first that of the owner and then that of the app. Both rows are made beforehand, in a statement of their own. Nothing is read without a lock between the two, as MariaDB can then refuse the second one as out of date. No lock is kept while the provider answers.
 
-**Tried** on MariaDB, 24 processes at once, five times, an amount of 1,000 and a ceiling of 5,000:
+**Tried** on MariaDB before it was built, 24 processes at once, five times, an amount of 1,000 and a ceiling of 5,000:
 
 | | Highest for one owner | Highest for the app |
 |---|---|---|
 | Check, then write | 1,200 to 1,900 | – |
 | Hold, then settle | 990 | 4,950 |
 
-There were no deadlocks. A first version that made the row inside the locking transaction had hundreds, so that detail matters.
+There were no deadlocks. A first version that made the row inside the locking transaction had hundreds, so that detail matters. The class `CreditLedger` has the same test (`tests/Races`), with one owner, with three under one ceiling, and with a process that is killed.
 
 | Exact | Not exact |
 |---|---|
 | Used + held never passes the amount or the ceiling at the moment of a hold | Tokens in are estimated. A step can cost more than its hold, by the error of that estimate |
 | Two requests never get the same last credits | The provider counts. Its bill can differ |
-| An answer stops before a step that no longer fits | If the connection breaks, the use may never arrive. The hold then counts as used after 15 minutes, which is rather too much than too little |
+| An answer stops before a step that no longer fits | If the connection breaks, the use may never arrive. The hold then counts as used after 15 minutes, which is rather too much than too little. What arrives later than that changes nothing any more |
 
 When a step did cost more, the difference is written as used and shown to staff, and it lowers what is left. So it can go over by a little, but not unnoticed. The staff page shows how often that happened.
 
@@ -334,11 +348,11 @@ The same chat as staff have: same components, look, dark mode. What changes:
 | Need | Exists | Missing | Smallest change |
 |---|---|---|---|
 | Rights at each call | `saas:src/CustomerTool.php:84` | – | – |
-| One workspace, chosen things | – | all | `Saas::only()`: one class, seven lines |
-| Tools that go around it | start check, `Isolation::panel()` | same person in two workspaces | Guard, and `AssistantIsolation::check()` |
+| One workspace, chosen things | `Saas::only()`, saas 0.4.2 | – | – |
+| Tools that go around it | start check, `Isolation::panel()` | same person in two workspaces | Guard (built), and `AssistantIsolation::check()` |
 | Yes or no in a plan | `saas:src/Saas.php:80` | – | – |
-| Monthly amount | – | all | `Saas::amount()`. Touches Allowance, plans, access, usage |
-| Limits | `src/Limits/UsageLimiter.php:20` | per owner, exact | New `CreditLedger`. The old one stays for staff |
+| Monthly amount | `Saas::amount()`, saas 0.4.3 | – | – |
+| Limits | `src/Limits/UsageLimiter.php:20` | per owner, exact | `CreditLedger` (built). The old one stays for staff |
 | Chat and streaming | `ChatController.php`, `src/Agent/FailoverStream.php` | parts without a store | New controller. Share the stream and the models |
 | Instructions | `src/Agent/Instructions.php:11` (store) | for customers | New, short class |
 | Settings page | `admin:src/Panel.php:809`, `:855` | – | Use it |
@@ -351,7 +365,7 @@ The same chat as staff have: same components, look, dark mode. What changes:
 Files, undo, voice, chats shared in a workspace, staff reading a chat with consent, buying extra credits, own keys of customers, scheduled tasks, several workspaces in one chat.
 
 ## 15. Not proven
-- `Saas::amount()` and the describing of a change were designed and not tried.
-- The hold was tried with a small script and not inside an answer of `laravel/ai`. Its middleware for each step is there; that it can stop an answer cleanly was only read.
+- The describing of a change was designed and not tried.
+- The hold is tested with many processes and not inside an answer of `laravel/ai`. Its middleware for each step is there; that it can stop an answer cleanly was only read.
 - How far the estimate of tokens is off, for Indonesian too, is not measured. That needs a real provider.
 - Nothing was sent to a real provider.

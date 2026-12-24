@@ -7,6 +7,7 @@ namespace Sunrice\AiAssistant\Customers;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Support\Facades\Route;
 use Sunrice\Admin\BasePlugin;
+use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
 use Sunrice\AiAssistant\Customers\Http\WorkspacesController;
@@ -23,6 +24,23 @@ use Sunrice\Saas\Workspaces\Workspace;
 final class CustomerAssistantPlugin extends BasePlugin
 {
     public const ID = 'ai-customers';
+
+    /** @var list<string> */
+    private array $left = [];
+
+    /** Tools of the panel, by name, that the assistant doesn't get. */
+    public function except(string ...$tools): self
+    {
+        $this->left = array_values([...$this->left, ...$tools]);
+
+        return $this;
+    }
+
+    /** @return list<string> */
+    public function left(): array
+    {
+        return $this->left;
+    }
 
     public function id(): string
     {
@@ -52,5 +70,15 @@ final class CustomerAssistantPlugin extends BasePlugin
             });
         });
         $panel->bundle(AiCustomers::bundle());
+    }
+
+    /** A name that no tool has would leave nothing out, and nobody would notice. */
+    public function boot(Panel $panel): void
+    {
+        app()->booted(function () use ($panel): void {
+            $names = array_map(fn (string $tool): string => app($tool)->name(), $panel->getTools());
+            $unknown = array_diff($this->left, $names);
+            $unknown === [] || throw new PanelMisconfigured('CustomerAssistantPlugin::except() names tools that the panel of customers doesn\'t have: '.implode(', ', $unknown).'.');
+        });
     }
 }

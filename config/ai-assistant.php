@@ -269,5 +269,13 @@ return [
     'customers' => [
         // Months to keep the numbers of what customers used, without any text. null keeps them.
         'keep_numbers_months' => 24,
+        // What customers pay with: credits for 1,000 tokens in and out, by model id (* wildcards, the longest that fits counts).
+        'weights' => [
+            '*' => ['in' => 1, 'out' => 4],
+        ],
+        // What it costs you, for staff only: money for 1,000,000 tokens in and out, by model id. Without a price the cost isn't known.
+        'prices' => [
+            // 'company/model' => ['in' => 1.50, 'out' => 6.00],
+        ],
     ],
 ];

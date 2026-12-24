@@ -95,7 +95,7 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `guard` | The cheap topic check before each request: on/off, and its provider and model. |
 | `templates`, `styles` | The folders the assistant may edit. See [Templates and stylesheets](#templates-and-stylesheets). |
 | `chats` | `keep_days` (`AI_ASSISTANT_CHAT_DAYS`): days to keep a chat after its last message. `null` by default: chats are kept. See [Chats](#chats). |
-| `customers` | For [customers](#for-customers-not-ready-yet): `keep_numbers_months` (24), how long the numbers of what they used are kept. |
+| `customers` | For [customers](#for-customers-not-ready-yet): `keep_numbers_months` (24), how long the numbers of what they used are kept; `weights`, the credits for 1,000 tokens in and out by model (1 and 4); `prices`, what 1,000,000 tokens cost you by model, shown to staff only. |
 | `log` | `keep_days` (retention of the log for the prune command) and `max_chars` (prompt and reply length kept). |
 
 ## Chats
@@ -245,13 +245,17 @@ What is there now:
 return AiCustomers::staff(Saas::staff($panel->path('admin')));
 
 // The panel of customers (CustomerPanelProvider)
-$panel->aiAccess()->tools(ListSites::class)->plugin(CustomerAssistantPlugin::make());
+$panel->aiAccess()->tools(ListSites::class, RenameSite::class)->plugin(CustomerAssistantPlugin::make()->except('rename_site'));
 ```
+
+`except()` names tools that the assistant doesn't get. AI programs that a customer connects keep them.
 
 - **Settings → AI for customers**, behind the permission `ai-customers-staff.settings`: the switch for all customers, their model, the credits a month for all of them together, and after how many days without a message a chat is deleted (90, or empty to keep them). It can't be turned on without a model that works and a limit. Only the super admin has the permission until someone gives it, and AI agents of staff can't read or change this page.
 - The page names the companies that get the messages, fallbacks included. A provider in `config/ai-assistant.php` can say so itself with `company`.
-- The feature `ai_assistant`, to put in a plan or give to one customer in SaaS.
+- The feature `ai_assistant` and the amount **AI credits** a month, to put in a plan or give to one customer in SaaS. Both are needed, and nobody has them until you say so. SaaS takes at most 1,000,000 credits a month, or unlimited; the limit for all customers together holds for everyone.
+- **Customer AI usage**, behind the permission `ai-customers-staff.usage`: credits and cost for each month, customer and step. It shows no text of customers. Set `customers.prices` to see costs.
 - **AI assistant** in the panel of customers: the owner of a workspace turns it on there, for themselves or for its members too. After a transfer it is off until the new owner turns it on.
+- One way from the assistant to a tool (`ScopedCall`): at each call it asks again who the person is, their role, the plan, the switches and the chosen things, and runs the tool in `Saas::only()`. A record from outside that a tool loads with Eloquent ends the call. **A tool is your code:** one that asks the database with `DB::table()`, `count()` or `pluck()` instead of `records()` and `find()` can read everything, and nothing stops it.
 - `ai-assistant:prune` deletes what customers wrote when its time has come, in single tenant too: when it is too old, and 30 days after someone lost the workspace or a chosen thing, or since the row of their account or workspace is missing. So a cleanup in the middle of a restore deletes nothing that you still need. Of an account that is anonymized, or deleted through its model, it goes at once.
 
 ## Development
@@ -261,6 +265,7 @@ composer install && npm install
 composer test       # Pest: permissions, guardrails, limits, logging, undo, templates; then an app without a store
 composer lint       # Pint
 composer analyse    # Larastan
+vendor/bin/pest --testsuite=races   # many processes at once; needs DB_CONNECTION=mariadb and an empty database
 npm run build       # the admin bundle in dist/ (committed)
 ```
 
