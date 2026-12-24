@@ -19,9 +19,13 @@ namespace Sunrice\AiAssistant\Customers\Chat {
 namespace {
 
     use Carbon\Carbon;
+    use Illuminate\Cache\ArrayStore;
+    use Illuminate\Cache\RateLimiter;
+    use Illuminate\Contracts\Cache\Lock;
     use Illuminate\Support\Facades\Cache;
     use Illuminate\Support\Facades\DB;
     use Illuminate\Support\Facades\Event;
+    use Illuminate\Support\Facades\Facade;
     use Illuminate\Support\Facades\Http;
     use Illuminate\Support\Facades\Log;
     use Laravel\Ai\Events\ToolInvoked;
@@ -39,7 +43,9 @@ namespace {
     use Sunrice\AiAssistant\Customers\Chat\Browser;
     use Sunrice\AiAssistant\Customers\Chat\Chats;
     use Sunrice\AiAssistant\Customers\Chat\CustomerAgent;
+    use Sunrice\AiAssistant\Customers\Chat\NotNow;
     use Sunrice\AiAssistant\Customers\Chat\StepMeter;
+    use Sunrice\AiAssistant\Customers\Chat\Turn;
     use Sunrice\AiAssistant\Customers\CustomerSettings;
     use Workbench\App\Customers\Tools\Careless;
 
@@ -266,6 +272,21 @@ namespace {
         config(['ai-assistant.customers.at_once' => 5]);
     });
 
+    /** How many of these messages are taken. */
+    function sendMany(int $messages, int $user = 1): int
+    {
+        $taken = 0;
+        for ($i = 0; $i < $messages; $i++) {
+            try {
+                Turn::count($user);
+                $taken++;
+            } catch (NotNow) {
+            }
+        }
+
+        return $taken;
+    }
+
     it('counts the messages of a person', function () {
         config(['ai-assistant.customers.per_minute' => 2]);
         CustomerAgent::fake(['One.', 'Two.']);
@@ -273,6 +294,65 @@ namespace {
         ask($this->chat);
 
         expect($this->postJson("/app/assistant/chats/{$this->chat->id}/messages", ['message' => 'Hi', 'companies' => ['OpenRouter', 'Anthropic', 'OpenAI']])->assertStatus(429)->json('why'))->toBe('slow');
+        config(['ai-assistant.customers.per_minute' => 10]);
+    });
+
+    it('takes no message too many when others come in between', function () {
+        // One that is halfway lets a second one in, and that one two more.
+        $store = new class extends ArrayStore
+        {
+            /** @var list<int> */
+            public array $between = [1, 2];
+
+            public int $taken = 0;
+
+            public function send(int $messages): void
+            {
+                $this->taken += sendMany($messages);
+            }
+
+            public function add(string $key, mixed $value, int $seconds): bool
+            {
+                $isNew = $this->get($key) === null && $this->put($key, $value, $seconds);
+                $isNew && ! str_ends_with($key, ':timer') && $this->send(array_shift($this->between) ?? 0);
+
+                return $isNew;
+            }
+
+            public function put($key, $value, $seconds): bool
+            {
+                $value === 1 && $this->send(array_shift($this->between) ?? 0);
+
+                return parent::put($key, $value, $seconds);
+            }
+
+            public function lock($name, $seconds = 0, $owner = null): Lock
+            {
+                $this->send(array_shift($this->between) ?? 0);
+
+                return parent::lock($name, $seconds, $owner);
+            }
+        };
+        Cache::extend('between', fn () => Cache::repository($store));
+        config(['cache.stores.between' => ['driver' => 'between'], 'cache.default' => 'between', 'ai-assistant.customers.per_minute' => 4]);
+        app()->forgetInstance(RateLimiter::class);
+        Facade::clearResolvedInstance(RateLimiter::class);
+
+        $store->send(3);
+
+        expect($store->between)->toBe([])->and($store->taken)->toBe(4);
+        config(['ai-assistant.customers.per_minute' => 10]);
+    });
+
+    it('takes messages again after a minute, and not before', function () {
+        config(['ai-assistant.customers.per_minute' => 2]);
+        $this->freezeSecond();
+        expect(sendMany(3))->toBe(2)->and(sendMany(3, user: 2))->toBe(2);
+        $this->travel(59)->seconds();
+        expect(sendMany(1))->toBe(0);
+        $this->travel(1)->seconds();
+        expect(sendMany(3))->toBe(2);
+        $this->travelBack();
         config(['ai-assistant.customers.per_minute' => 10]);
     });
 

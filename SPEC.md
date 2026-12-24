@@ -242,7 +242,7 @@ There were no deadlocks. A first version that made the row inside the locking tr
 
 When a step did cost more, the difference is written as used and shown to staff, and it lowers what is left. So it can go over by a little, but not unnoticed. The staff page shows how often that happened.
 
-Also: one answer at a time for each conversation, a limit of messages per minute for each person counted in one atomic step, a limit of answers at once for the app, and no step that starts more than ten minutes after its answer did. The locks and the count are in the cache of the app, so all its servers must share one. Each answer keeps one PHP worker busy, and customers must not take all of them.
+Also: one answer at a time for each conversation, a limit of messages per minute for each person, a limit of answers at once for the app, and no step that starts more than ten minutes after its answer did. All three are locks in the cache of the app, so all its servers must share one. Each message holds one of its person's places for a minute: a counter can lose messages that come together, as `RateLimiter::hit()` of Laravel does. Each answer keeps one PHP worker busy, and customers must not take all of them.
 
 ## 8. Changes
 1. The model asks for a change. **Nothing runs.** The server writes a card in the table `ai_customer_confirmations` and ends the answer. Another card that waits in this chat is cancelled, so there is never a doubt about which one is meant.

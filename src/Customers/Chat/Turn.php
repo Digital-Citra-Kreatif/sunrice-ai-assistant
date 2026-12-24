@@ -6,7 +6,6 @@ namespace Sunrice\AiAssistant\Customers\Chat;
 
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\RateLimiter;
 use Sunrice\AiAssistant\Customers\Conversation;
 
 /**
@@ -48,13 +47,20 @@ final class Turn
     }
 
     /**
-     * Counted first and then compared, so messages at the same time all count.
+     * Each message takes one of the places of its person, and keeps it for a
+     * minute. A counter could be put back while others count: that is what
+     * RateLimiter::hit() does when two begin at once.
      *
      * @throws NotNow
      */
     public static function count(int $user, string $what = 'message'): void
     {
-        RateLimiter::hit("ai-customers:{$what}:{$user}", 60) <= max(1, (int) config('ai-assistant.customers.per_minute', 10))
-            || throw new NotNow('slow', __('You are sending messages too fast. Wait a minute.'), 429);
+        for ($place = 0; $place < max(1, (int) config('ai-assistant.customers.per_minute', 10)); $place++) {
+            if (Cache::lock("ai-customers:{$what}:{$user}:{$place}", 60)->get()) {
+                return;
+            }
+        }
+
+        throw new NotNow('slow', __('You are sending messages too fast. Wait a minute.'), 429);
     }
 }

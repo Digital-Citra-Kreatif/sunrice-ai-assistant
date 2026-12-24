@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TextUsage;
@@ -17,8 +16,6 @@ beforeEach(function () {
     // The cache is shared by the processes, as in an app with more than one.
     Schema::hasTable('cache') || (require __DIR__.'/../../vendor/orchestra/testbench-core/laravel/migrations/0001_01_01_000001_testbench_create_cache_table.php')->up();
     config(['cache.default' => 'database', 'cache.stores.database.connection' => null, 'ai-assistant.customers.per_minute' => 100]);
-    RateLimiter::clearResolvedInstances();
-    app()->forgetInstance(Illuminate\Cache\RateLimiter::class); // Made with the cache of before.
     Careless::$does = null;
     $this->a = workspaceWithAssistant();
     allow($this->a->owner, 'ai_credits', 1000);
