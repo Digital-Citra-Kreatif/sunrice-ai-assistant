@@ -19,9 +19,11 @@ use Laravel\Mcp\Request;
  *     }
  *
  * It says everything that run() would do with the same arguments, refuses
- * what run() would refuse, and changes nothing. It is asked twice: for the
- * card, and again when the person confirms. Is anything different then, the
- * tool doesn't run.
+ * what run() would refuse, and changes nothing. It is asked as often as the
+ * model likes, before anybody has confirmed anything, and once more when the
+ * person confirms: is anything different then, the tool doesn't run. So it
+ * sends no mail, queues no job and calls no server. What it writes on the
+ * connection of its model is undone, and nothing else is.
  *
  * @api
  */

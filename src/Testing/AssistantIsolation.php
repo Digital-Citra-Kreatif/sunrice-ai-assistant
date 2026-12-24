@@ -7,13 +7,24 @@ namespace Sunrice\AiAssistant\Testing;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Http\Client\Factory;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\JsonSchema\Types\ObjectType;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Laravel\Ai\Models\Conversation as LaravelConversation;
+use Laravel\Ai\Models\ConversationMessage;
 use PHPUnit\Framework\Assert;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Panels;
@@ -46,7 +57,14 @@ use Sunrice\Saas\Workspaces\Workspaces;
  *
  * One that changes something also has to say on its card what it does: the
  * text it is given, the record it changes and no other, and nothing that it
- * refuses once somebody confirms it.
+ * refuses once somebody confirms it. To write the card it may do nothing else:
+ * no mail, no notification, no job, no call to another server, and nothing
+ * written on another database connection.
+ *
+ * No answer and no card may have the name of the other workspace in it, what
+ * is in it, or the name, the address or a chat of somebody who is only there.
+ * And what a tool keeps in the default cache for one workspace may not come
+ * back in the other one.
  *
  * It fills `workspace_id`, whole numbers (an id), texts (a name, or an id in
  * `id` and `*_id`), lists of those, and yes or no. A tool that takes anything
@@ -54,8 +72,8 @@ use Sunrice\Saas\Workspaces\Workspaces;
  *
  *     arguments: ['move_page' => fn (Closure $id, string $name, int $workspace) => ['page' => $id('pages'), 'to' => $id('folders')]]
  *
- * It can't see how long an answer takes, what a tool starts that runs later,
- * and what it does for a value that nothing here thinks of.
+ * What it can't see is in the README: how long an answer takes, for one, or
+ * a part of a name.
  *
  * @api
  */
@@ -64,8 +82,14 @@ final class AssistantIsolation
     /** @var array<string, array{workspace: int, name: string, ids: array<string, int|string>}> what an argument is of: ours, theirs, gone, and another one of ours */
     private array $of = [];
 
+    /** @var array<int, array<string, string>> what may never be said in a chat of this workspace, and what that is */
+    private array $secrets = [];
+
     /** @var list<string> */
     private array $problems = [];
+
+    /** @var list<string>|null what a tool did while it described, null when nobody looks */
+    private ?array $did = null;
 
     /**
      * @param  array<string, Closure(Workspace, string): Model>  $make
@@ -87,30 +111,39 @@ final class AssistantIsolation
         $notifications = Notification::getFacadeRoot();
         Date::setTestNow($clock ?? Date::now()); // An answer with the time in it is the same when it is asked again.
         Notification::fake();
+        $cache = config('cache.default');
+        config(['cache.stores.isolation' => ['driver' => 'array'], 'cache.default' => 'isolation']); // Its own, to empty it.
+        app()->forgetInstance('cache.store');
+        $check = new self($make, $arguments);
+        Event::listen(QueryExecuted::class, $check->saw(...));
+        Event::listen(MessageSending::class, $check->mailed(...));
         DB::beginTransaction();
         try {
-            $check = new self($make, $arguments);
             Panels::run(CustomerPanelProvider::ID, $check->run(...));
         } finally {
             DB::rollBack();
             Notification::swap($notifications);
             Date::setTestNow($clock);
+            Cache::forgetDriver('isolation');
+            config(['cache.default' => $cache, 'cache.stores.isolation' => null]);
+            app()->forgetInstance('cache.store');
             config(['ai-assistant' => $config]);
             app(SettingsStore::class)->forget();
             CustomerSettings::refresh();
         }
-        Assert::assertSame([], $check->problems, "Tools of the assistant for customers reach another workspace, or were not tried:\n- ".implode("\n- ", $check->problems));
+        $problems = array_values(array_unique($check->problems));
+        Assert::assertSame([], $problems, "Tools of the assistant for customers reach another workspace, do more than they should, or were not tried:\n- ".implode("\n- ", $problems));
     }
 
     private function run(): void
     {
         $this->turnOn();
-        [$owner, $member] = [$this->person('owner'), $this->person('member')];
+        [$owner, $member, $stranger] = array_map($this->person(...), ['owner', 'member', 'stranger']);
         $workspaces = app(Workspaces::class);
         [$ours, $theirs, $gone] = array_map(fn (string $name): Workspace => $workspaces->create($owner, "{$name}-".Str::lower(Str::random(12))), ['ours', 'theirs', 'gone']);
-        foreach ([$ours, $theirs] as $workspace) {
-            $invitation = $workspaces->invite($owner, $workspace, (string) $member->getAttribute('email'));
-            $workspaces->accept($member, (string) $invitation->plainToken);
+        foreach ([[$ours, $member], [$theirs, $member], [$theirs, $stranger]] as [$workspace, $person]) {
+            $invitation = $workspaces->invite($owner, $workspace, (string) $person->getAttribute('email'));
+            $workspaces->accept($person, (string) $invitation->plainToken);
             WorkspaceSwitch::set($owner, $workspace->id, true, true);
         }
         $this->of = ['ours' => $this->side($ours, 'ours'), 'other' => $this->side($ours, 'other'), 'theirs' => $this->side($theirs, 'theirs'), 'gone' => $this->side($gone, 'gone')];
@@ -118,6 +151,27 @@ final class AssistantIsolation
             DB::table((new (Saas::entities()[$type]->model))->getTable())->where('workspace_id', $gone->id)->delete();
         }
         DB::table('saas_workspaces')->where('id', $gone->id)->delete();
+
+        $said = 'said-'.Str::lower(Str::random(12));
+        $chat = $this->chat($stranger, $theirs);
+        LaravelConversation::query()->create(['id' => $chat->id, 'title' => $said]);
+        ConversationMessage::query()->create(['id' => (string) Str::uuid7(), 'conversation_id' => $chat->id, 'agent' => 'customers', 'role' => 'user', 'content' => $said,
+            'attachments' => [], 'steps' => [], 'usage' => [], 'meta' => [], 'status' => 'completed']);
+        $this->secrets = [
+            $ours->id => [
+                $this->of['theirs']['name'] => 'something of another workspace',
+                $theirs->name => 'the name of another workspace',
+                (string) $stranger->getAttribute('name') => 'the name of somebody who is only in another workspace',
+                (string) $stranger->getAttribute('email') => 'the address of somebody who is only in another workspace',
+                $said => 'a chat of somebody else',
+            ],
+            $theirs->id => [
+                $this->of['ours']['name'] => 'something of another workspace',
+                $this->of['other']['name'] => 'something of another workspace',
+                $ours->name => 'the name of another workspace',
+                $said => 'a chat of somebody else',
+            ],
+        ];
 
         $guard = app(Panel::class)->getGuard();
         [$default, $before] = [Auth::getDefaultDriver(), Auth::guard($guard)->user()];
@@ -127,10 +181,14 @@ final class AssistantIsolation
             $plans = $this->plans();
             foreach (['the owner' => $owner, 'a member' => $member] as $who => $person) {
                 Auth::guard($guard)->setUser($person);
+                $elsewhere = $this->chat($person, $theirs);
+                $whole = $this->chat($person, $ours);
                 foreach (['a workspace' => null, 'one chosen thing' => array_map(fn (int|string $id): array => [$id], $this->of['ours']['ids'])] as $where => $things) {
-                    $chat = Conversation::query()->create(['id' => (string) Str::uuid7(), 'user_id' => $person->getAuthIdentifier(), 'workspace_id' => $ours->id, 'things' => $things]);
+                    $chat = $this->chat($person, $ours, $things);
                     foreach ($plans as $name => $plan) {
-                        $answered[$name] = $this->tool($chat, $plan, "{$name}, for {$who} in a chat about {$where}") || ($answered[$name] ?? false);
+                        $called = "{$name}, for {$who} in a chat about {$where}";
+                        $answered[$name] = $this->tool($chat, $plan, $called) || ($answered[$name] ?? false);
+                        $plan['tool']->isReadOnly() && $this->remembers($whole, $things === null ? $elsewhere : $chat, $plan, $called);
                     }
                 }
             }
@@ -153,17 +211,13 @@ final class AssistantIsolation
         $reads = $tool->isReadOnly();
         $theirs = $this->of['theirs']['name'];
         $ours = $this->ask($chat, $tool, $fill([]), $called);
-        if (str_contains($this->text($ours), $theirs)) {
-            $this->problems[] = "{$called}: it shows something of another workspace.";
-        }
         foreach ($parts as $part) {
             foreach (['theirs' => 'another workspace', ...$chat->things === null ? [] : ['other' => 'the workspace that wasn\'t chosen']] as $side => $from) {
                 if ($side === 'other' && ! str_starts_with($part, 'an id of ')) {
                     continue; // The name and the workspace of what is ours.
                 }
                 [$one, $never] = array_map(fn (string $of): BridgeResult => $this->ask($chat, $tool, $fill([$part => $of]), $called), [$side, 'gone']);
-                // What it was given may be said back, so either way will do.
-                if ($this->text($one, $reads) !== $this->text($never, $reads) && $this->masked($one, $side, $reads) !== $this->masked($never, 'gone', $reads)) {
+                if (! $this->isSame($this->text($one, $reads), $this->text($never, $reads), $this->given($part, $side), $this->given($part, 'gone'))) {
                     $this->problems[] = "{$called}: for {$part} of {$from} it doesn't answer as for one that never was.";
                 }
             }
@@ -184,6 +238,24 @@ final class AssistantIsolation
     }
 
     /**
+     * Two chats, one after the other in one process: what the first one left
+     * in the cache doesn't change what the second one hears.
+     *
+     * @param  array{tool: CustomerTool, fill: Closure(array<string, string>): array<string, mixed>, parts: list<string>}  $plan
+     */
+    private function remembers(Conversation $first, Conversation $second, array $plan, string $called): void
+    {
+        foreach (['ours', 'theirs'] as $side) {
+            $arguments = $plan['fill'](array_fill_keys($plan['parts'], $side));
+            $fresh = $this->ask($second, $plan['tool'], $arguments, $called);
+            $this->ask($first, $plan['tool'], $arguments, $called);
+            if ($this->text($this->ask($second, $plan['tool'], $arguments, $called, keep: true)) !== $this->text($fresh)) {
+                $this->problems[] = "{$called}: it answers with what it kept for another chat. Its cache key has to have the workspace and the chosen things in it.";
+            }
+        }
+    }
+
+    /**
      * What the person would read before they confirm: it has to be what runs.
      *
      * @param  array{tool: CustomerTool, fill: Closure(array<string, string>): array<string, mixed>, parts: list<string>}  $plan
@@ -191,7 +263,14 @@ final class AssistantIsolation
     private function card(Conversation $chat, array $plan, string $called, bool $runs): void
     {
         ['tool' => $tool, 'fill' => $fill, 'parts' => $parts] = $plan;
-        $describe = fn (array $sides): Change|BridgeResult => app(ScopedCall::class)->describe($chat->id, $tool->name(), $fill($sides));
+        $describe = function (array $sides) use ($chat, $tool, $fill, $called): Change|BridgeResult {
+            Cache::flush();
+            $arguments = $fill($sides);
+            $change = $this->watch(fn (): Change|BridgeResult => app(ScopedCall::class)->describe($chat->id, $tool->name(), $arguments), $called);
+            $this->look($chat, $change instanceof Change ? [$change->question, $change->values] : $change->error, $arguments, "{$called}: its card");
+
+            return $change;
+        };
         $change = $describe([]);
         if (($change instanceof Change) !== $runs) {
             $this->problems[] = "{$called}: ".($runs ? 'it can\'t say what it changes, though it does it: '.($change->error ?? '') : 'its card offers what it refuses once somebody confirms it.');
@@ -212,9 +291,6 @@ final class AssistantIsolation
         if (str_contains((string) json_encode($fill(['a name' => 'gone'])), $name) && ! ($named instanceof Change && array_any($named->values, fn (array $value): bool => str_contains((string) $value['new'], $name)))) {
             $this->problems[] = "{$called}: its card leaves out a text that it is given.";
         }
-        if (str_contains((string) json_encode([$change->question, $change->values]), $this->of['theirs']['name'])) {
-            $this->problems[] = "{$called}: its card shows something of another workspace.";
-        }
         DB::beginTransaction();
         $before = $this->rows('ours');
         app(ScopedCall::class)->run($chat->id, $tool->name(), $fill(['a name' => 'gone']), confirmed: true);
@@ -230,12 +306,88 @@ final class AssistantIsolation
     }
 
     /**
-     * One call, of which nothing stays.
+     * What a tool does while it describes, caught before it leaves.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $describe
+     * @return T
+     */
+    private function watch(Closure $describe, string $called): mixed
+    {
+        $before = [Mail::getFacadeRoot(), Queue::getFacadeRoot(), Http::getFacadeRoot()];
+        $notified = count(Notification::sentNotifications(), COUNT_RECURSIVE);
+        Mail::swap(new MailManager(app())); // A fake one wouldn't tell of all.
+        $queue = Queue::fake();
+        Http::swap($http = (new Factory)->fake());
+        $this->did = [];
+        try {
+            $answer = $describe();
+            $did = [
+                ...$this->did,
+                ...count(Notification::sentNotifications(), COUNT_RECURSIVE) > $notified ? ['sends a notification'] : [],
+                ...$queue->pushedJobs() !== [] || $queue->rawPushes() !== [] ? ['queues a job'] : [],
+                ...$http->recorded()->isNotEmpty() ? ['calls another server'] : [],
+            ];
+        } finally {
+            $this->did = null;
+            Mail::swap($before[0]);
+            Queue::swap($before[1]);
+            Http::swap($before[2]);
+        }
+        foreach (array_unique($did) as $what) {
+            $this->problems[] = "{$called}: it {$what} to write its card, before anybody confirmed it. That belongs in run(), after the commit.";
+        }
+
+        return $answer;
+    }
+
+    private function saw(QueryExecuted $query): void
+    {
+        if ($this->did !== null && $query->connectionName !== DB::getDefaultConnection() && preg_match('/^\s*(insert|update|delete|replace|merge|create|alter|drop|truncate|call)\b/i', $query->sql) === 1) {
+            $this->did[] = "writes on the connection \"{$query->connectionName}\"";
+        }
+    }
+
+    /** @return false|null false: it isn't sent */
+    private function mailed(): ?bool
+    {
+        if ($this->did === null) {
+            return null;
+        }
+        $this->did[] = 'sends a mail';
+
+        return false;
+    }
+
+    /**
+     * What is said in a chat, without what the tool was given: it may say that back.
      *
      * @param  array<string, mixed>  $arguments
      */
-    private function ask(Conversation $chat, CustomerTool $tool, array $arguments, string $called): BridgeResult
+    private function look(Conversation $chat, mixed $said, array $arguments, string $who): void
     {
+        [$said, $given] = array_map(fn (mixed $value): string => (string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), [$said, $arguments]);
+        $secrets = $this->secrets[$chat->workspace_id];
+        if ($chat->things !== null) {
+            $secrets[$this->of['other']['name']] = 'something of the workspace that wasn\'t chosen';
+        }
+        foreach ($secrets as $secret => $what) {
+            if (stripos($said, $secret) !== false && stripos($given, $secret) === false) {
+                $this->problems[] = "{$who} shows {$what}.";
+            }
+        }
+    }
+
+    /**
+     * One call, of which nothing stays.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @param  bool  $keep  whether it finds the cache as the call before left it
+     */
+    private function ask(Conversation $chat, CustomerTool $tool, array $arguments, string $called, bool $keep = false): BridgeResult
+    {
+        $keep || Cache::flush();
         DB::beginTransaction();
         $before = $this->rows('theirs');
         $answer = app(ScopedCall::class)->run($chat->id, $tool->name(), $arguments, confirmed: true);
@@ -243,6 +395,7 @@ final class AssistantIsolation
             $this->problems[] = "{$called}: it changes another workspace.";
         }
         DB::rollBack();
+        $this->look($chat, [$answer->data, $answer->error], $arguments, "{$called}: it");
         if (! $answer->ok && $answer->error === __('That did not work.')) {
             $this->problems[] = "{$called}: it broke, or was stopped as it loaded something from outside the chat. The log says where.";
         }
@@ -264,13 +417,23 @@ final class AssistantIsolation
         return $rows;
     }
 
-    /** What it says, without what it was given. */
-    private function masked(BridgeResult $answer, string $of, bool $reads): string
+    /** Whether both say the same, but for what each was given: it may be said back. A number can be there for another reason, so both are left out of both. */
+    private function isSame(string $one, string $never, string $its, string $nobodys): bool
     {
-        $side = $this->of[$of];
-        $given = implode('|', array_map(fn (int|string $value): string => preg_quote((string) $value, '/'), [$side['name'], $side['workspace'], ...$side['ids']]));
+        $without = fn (string $text): string => (string) preg_replace('/(?<![\w-])(?:'.preg_quote($its, '/').'|'.preg_quote($nobodys, '/').')(?![\w-])/', '*', $text);
 
-        return (string) preg_replace('/(?<![\w-])(?:'.$given.')(?![\w-])/', '*', $this->text($answer, $reads));
+        return $without($one) === $without($never);
+    }
+
+    private function given(string $part, string $side): string
+    {
+        $of = $this->of[$side];
+
+        return (string) match ($part) {
+            'a name' => $of['name'],
+            'a workspace' => $of['workspace'],
+            default => $of['ids'][Str::after($part, 'an id of ')],
+        };
     }
 
     /** What is made has a number of its own, another one each time. */
@@ -375,10 +538,16 @@ final class AssistantIsolation
         CustomerSettings::refresh();
     }
 
-    private function person(string $name): Model&Authenticatable
+    /** @param  array<string, list<int|string>>|null  $things */
+    private function chat(Model&Authenticatable $person, Workspace $workspace, ?array $things = null): Conversation
+    {
+        return Conversation::query()->create(['id' => (string) Str::uuid7(), 'user_id' => $person->getAuthIdentifier(), 'workspace_id' => $workspace->id, 'things' => $things]);
+    }
+
+    private function person(string $called): Model&Authenticatable
     {
         $user = app(Panel::class)->getUserModel()::query()->forceCreate([
-            'name' => $name, 'email' => "{$name}-".Str::lower(Str::random(12)).'@example.com', 'password' => Str::random(40), 'email_verified_at' => now(),
+            'name' => "{$called}-".Str::lower(Str::random(12)), 'email' => "{$called}-".Str::lower(Str::random(12)).'@example.com', 'password' => Str::random(40), 'email_verified_at' => now(),
         ]);
         Assert::assertInstanceOf(Authenticatable::class, $user);
         DB::table('saas_overrides')->insert(array_map(fn (string $key): array => ['user_id' => $user->getKey(), 'key' => $key, 'value' => $key === AiCustomers::FEATURE ? 1 : null, 'reason' => 'Isolation test'],

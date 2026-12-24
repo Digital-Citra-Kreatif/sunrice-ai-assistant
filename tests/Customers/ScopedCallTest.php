@@ -2,16 +2,21 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Mcp\Response;
+use Spatie\Permission\Models\Role as SpatieRole;
+use Sunrice\Account\Profiles\Models\Profile;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Panels;
 use Sunrice\Admin\Settings\SettingsStore;
 use Sunrice\Admin\Users\Impersonation;
+use Sunrice\AiAssistant\Customers\Changes\Card;
 use Sunrice\AiAssistant\Customers\Conversation;
 use Sunrice\AiAssistant\Customers\CustomerAssistantPlugin;
 use Sunrice\AiAssistant\Customers\CustomerSettings;
@@ -19,12 +24,21 @@ use Sunrice\AiAssistant\Customers\Refusal;
 use Sunrice\AiAssistant\Customers\Refused;
 use Sunrice\AiAssistant\Customers\ScopedCall;
 use Sunrice\AiAssistant\Tools\BridgeResult;
+use Sunrice\Saas\Billing\Invoice;
+use Sunrice\Saas\Billing\Payment;
 use Sunrice\Saas\Limits\AccessSettings;
+use Sunrice\Saas\Limits\Override;
+use Sunrice\Saas\Plans\Product;
+use Sunrice\Saas\Plans\Subscription;
+use Sunrice\Saas\Workspaces\Member;
 use Sunrice\Saas\Workspaces\Role;
+use Sunrice\Saas\Workspaces\Workspace;
 use Sunrice\Saas\Workspaces\Workspaces;
 use Symfony\Component\Finder\Finder;
 use Workbench\App\Customers\Site;
+use Workbench\App\Customers\SiteResource;
 use Workbench\App\Customers\Tools\Careless;
+use Workbench\App\Customers\Tools\RenameSite;
 use Workbench\App\Models\User;
 
 /*
@@ -45,6 +59,15 @@ beforeEach(function () {
     $this->actingAs($this->mia, 'account');
     Careless::$does = null;
 });
+
+final class Customer extends Model
+{
+    protected $table = 'users';
+}
+
+final class OwnProfile extends Profile {}
+
+class_alias(get_class(new class extends Model {}), 'Sunrice\\Tickets\\Ticket');
 
 /** One call as the model would ask for it. */
 function call(string $tool, array $arguments = [], ?Conversation $chat = null, bool $confirmed = false): BridgeResult
@@ -188,6 +211,37 @@ it('has the tools of the panel, without those the app left out', function () {
     expect(array_keys(Panels::run('customer', ScopedCall::tools(...))))->toBe(['list_sites', 'create_site', 'rename_site', 'trash_site', 'careless'])
         ->and(call('left_out')->ok)->toBeFalse()->and(call('archive_site', ['id' => $this->shop->id], confirmed: true)->ok)->toBeFalse()->and(call('nope')->ok)->toBeFalse();
 });
+
+it('offers nothing about what the platform keeps, also to read, and all that an app or package has for customers', function (string $model, bool $isOffered) {
+    $property = new ReflectionProperty(SiteResource::class, 'model');
+    $property->setValue(null, $model);
+    try {
+        $answers = array_map(fn (string $tool): bool => ScopedCall::isOffered(app($tool)), [Careless::class, RenameSite::class]);
+    } finally {
+        $property->setValue(null, Site::class);
+    }
+
+    expect($answers)->toBe([$isOffered, $isOffered]);
+})->with([
+    'invoices' => [Invoice::class, false],
+    'payments' => [Payment::class, false],
+    'members' => [Member::class, false],
+    'workspaces' => [Workspace::class, false],
+    'plans' => [Product::class, false],
+    'subscriptions' => [Subscription::class, false],
+    'overrides' => [Override::class, false],
+    'profiles' => [Profile::class, false],
+    'accounts' => [User::class, false],
+    'the activity log' => [Activity::class, false],
+    'roles' => [SpatieRole::class, false],
+    'chats' => [Conversation::class, false],
+    'cards' => [Card::class, false],
+    'messages' => [ConversationMessage::class, false],
+    'the table of the accounts under another name' => [Customer::class, false],
+    'a profile that the app made its own' => [OwnProfile::class, false],
+    'an entity of the app' => [Site::class, true],
+    'an entity of another package of ours' => ['Sunrice\\Tickets\\Ticket', true],
+]);
 
 it('says so when the app leaves out a tool that isn\'t there', function () {
     expect(fn () => CustomerAssistantPlugin::make()->except('list_site')->boot(Panels::get('customer')))->toThrow(PanelMisconfigured::class, 'list_site');

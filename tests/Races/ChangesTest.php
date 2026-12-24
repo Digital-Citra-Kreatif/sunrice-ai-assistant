@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Panels;
 use Sunrice\AiAssistant\Customers\Changes\Card;
 use Sunrice\AiAssistant\Customers\Changes\Cards;
+use Sunrice\AiAssistant\Customers\Changes\Change;
 use Sunrice\AiAssistant\Customers\Changes\Status;
 use Sunrice\AiAssistant\Customers\Cleanup;
 use Sunrice\AiAssistant\Customers\Conversation;
@@ -40,6 +42,33 @@ function press(User $user, Card $card): string
 
     return Panels::run('customer', fn (): string => app(Cards::class)->confirm($user, $card)->now()->value);
 }
+
+it('takes no card of a tool that ends the transaction while it describes', function (Closure $end) {
+    $card = cardOf($this->mia, $this->shop);
+    RenameSite::$says = function (Site $site, string $name) use ($end): Change {
+        $end($site);
+
+        return Change::of(__('Rename this site?'), $site)->value(__('Name'), 'Shop', $name);
+    };
+    try {
+        expect(press($this->mia, $card))->toBe('refused')
+            ->and(fn () => cardOf($this->mia, $this->shop, 'Other'))->toThrow(RuntimeException::class, 'That did not work.');
+    } finally {
+        RenameSite::$says = null;
+        Schema::dropIfExists('made_by_a_tool');
+    }
+
+    // The database has ended it, so the connection has to be as good as new.
+    expect(DB::transactionLevel())->toBe(0)->and(DB::connection()->getPdo()->inTransaction())->toBeFalse()
+        ->and($this->shop->refresh()->name)->toBe('Shop')->and(press($this->mia, cardOf($this->mia, $this->shop)))->toBe('done');
+})->with([
+    'it commits all of them' => [function () {
+        while (DB::transactionLevel() > 0) {
+            DB::commit();
+        }
+    }],
+    'it makes a table' => [fn () => DB::statement('create table made_by_a_tool (id int)')],
+]);
 
 it('makes one change of twelve presses at once', function () {
     $card = cardOf($this->mia, $this->shop);

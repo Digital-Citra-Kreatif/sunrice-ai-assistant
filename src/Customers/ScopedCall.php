@@ -7,18 +7,23 @@ namespace Sunrice\AiAssistant\Customers;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Illuminate\JsonSchema\Types\ObjectType;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use LogicException;
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Tables\ActionFailed;
+use Sunrice\AiAssistant\Customers\Changes\Card;
 use Sunrice\AiAssistant\Customers\Changes\Change;
 use Sunrice\AiAssistant\Customers\Changes\DescribesChange;
 use Sunrice\AiAssistant\Tools\BridgeResult;
@@ -37,6 +42,8 @@ use Throwable;
  */
 final class ScopedCall
 {
+    private const PLATFORM = ['Sunrice\\Saas\\', 'Sunrice\\Account\\', 'Sunrice\\Admin\\', 'Sunrice\\AiAssistant\\', 'Laravel\\Ai\\', 'Spatie\\Permission\\', 'Illuminate\\Notifications\\'];
+
     public function __construct(private readonly EightQuestions $questions) {}
 
     /**
@@ -85,6 +92,7 @@ final class ScopedCall
             $resource = $instance::resource();
             $connection = (new ($resource::model()))->getConnection();
             $connection->beginTransaction();
+            $level = $connection->transactionLevel();
             try {
                 $change = $instance->describe(new Request($arguments));
             } catch (ModelNotFoundException) {
@@ -96,11 +104,14 @@ final class ScopedCall
             } catch (ActionFailed $e) {
                 return BridgeResult::failed($e->getMessage());
             } finally {
-                $connection->rollBack();
+                self::undo($connection, $level, $instance);
             }
             $record = $change->record;
             if ($record !== null && (! $record instanceof ($resource::model()) || ! $record->exists)) {
                 throw new LogicException("The tool {$instance->name()} describes a change of something that isn't of its resource.");
+            }
+            if ($record !== null && ! self::isWithCards($record)) {
+                throw new LogicException("The tool {$instance->name()} describes a change on another database connection than the cards.");
             }
             $user = Auth::user();
 
@@ -116,14 +127,60 @@ final class ScopedCall
         return $instance === null ? null : new ($instance::resource()::model());
     }
 
-    /** Whether the assistant gets it: it only reads, or it can say what it changes, and that isn't who has or pays for what. */
+    /**
+     * Undoes what a tool wrote while it described. One that ended the
+     * transaction has saved it, so its description counts for nothing.
+     */
+    private static function undo(Connection $connection, int $level, CustomerTool $tool): void
+    {
+        $isOpen = $connection->getPdo()->inTransaction();
+        $isIntact = $isOpen && $connection->transactionLevel() === $level;
+        $isOpen || $connection->setPdo($connection->getPdo()); // Ended behind Laravel's back, which counts from here again.
+        while ($connection->transactionLevel() < $level) { // For whoever began the ones around it, to end them.
+            $connection->beginTransaction();
+        }
+        $connection->rollBack($level - 1);
+        $isIntact || throw new LogicException("The tool {$tool->name()} ended the transaction in which it describes its change, so what it wrote can't be undone. Leave out commit() and changes of tables.");
+    }
+
+    /** Whether the assistant gets it. */
     public static function isOffered(CustomerTool $tool): bool
     {
-        $model = $tool::resource()::model();
+        return self::whyNot($tool) === null;
+    }
 
-        return $tool->isReadOnly() || $tool instanceof DescribesChange
-            && in_array($tool::ability(), [EntityAbility::Create, EntityAbility::Update, EntityAbility::Delete], true)
-            && preg_match('/^\\\\?Sunrice\\\\(Saas|AiAssistant|Account)\\\\/', $model) !== 1 && ! is_a($model, app(Panel::class)->getUserModel(), true);
+    /** Why the assistant doesn't get it, for the developer of the app. Null when it does. */
+    public static function whyNot(CustomerTool $tool): ?string
+    {
+        $model = new ($tool::resource()::model());
+
+        return match (true) {
+            self::isOfThePlatform($model) => 'it is about accounts, members, plans, invoices, chats or the log, which never go to an AI company',
+            $tool->isReadOnly() => null,
+            ! $tool instanceof DescribesChange => 'it changes something and can\'t say what: let it implement '.DescribesChange::class,
+            ! in_array($tool::ability(), [EntityAbility::Create, EntityAbility::Update, EntityAbility::Delete], true) => 'it does more than create, update or trash',
+            ! self::isWithCards($model) => 'its model is on another database connection than the cards, so a change and its card can\'t be saved together',
+            default => null,
+        };
+    }
+
+    /**
+     * Whoever can sign in, and what the packages below an app keep of people,
+     * money, chats and the log, also when the app extends their model. What
+     * an app or another package has for its customers isn't.
+     */
+    private static function isOfThePlatform(Model $model): bool
+    {
+        $user = new (app(Panel::class)->getUserModel());
+
+        return $model instanceof Authenticatable || $model->getTable() === $user->getTable()
+            || array_any([$model::class, ...class_parents($model)], fn (string $class): bool => Str::startsWith($class, self::PLATFORM));
+    }
+
+    /** Only what is on the connection of the cards is saved together with them. */
+    private static function isWithCards(Model $model): bool
+    {
+        return ($model->getConnectionName() ?? DB::getDefaultConnection()) === ((new Card)->getConnectionName() ?? DB::getDefaultConnection());
     }
 
     /**
