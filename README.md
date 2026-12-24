@@ -27,10 +27,13 @@ An AI assistant inside the Sunrice admin for the staff of a Sunrice Commerce sto
 
 - PHP 8.4, Laravel 13
 - `sunrice/admin` ^0.8.14
-- `sunrice/cms` ^0.8.14 and `sunrice/commerce` ^0.6.135, for the assistant of a store's staff. The package installs without them, and then adds nothing to the admin. An assistant for the customers of a multi-tenant app is being built: see [For customers](#for-customers-not-ready-yet).
-- Commerce's **Store tools for AI agents** module (`ai_tools`, on by default). The read tools reuse Commerce's MCP tools, and those refuse to run while that module is off.
+- `sunrice/cms` ^0.8.14 and `sunrice/commerce` ^0.6.135, for the assistant of a store's staff. The package installs without them, and then adds nothing to the admin.
+- For the assistant for customers, which is being built: `sunrice/saas` ^0.4.3 in multi-tenant, and no CMS or Commerce. It has [steps of its own](#set-it-up).
+- For staff: Commerce's **Store tools for AI agents** module (`ai_tools`, on by default). The read tools reuse Commerce's MCP tools, and those refuse to run while that module is off.
 
 ## Install
+
+This is for the staff of a store. For the customers of a multi-tenant app, go to [Set it up](#set-it-up).
 
 Install from [Packagist](https://packagist.org/packages/sunrice/ai-assistant), in an app that requires the CMS and Commerce itself:
 
@@ -95,7 +98,7 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `guard` | The cheap topic check before each request: on/off, and its provider and model. |
 | `templates`, `styles` | The folders the assistant may edit. See [Templates and stylesheets](#templates-and-stylesheets). |
 | `chats` | `keep_days` (`AI_ASSISTANT_CHAT_DAYS`): days to keep a chat after its last message. `null` by default: chats are kept. See [Chats](#chats). |
-| `customers` | For [customers](#for-customers-not-ready-yet): `per_minute` (10), messages of one person; `at_once` (5), answers in the whole app; `max_steps` (12) and `max_tokens_per_step` (2000) of one answer; `keep_numbers_months` (24), how long the numbers of what they used are kept; `weights`, the credits for 1,000 tokens in and out by model (1 and 4); `prices`, what 1,000,000 tokens cost you by model, shown to staff only. |
+| `customers` | For [customers](#for-customers-not-ready-yet): `per_minute` (10), messages of one person; `at_once` (5), answers at the same time in the whole app, of which `at_once_per_person` (2) and `at_once_per_owner` (3); `max_steps` (12) and `max_tokens_per_step` (2000) of one answer; `keep_numbers_months` (24), how long the numbers of what they used are kept; `weights`, the credits for 1,000 tokens in and out by model (1 and 4); `prices`, what 1,000,000 tokens cost you by model, shown to staff only. |
 | `log` | `keep_days` (retention of the log for the prune command) and `max_chars` (prompt and reply length kept). |
 
 ## Chats
@@ -236,21 +239,58 @@ MCP tools registered on the Sunrice panel (`$panel->tools(...)`) are picked up a
 
 ## For customers: not ready yet
 
-**Don't use this in an app yet.** An assistant for the customers of a multi-tenant app ([sunrice/saas](https://packagist.org/packages/sunrice/saas) ^0.4.3) is being built in steps ([SPEC.md](SPEC.md), [PLAN.md](PLAN.md)). No release has it until a security review is done. In a store, in single tenant and without `sunrice/saas` nothing of it exists: no page, route, permission or setting, and its tables stay empty.
+**Don't use this in an app yet.** An assistant for the customers of a multi-tenant app ([sunrice/saas](https://packagist.org/packages/sunrice/saas) ^0.4.3) is being built in steps ([SPEC.md](SPEC.md), [PLAN.md](PLAN.md)), and no release has it. In a store, in single tenant and without `sunrice/saas` nothing of it exists: no page, route, permission or setting, and its tables stay empty.
 
-What is there now:
+A customer asks about what they have in one workspace, and can have it changed after they confirm it on a card. It works with the tools of your app, and with no others. A store, the CMS and `AiAssistantPlugin` aren't needed.
 
-```php
-// The panel of staff
-return AiCustomers::staff(Saas::staff($panel->path('admin')));
+**Everything is off after you install it.** A customer can use it only when all of these are true: `AI_ASSISTANT_ENABLED` isn't `false`, staff turned it on for the app (step 6), their plan has it (step 7), and the owner of the workspace turned it on there (step 8).
 
-// The panel of customers (CustomerPanelProvider)
-$panel->aiAccess()->tools(ListSites::class, RenameSite::class)->plugin(CustomerAssistantPlugin::make()->about('their websites and domains')->except('list_invoices'));
+### Set it up
+
+**1. SaaS first.** Follow the [README of sunrice/saas](https://packagist.org/packages/sunrice/saas) until multi-tenant is on and a customer can sign in and make a workspace. Then:
+
+```bash
+composer require sunrice/ai-assistant
+php artisan migrate
+php artisan vendor:publish --tag=ai-assistant-config
+php artisan vendor:publish --tag=ai-assistant-assets --force   # after each update too
 ```
 
-`about()` tells the model what your app is for. `except()` names tools that the assistant doesn't get; AI programs that a customer connects keep them.
+**2. The two panels.** Add it to the ones that SaaS has you make:
 
-The assistant gets the tools that only read (`#[IsReadOnly]`), and those that can say what they change:
+```php
+use Sunrice\AiAssistant\Customers\AiCustomers;
+use Sunrice\AiAssistant\Customers\CustomerAssistantPlugin;
+
+// The panel of staff, app/Providers/AdminPanelProvider.php
+return AiCustomers::staff(Saas::staff($panel)->path('admin'));
+
+// The panel of customers, in configure() of your CustomerPanelProvider
+$panel->aiAccess()->tools(ListSites::class, RenameSite::class)
+    ->plugin(CustomerAssistantPlugin::make()->about('their websites and domains')->except('list_invoices'));
+```
+
+`about()` tells the model what your app is for. `except()` names tools of the panel that the assistant doesn't get. A panel with tools needs `aiAccess()`. That also lets customers connect AI programs of their own, which keep the tools that you leave out here.
+
+**3. Tools, and their test.** Without tools it can only talk. See [What a tool has to do](#what-a-tool-has-to-do) and [Test your tools](#test-your-tools).
+
+**4. A model and its key.** Put the key in `.env` and name the model in `tiers` of `config/ai-assistant.php`. Use a paid one: free models may keep what they get, and the one that is there by default is free. Think of `fallbacks` too, as those companies also get the messages. A provider can say with `company` which company is behind it. Look at `customers` in the same file: how many answers at once your server can bear, what a credit is, and your prices, to see costs.
+
+**5. The server.** Run Laravel's scheduler, which cleans up every day. Use a cache that all servers of the app share, such as `database` or `redis`, never `array`. PHP needs more workers than `customers.at_once`. If you cache the config, run `php artisan config:cache` again.
+
+**6. Staff turn it on.** In **Settings → AI for customers** choose the model and the most credits a month for all customers together, then turn it on. It can't be turned on without both. The permission is `ai-customers-staff.settings`, which only the super admin has until somebody gives it. AI agents of staff can't read or change this page. Set a limit at the provider as well: see [Credits](#credits).
+
+**7. Put it in a plan**, or give it to one customer in SaaS: the feature **AI assistant** and the amount **AI credits** a month. Both are needed, and nobody has them until you say so. SaaS takes at most 1,000,000 a month, or unlimited; the limit of step 6 holds for everyone.
+
+**8. The owner of a workspace turns it on** there, under **AI assistant** in their panel, for themselves or for its members too. After a transfer it is off until the new owner turns it on.
+
+Try it with a customer of your own before you put it in a plan that others have. Your privacy page has to say that messages, and the records needed to answer them, go to the companies you chose.
+
+### What a tool has to do
+
+It is a `CustomerTool` of SaaS, whose README shows a whole one. **It is your code, and the boundary between customers holds only when it finds its records with `records()` and `find()`.** One that asks the database with `DB::table()`, `count()` or `pluck()` can read everything, and nothing stops it. A record from outside that it loads with Eloquent does end the call. When it caches something, the workspace and the ids it may see have to be in the key.
+
+One that only reads is marked `#[IsReadOnly]`. One that changes something also says what it would change:
 
 ```php
 final class RenameSite extends CustomerTool implements DescribesChange
@@ -266,23 +306,20 @@ final class RenameSite extends CustomerTool implements DescribesChange
 }
 ```
 
-`describe()` says everything that `run()` would do with the same arguments, refuses what `run()` would refuse, and changes nothing. For something new there is `Change::new(__('Add this site?'))->with(__('Name'), $name)`. The person sees this on a card, and nothing runs until they press Confirm. A tool that changes something and doesn't describe it isn't offered, and the log names it once a day.
+For something new there is `Change::new(__('Add this site?'))->with(__('Name'), $name)`. The person sees this on a card, and nothing runs until they press Confirm.
 
-A confirmed tool runs in one transaction with its card. Like every `CustomerTool` it should leave mail, jobs and calls to other servers to `DB::afterCommit()`: only then is it certain that the change was saved.
+- **`describe()` runs before anybody has confirmed anything, and more than once:** whenever the model asks, and again at the press. It says everything that `run()` would do with the same arguments, refuses what `run()` would refuse, and does nothing: no mail, no job, no call to another server. What it writes on the connection of its model is undone. If it ends that transaction, with a `commit()` or a change of a table, there is no card and nothing runs.
+- **`run()` sends only after the commit.** It runs once, in one transaction with its card. Put mail, jobs and calls to other servers in `DB::afterCommit()`: only then is it certain that the change was saved.
 
-- **Settings → AI for customers**, behind the permission `ai-customers-staff.settings`: the switch for all customers, their model, the credits a month for all of them together, and after how many days without a message a chat is deleted (90, or empty to keep them). It can't be turned on without a model that works and a limit. Only the super admin has the permission until someone gives it, and AI agents of staff can't read or change this page.
-- The page names the companies that get the messages, fallbacks included. A provider in `config/ai-assistant.php` can say so itself with `company`.
-- The feature `ai_assistant` and the amount **AI credits** a month, to put in a plan or give to one customer in SaaS. Both are needed, and nobody has them until you say so. SaaS takes at most 1,000,000 credits a month, or unlimited; the limit for all customers together holds for everyone.
-- **Customer AI usage**, behind the permission `ai-customers-staff.usage`: credits and cost for each month, customer and step. It shows no text of customers. Set `customers.prices` to see costs.
-- **AI assistant** in the panel of customers: the chat. Above it always stands which workspace and which things it can see; before the first message a person can choose them. They read which companies get their messages, and again when one is added. The menu has it for who can use it, can turn it on, or has chats to read.
-- The owner of a workspace turns it on there, for themselves or for its members too, and sees how many credits each person used, never what they asked. After a transfer it is off until the new owner turns it on.
-- One way from the assistant to a tool (`ScopedCall`): at each call it asks again who the person is, their role, the plan, the switches and the chosen things, and runs the tool in `Saas::only()`. A record from outside that a tool loads with Eloquent ends the call. **A tool is your code:** one that asks the database with `DB::table()`, `count()` or `pluck()` instead of `records()` and `find()` can read everything, and nothing stops it.
-- A chat is held to one workspace, and to the things chosen for it, from its first message. Before each step of an answer everything above is asked again and the most it can cost is held; afterwards what it used counts, also when it breaks or the browser goes away. A chat is there only for who had it, and only while they still reach all it is about.
-- A change needs a card with the workspace, the record, and the old and new value. Only its person can confirm it, for 30 minutes, once. At that moment the role, plan, switches and scope are asked again, and if the record isn't the same any more, nothing runs. The activity log has it with "AI assistant". When its process dies halfway, the card says that nobody knows what came of it, and it doesn't run again.
-- One answer at a time for a chat, and a few for the whole app (`customers.at_once`), as each keeps a PHP worker busy. This uses the cache, so servers of one app must share it.
-- `ai-assistant:prune` deletes what customers wrote when its time has come, in single tenant too: when it is too old, and 30 days after someone lost the workspace or a chosen thing, or since the row of their account or workspace is missing. So a cleanup in the middle of a restore deletes nothing that you still need. Of an account that is anonymized, or deleted through its model, it goes at once.
+Some tools are never offered, and the log says once a day which and why:
 
-Test your tools for this, in a multi-tenant test of your app. `Isolation::panel()` of SaaS tries strangers; this tries the same person in two workspaces, with a chat in one:
+- one about accounts, members, plans, invoices, payments, chats or the activity log, also to read: any model of `sunrice/saas`, `sunrice/account`, `sunrice/admin`, this package, `laravel/ai` or `spatie/laravel-permission`, a model that extends one, and whoever can sign in. Models of your app and of other packages are offered;
+- one that changes something without `DescribesChange`, or that does more than create, update or put in the trash;
+- one that changes something on another database connection than the table `ai_customer_confirmations`: the change and its card couldn't be saved together.
+
+### Test your tools
+
+In a multi-tenant test of your app:
 
 ```php
 AssistantIsolation::check([
@@ -290,7 +327,40 @@ AssistantIsolation::check([
 ]);
 ```
 
-It gives each tool ids and names of the other workspace and fails when anything of it comes back, changes or is counted. Of a tool that changes something it also reads the card: the text it was given has to be on it, and no other record may change. A tool with an argument it can't fill is named, for the second parameter. Give `covered: ['assistant.*']` to `Isolation::panel()`, as the routes of the assistant are tested here.
+`Isolation::panel()` of SaaS tries strangers; this tries the same person in two workspaces, with a chat in one. Give each entity type something that makes one with that name. Keep `Isolation::panel()` too, with `covered: ['assistant.*']`, as the routes of the assistant are tested here.
+
+It fails when a tool
+
+- shows, changes or counts anything of the other workspace, or answers differently for an id of it than for one that never was;
+- shows the name of the other workspace, the name or address of somebody who is only there, or a chat of somebody else;
+- answers in one workspace with what it kept in the default cache for the other, or for other chosen things;
+- leaves a text it was given off its card, changes another record than the one on it, or refuses what the card offered;
+- sends a mail or a notification, queues a job, calls another server with Laravel's `Http`, or writes on another connection while it describes.
+
+A tool with an argument it can't fill is named, for the second parameter.
+
+**What it can't see:** a name that comes back shortened or changed; other data of people or workspaces than what is listed here, such as a phone number, a role or an invoice; tables of your app that aren't an entity type; a number or a yes or no that the card leaves out; what a tool keeps in a file, in another cache store or, unless it is a name, in the process; a call with cURL or a client of its own, a job after the response, and what `run()` sends; what a tool does only for a value that the test doesn't give; and how long an answer takes. Read your tools for these.
+
+### What customers and staff get
+
+- **AI assistant** in the panel of customers. Above the chat always stands which workspace and which things it can see; before the first message a person can choose them, and from then on they stay. They read which companies get their messages, and again when one is added. The menu has it for who can use it, can turn it on, or has chats to read.
+- A chat is there only for who had it, and only while they still reach all it is about. At each call of a tool it is asked again who the person is, their role, the plan, the switches and the chosen things.
+- A change needs a card with the workspace, the record, and the old and new value. Only its person can confirm it, for 30 minutes, once. At that moment all of this is asked again, and if the record isn't the same any more, nothing runs. The activity log has it with "AI assistant". When its process dies halfway, the card says that nobody knows what came of it, and it doesn't run again.
+- The owner sees how many credits each person used, never what they asked.
+- **Customer AI usage** for staff, behind the permission `ai-customers-staff.usage`: credits and cost for each month, customer and step. It shows no text of customers.
+- `ai-assistant:prune` deletes what customers wrote when its time has come, in single tenant too: after the days that staff set without a message (90, or empty to keep them), and 30 days after someone lost the workspace or a chosen thing, or since the row of their account or workspace is missing. So a cleanup in the middle of a restore deletes nothing that you still need. Of an account that is anonymized, or deleted through its model, it goes at once.
+
+### Answers at once
+
+Each answer keeps a PHP worker busy, so there are `customers.at_once` (5) places in the whole app. One person has at most 2 of them (`at_once_per_person`), and all workspaces of one owner together 3 (`at_once_per_owner`). Both stay below `at_once`, whatever you set. So one customer can't keep the others out, but several together can still fill it. With `at_once` 1 there is one answer at a time for everybody, whoever comes first: enough to try it, not for real use.
+
+Whoever has to wait reads why, and it costs them no credits, no place and none of their messages a minute (`per_minute`, 10). For each message a minute the server looks at six tries, so 60; after that it refuses before it reads anything of the chat. Such a request still costs what any small page of the panel does, so keep the limit for requests that your web server has.
+
+### Credits
+
+A credit is 1,000 tokens in, or 250 out, unless you give a model another weight. Before each step the most it can cost is held, and what is held and used together never passes the amount of the plan or the limit for all customers.
+
+**The bill of the provider can be higher than what is counted.** When a customer closes the page or presses stop halfway, what was sent and what came until then counts, as nobody tells what the model still wrote. That can be the rest of the step: at most `max_tokens_per_step` (2,000 tokens, or 8 credits) for each answer that is closed. A step counts for at least 1 credit, so in the worst case, with nothing but closed answers, the provider bills 9 times what is counted. Lower `max_tokens_per_step` to lower that, and set a monthly limit at the provider: only that one is certain.
 
 ## Development
 

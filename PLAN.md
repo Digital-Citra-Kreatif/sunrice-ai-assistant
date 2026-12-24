@@ -100,6 +100,8 @@ Tried first: the change of a tool inside the transaction of the card, with the l
 ### A5. Security review and release
 By someone who wrote none of it, with the list below. They get the spec, the code and a test app, not our conclusions.
 
+Done: the review. The boundary between workspaces held. What it found is fixed with tests (SPEC 5.4, 5.5, 7.3, 8), but for how closed answers are counted: the trial decides that (SPEC 7.2). To do: the trial, and the release.
+
 Accepted when:
 - Every point has a written answer: what was tried, and what happened.
 - Each finding is fixed with a test, or accepted by the owner in writing.
