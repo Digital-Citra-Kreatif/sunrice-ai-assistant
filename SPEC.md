@@ -358,15 +358,23 @@ The same chat as staff have: same components, look, dark mode. What changes:
 | Need something else? Start a new chat. | Perlu yang lain? Mulai chat baru. |
 | Rename this site? | Ganti nama situs ini? |
 | Nothing has changed yet. | Belum ada yang berubah. |
-| Confirm · Cancel | Konfirmasi · Batal |
+| Confirm change · Cancel | Konfirmasi · Batal |
+| Old value · New value | Semula · Menjadi |
+| Read all of it | Baca lengkap |
+| Done. Your change is saved. | Berhasil disimpan. |
+| Cancelled. Nothing has changed. | Dibatalkan. Tidak ada yang berubah. |
 | This was changed in the meantime. Ask again. | Datanya baru saja berubah. Coba minta lagi. |
+| This took too long to confirm. Ask again if you still want it. | Batas waktu konfirmasi sudah lewat. Minta lagi jika masih perlu. |
+| We can't tell whether this was saved. Look it up before you ask again. | Kami tidak bisa memastikan perubahan ini tersimpan. Cek dulu sebelum meminta lagi. |
+| The connection was lost. Checking whether this was saved… | Koneksi terputus. Mengecek apakah perubahan tersimpan… |
+| That did not arrive. | Permintaan belum terkirim. |
 | There are not enough AI credits left this month. New ones come on 1 January. | Kredit AI bulan ini tidak cukup lagi. Kredit baru tersedia 1 Januari. |
 | 120 of 500 credits used | 120 dari 500 kredit terpakai |
 | You are offline. What you write stays here until you send it. | Koneksi internet terputus. Tulisan Anda tetap tersimpan di sini. |
 | The assistant is off in this workspace. Ask the owner. | Asisten nonaktif di workspace ini. Hubungi pemiliknya. |
 | The assistant is off for now. You can still read your chats. | Asisten sedang nonaktif. Chat lama tetap bisa dibaca. |
 | Your messages and the data needed to answer go to :companies. Don't share passwords. | Pesan Anda dan data untuk menjawabnya dikirim ke :companies. Jangan bagikan kata sandi. |
-| The assistant looks things up for you, and changes nothing. Only you can read this chat. | Asisten mencarikan informasi tanpa mengubah apa pun. Hanya Anda yang bisa membaca chat ini. |
+| The assistant looks things up for you. It changes nothing until you confirm it. Only you can read this chat. | Asisten mencarikan informasi untuk Anda. Perubahan baru disimpan setelah Anda konfirmasi. Hanya Anda yang bisa membaca chat ini. |
 | Answers can be wrong. Check what matters. | Jawaban AI bisa keliru. Cek lagi hal yang penting. |
 | Let members use the assistant | Izinkan anggota memakai asisten |
 
