@@ -82,19 +82,29 @@ export function CustomerCard({ card, onChange, arrived = false }: { card: Card; 
     const asking = !pressed && (lost || card.status === 'running');
     useEffect(() => {
         if (!asking) return;
-        const timer = window.setInterval(async () => {
+        let timer = 0;
+        let over = false; // An answer that comes after a newer one says nothing.
+        const ask = async () => {
             try {
                 const now = (await request<{ card: Card }>(adminUrl(`assistant/changes/${card.id}`))).card;
+                if (over) return;
                 setLost(false);
                 setFailed(now.status === 'waiting');
                 onChange(now);
             } catch (error) {
-                if (error instanceof TypeError) return; // Still offline.
-                setLost(false);
-                onChange({ ...card, status: 'unknown' });
+                if (over) return;
+                if (!(error instanceof TypeError)) { // Otherwise still offline.
+                    setLost(false);
+                    onChange({ ...card, status: 'unknown' });
+                }
             }
-        }, 2000);
-        return () => window.clearInterval(timer);
+            if (!over) timer = window.setTimeout(ask, 2000); // One at a time.
+        };
+        timer = window.setTimeout(ask, 2000);
+        return () => {
+            over = true;
+            window.clearTimeout(timer);
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [asking, card.id]);
 
