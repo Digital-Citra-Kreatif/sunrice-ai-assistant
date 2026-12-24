@@ -252,7 +252,7 @@ $panel->aiAccess()->tools(ListSites::class)->plugin(CustomerAssistantPlugin::mak
 - The page names the companies that get the messages, fallbacks included. A provider in `config/ai-assistant.php` can say so itself with `company`.
 - The feature `ai_assistant`, to put in a plan or give to one customer in SaaS.
 - **AI assistant** in the panel of customers: the owner of a workspace turns it on there, for themselves or for its members too. After a transfer it is off until the new owner turns it on.
-- `ai-assistant:prune` deletes what customers wrote when its time has come, in single tenant too: when it is too old, at once when the workspace is gone or the account is deleted or anonymized, and 30 days after someone lost the workspace or a chosen thing.
+- `ai-assistant:prune` deletes what customers wrote when its time has come, in single tenant too: when it is too old, and 30 days after someone lost the workspace or a chosen thing, or since the row of their account or workspace is missing. So a cleanup in the middle of a restore deletes nothing that you still need. Of an account that is anonymized, or deleted through its model, it goes at once.
 
 ## Development
 

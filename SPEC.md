@@ -253,15 +253,23 @@ Staff who use the panel as a customer get a page that says conversations are pri
 | A chosen thing is deleted, moved or no longer visible | The same | none |
 | Role changes | Stay. Calls follow the new role | as the role |
 | Transfer | Everyone keeps their own | off until the new owner agrees |
-| Workspace deleted | Text and files deleted by the next daily cleanup | none |
+| Workspace deleted | Gone at once for everybody. Text and files are deleted after 30 days, as the cleanup only sees that a row is missing | none |
 | Workspace inactive | Can be read | none |
 | Plan over, amount used up, any switch off | Can be read and deleted | none |
 | Account locked | Can't sign in. Kept | none |
-| Account anonymized or deleted | Text, files and cards deleted. Numbers stay, without the person | none |
+| Account anonymized, or deleted through its model | Text, files and cards deleted at once. Numbers stay, without the person | none |
+| Row of an account missing: deleted past the model, or in single tenant, where nothing listens | Text and files deleted after 30 days. Numbers stay as they are, with an id that belongs to nobody | none |
+| Account put in the trash | Kept | none |
 | Back to single tenant | Nothing is registered. Data stays, and the daily cleanup goes on | none |
 | 90 days without a message (setting) | Text and files deleted. Numbers stay 24 months, for invoices | – |
 
 A customer can delete a conversation at any time. This is really deleted, as it is their own text and no record of the app. The cleanup runs in every mode.
+
+**A missing row is no proof.** A restore or an import can be halfway when the cleanup runs, and what it deletes doesn't come back. So:
+- A conversation whose person or workspace is missing only gets `unreachable_since`, in every mode, and is deleted after 30 days. The mark goes when they are back. In single tenant the chosen things can't be looked up, so they don't count there.
+- At once goes only what a row or an event says: a profile that is anonymized, the event `Anonymized`, and a user model that was deleted and not put in the trash.
+- Numbers lose their person only then. A card goes a day after it expired, or with its conversation. The switch of a workspace goes only when the workspace says that somebody else owns it.
+- When no settings are saved, nothing is deleted for its age: the default of 90 days could be less than what staff chose.
 
 **Files** come in a later step. They are private, per person and workspace, on a private disk. Pictures are drawn again and a PDF is only ever a download (`saas:src/Support/PrivateFiles.php`). They open only while the conversation does.
 
@@ -335,7 +343,7 @@ The same chat as staff have: same components, look, dark mode. What changes:
 | Instructions | `src/Agent/Instructions.php:11` (store) | for customers | New, short class |
 | Settings page | `admin:src/Panel.php:809`, `:855` | – | Use it |
 | Confirmation | `src/Tools/ConfirmationGate.php` (staff) | workspace, conversation, one run | New table and class |
-| Clean up at anonymizing | event `Anonymized` of Sunrice Account | listener | One listener |
+| Clean up at anonymizing and deleting | event `Anonymized` of Sunrice Account, the `deleted` event of the user model | listeners | Two listeners |
 | Start without a store | – | CMS and Commerce are required | `composer.json`, a clear error |
 | Indonesian | – | language file | `lang/id.json` |
 

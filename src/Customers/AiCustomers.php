@@ -58,6 +58,11 @@ final class AiCustomers
         app()->instance(self::class, new self);
         Saas::feature(self::FEATURE, 'AI assistant');
         Event::listen(Anonymized::class, fn (Anonymized $event) => app(Cleanup::class)->forget((int) $event->profile->user_id));
+        // Of any model, as an app can extend the one of the panel. One that is only put in the trash still exists.
+        Event::listen('eloquent.deleted: *', function (string $event, array $payload): void {
+            [$user, $class] = [$payload[0], app(Panel::class)->getUserModel()];
+            $user instanceof $class && ! $user->exists && app(Cleanup::class)->forget((int) $user->getKey());
+        });
     }
 
     /** @internal the pages of both plugins */
