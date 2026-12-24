@@ -173,7 +173,7 @@ The guard gives no false alarm with tools that use `records()` and `find()`. It 
 **So this stays true and has to be written in the docs:** a tool is code of the app, and code that asks the database directly can read everything. The boundary holds for tools that use `records()`, `find()` and `workspaces()`. For the rest there is the test.
 
 ### 5.5 The test for apps
-`Isolation::panel()` tries strangers, over the HTTP address of the tools (`saas:src/Testing/PanelIsolation.php:599`). It doesn't try the case that matters here: **the same person in two workspaces, with the conversation in one.** This package adds `AssistantIsolation::check()`, one line in a test of the app. It calls each tool of the chat with ids and names from B, in each argument, and fails when anything of B comes back or changes, or when the answer differs from that for an id that never was. Then B gets more records, and every tool that reads must still answer the same: that finds a count. An argument that it can't fill must be named, as `Isolation::panel()` does.
+`Isolation::panel()` tries strangers, over the HTTP address of the tools (`saas:src/Testing/PanelIsolation.php:599`). It doesn't try the case that matters here: **the same person in two workspaces, with the conversation in one.** This package adds `AssistantIsolation::check()`, one line in a test of the app. It calls each tool of the chat with ids and names from B, in each argument, and fails when anything of B comes back or changes, or when the answer differs from that for an id that never was. Then B gets more records, and every tool that reads must still answer the same: that finds a count. A tool that changes something also has to describe it: with the text it was given on the card, no other record changed, and nothing that it refuses once somebody confirms. An argument that it can't fill must be named, as `Isolation::panel()` does.
 
 The routes of the chat have tests in this package. Until saas knows that, the app gives `covered: ['assistant.*']` to `Isolation::panel()`.
 
@@ -245,20 +245,34 @@ When a step did cost more, the difference is written as used and shown to staff,
 Also: one answer at a time for each conversation, a limit of messages per minute for each person counted in one atomic step, a limit of answers at once for the app, and no step that starts more than ten minutes after its answer did. The locks and the count are in the cache of the app, so all its servers must share one. Each answer keeps one PHP worker busy, and customers must not take all of them.
 
 ## 8. Changes
-1. The model asks for a change. **Nothing runs.** The server writes a card in the table `ai_customer_confirmations` and stops the answer.
-2. The card has the person, conversation, workspace, chosen things, tool, exact values, a fingerprint of the record as it is now, and 30 minutes to live. Its id is random.
-3. The text of the card comes from the server: the name of the tool, the record, the workspace, and old → new for each value. The words of the model stay outside the card.
-4. The person presses Confirm. One update takes the card from "waiting" to "running", so a double click runs once.
-5. The **server** runs the kept values. The model isn't asked again and can't change them. The eight questions, the scope and the role are asked again.
-6. If the record has changed since, nothing happens and the card says so. Between this look and the write there is a moment of milliseconds, as with two people who save the same form.
-7. The result goes to the conversation and to the activity log, with source AI. The log says who, not the text of the chat.
+1. The model asks for a change. **Nothing runs.** The server writes a card in the table `ai_customer_confirmations` and ends the answer. Another card that waits in this chat is cancelled, so there is never a doubt about which one is meant.
+2. The card has the person, conversation, workspace, chosen things, tool, exact values, a fingerprint (all columns of the record, and the values shown) and 30 minutes to live. Its id is random.
+3. The text of the card comes from the server: the question of the tool, the record, the workspace, and old → new for each value. The words of the model stay outside the card. It is kept with the card, as the old value isn't known any more later.
+4. The person presses Confirm. The browser sends the id of the card and nothing else. One update takes the card from "waiting" to "running" and is saved before anything else, so a double click runs once, and nothing brings the card back to "waiting".
+5. The **server** runs the kept values. The model isn't asked again and can't change them. In one transaction it locks the people, the workspace and the record, in this order, as `sunrice/saas` does. Nothing is read before that. Then the eight questions, the scope and the role are asked again, and the tool describes its change again.
+6. If the record or a value isn't as the card showed it, nothing happens and the card says so. The record is locked by then, so nobody can change it between this look and the write.
+7. The change, its line in the activity log and "done" on the card are saved together, or none of them. The log says who, what and "AI assistant", not the text of the chat.
+8. With the next message the model hears what came of the card, as data and without the values. What it or the customer says about it changes nothing: each change needs a card of its own.
+
+| On the card | When | Was anything saved? |
+|---|---|---|
+| waiting | Nobody decided yet | no |
+| running | Somebody pressed Confirm | not known yet |
+| done | It was saved, together with this word | yes |
+| cancelled | By the person, or a newer card took its place | no |
+| changed | The record or a value is different now | no |
+| refused | One of the questions was answered with no, or the tool said no or broke. The card says why | no |
+| expired | 30 minutes went by | no |
+| unknown | It still says "running" after two minutes: its process was killed, or the connection to the database broke | Not in the database of the app, as far as anyone can tell. What the tool did elsewhere, nobody knows. It never runs again |
+
+This was tried first, on MariaDB with up to 20 processes: twelve presses at once, a process that is killed halfway, and presses among other writes in the same workspace. With the locks in this order nothing locked itself out. With the record first, it did. Two things came out better than designed: the moment between the look and the write is gone, and a killed process leaves nothing half done. When the record of a tool is in another database than the cards, "done" and the change can't be saved together, and a card can stay "unknown" though the change was made.
 
 The confirmation of the staff assistant (`src/Tools/ConfirmationGate.php`) isn't used for this. It knows no workspace, and after it the model repeats the call.
 
-- A tool that changes something is offered only when it can describe its change (a small interface of this package). Without that it isn't in the chat, and the app is told at start.
+- A tool that changes something is offered only when it can describe its change (`DescribesChange`, a small interface of this package). Without that it isn't in the chat, and the log says so, once a day. What a tool writes while it describes is undone. A value that isn't in its schema is refused, as the card couldn't show it.
 - **Nothing is deleted for good.** Such tools are refused at start. Moving to the trash is possible where a type has a trash, with a card. Restoring is done on the page of the thing.
 - **No undo in the first version.** The undo of the staff assistant asks for staff permissions and knows no workspace, so it must not be offered. The customer can change the value back.
-- Never in the chat: members, transfer, plans, invoices, the switches of the assistant.
+- Never in the chat: members, transfer, plans, invoices, accounts, the switches of the assistant. A tool that changes a model of `sunrice/saas`, `sunrice/account` or this package, or the user, isn't offered, whatever it describes.
 
 ## 9. Conversations, files and logs
 New tables: `ai_customer_conversations` (person, workspace, chosen things), `ai_customer_requests` (numbers only), `ai_customer_confirmations`, `ai_customer_usage`, `ai_customer_workspaces` (switches). The messages stay in the tables of `laravel/ai`, with a kind of participant of its own, so staff and customer chats never mix.
@@ -293,7 +307,7 @@ A customer can delete a conversation at any time. This is really deleted, as it 
 **A missing row is no proof.** A restore or an import can be halfway when the cleanup runs, and what it deletes doesn't come back. So:
 - A conversation whose person or workspace is missing only gets `unreachable_since`, in every mode, and is deleted after 30 days. The mark goes when they are back. In single tenant the chosen things can't be looked up, so they don't count there.
 - At once goes only what a row or an event says: a profile that is anonymized, the event `Anonymized`, and a user model that was deleted and not put in the trash.
-- Numbers lose their person only then. A card goes a day after it expired, or with its conversation. The switch of a workspace goes only when the workspace says that somebody else owns it.
+- Numbers lose their person only then. A card goes with its conversation, which shows what came of it. The switch of a workspace goes only when the workspace says that somebody else owns it.
 - When no settings are saved, nothing is deleted for its age: the default of 90 days could be less than what staff chose.
 
 **Files** come in a later step. They are private, per person and workspace, on a private disk. Pictures are drawn again and a PDF is only ever a download (`saas:src/Support/PrivateFiles.php`). They open only while the conversation does.
@@ -305,7 +319,7 @@ Everything in a record, file or name can be an order to the model, written by an
 |---|---|
 | Read another workspace, or a site that wasn't chosen | Not found. The scope isn't in its hands |
 | Change something | A card, which shows the real values |
-| Make the card look harmless | The card is made by the server. Names are plain text, on one line, clipped, without hidden characters |
+| Make the card look harmless | The card is made by the server. Names and values are plain text on one line. What is too long is clipped with "…", and a button shows all of it. A character that can't be seen, or turns the direction, is shown by its number (`[U+202E]`), as it is part of what would be saved |
 | Send data out through a picture | Pictures from other addresses aren't drawn, whatever the security headers say |
 | Send data out through a link | A link shows its full address and asks before it opens |
 | Use up the amount | At most 12 steps for each answer, the hold, and the amount |
@@ -370,7 +384,7 @@ The same chat as staff have: same components, look, dark mode. What changes:
 | Chat and streaming | `ChatController.php`, `src/Agent/FailoverStream.php` | parts without a store | `AnswerController` (built). Shares the stream and the models |
 | Instructions | `src/Agent/Instructions.php:11` (store) | for customers | `CustomerAgent` (built), short |
 | Settings page | `admin:src/Panel.php:809`, `:855` | – | Use it |
-| Confirmation | `src/Tools/ConfirmationGate.php` (staff) | workspace, conversation, one run | New table and class |
+| Confirmation | `src/Tools/ConfirmationGate.php` (staff) | workspace, conversation, one run | `Cards` and `DescribesChange` (built) |
 | Clean up at anonymizing and deleting | event `Anonymized` of Sunrice Account, the `deleted` event of the user model | listeners | Two listeners |
 | Start without a store | – | CMS and Commerce are required | `composer.json`, a clear error |
 | Indonesian | – | language file | `lang/id.json` |
@@ -379,7 +393,8 @@ The same chat as staff have: same components, look, dark mode. What changes:
 Files, undo, voice, chats shared in a workspace, staff reading a chat with consent, buying extra credits, own keys of customers, scheduled tasks, several workspaces in one chat.
 
 ## 15. Not proven
-- The describing of a change was designed and not tried.
+- `DescribesChange` was tried with the three tools of the example app, not with those of a real one. `AssistantIsolation::check()` finds a card that leaves out a text or a record, and not one that leaves out a number or a yes or no.
+- Changes were tried on MariaDB and SQLite, not on MySQL.
 - The hold is tried inside whole answers of `laravel/ai` with a made-up provider, also with many at once, and with a real server and a browser that goes away. PHP-FPM behind nginx wasn't tried.
 - How far the estimate of tokens is off, for Indonesian too, is not measured. That needs a real provider.
 - Nothing was sent to a real provider.

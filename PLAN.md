@@ -82,7 +82,9 @@ Accepted when:
 - Screenshots at 360 and 1280 pixels, light and dark, both languages: nothing is cut off, and the keyboard doesn't hide the field.
 - `AssistantIsolation::check()` fails for each careless example tool: `Site::find`, `count`, `pluck`, `DB::table`, a `unique` rule.
 
-### A4. ai-assistant: changes with a card
+### A4. ai-assistant: changes with a card (built)
+In two pull requests: the server with its tests, then the pages.
+
 Accepted when:
 - Without a press on Confirm nothing is written, whatever the model answers. Checked on the database.
 - The card can't be used by another person, in another conversation, or in another workspace, nor with other values, twice, or after 30 minutes. One test for each.
@@ -93,7 +95,7 @@ Accepted when:
 - A tool that can't describe its change isn't offered. One that deletes for good stops the start.
 - The activity log says who, what and "AI assistant".
 
-To try first, before the rest of A4: the change of a tool inside the transaction of the card. The locks must keep the order people, workspace, record, as in saas.
+Tried first: the change of a tool inside the transaction of the card, with the locks in the order people, workspace, record, as in saas. It works (SPEC 8), and it closed the moment between the look at the record and the write.
 
 ### A5. Security review and release
 By someone who wrote none of it, with the list below. They get the spec, the code and a test app, not our conclusions.

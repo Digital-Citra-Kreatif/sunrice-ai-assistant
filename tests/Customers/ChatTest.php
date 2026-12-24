@@ -74,13 +74,17 @@ function told(Conversation $chat, string $tool, array $arguments = []): array
     return is_string($heard) ? (json_decode($heard, true) ?? ['text' => $heard]) : [];
 }
 
-/** Every route of the assistant in the panel of customers, with this chat and workspace. */
+/** Every route of the assistant in the panel of customers, with this chat, a card in it and this workspace. */
 function routes(string $chat, int $workspace): array
 {
+    $of = Conversation::query()->findOrFail($chat);
+    $card = Str::random(40);
+    DB::table('ai_customer_confirmations')->insert(['id' => $card, 'conversation_id' => $of->id, 'user_id' => $of->user_id, 'workspace_id' => $of->workspace_id, 'tool' => 'rename_site', 'arguments' => '{"name":"Marker"}',
+        'fingerprint' => '-', 'message_id' => 'x', 'shown' => '{"question":"Marker?","workspace":"Marker","record":null,"values":[]}', 'expires_at' => now()->addDay()]);
     $routes = [];
     foreach (Route::getRoutes()->getRoutes() as $route) {
         if (str_starts_with((string) $route->getName(), 'sunrice.customer.assistant.')) {
-            $routes[$route->getName()] = [array_values(array_diff($route->methods(), ['HEAD']))[0], '/'.str_replace(['{chat}', '{workspace}'], [$chat, (string) $workspace], $route->uri())];
+            $routes[$route->getName()] = [array_values(array_diff($route->methods(), ['HEAD']))[0], '/'.str_replace(['{chat}', '{workspace}', '{card}'], [$chat, (string) $workspace, $card], $route->uri())];
         }
     }
     expect(count($routes))->toBeGreaterThan(7);
@@ -90,17 +94,17 @@ function routes(string $chat, int $workspace): array
 
 const VALID = ['message' => 'Hi', 'companies' => ['OpenRouter', 'Anthropic', 'OpenAI'], 'things' => null, 'on' => true, 'others' => true];
 
-it('offers only tools that are marked as read-only, and runs no other', function () {
+it('offers tools that read or say what they change, and runs only those that read', function () {
     $offered = null;
     Event::listen(StartingStep::class, function (StartingStep $event) use (&$offered): void {
         $offered = array_map(fn (ScopedTool $tool): string => $tool->name(), $event->agent->tools());
     });
     $chat = ($this->chat)();
-    foreach (['rename_site', 'create_site', 'left_out', 'nope'] as $tool) {
+    foreach (['rename_site', 'create_site', 'trash_site', 'archive_site', 'left_out', 'nope'] as $tool) {
         told($chat, $tool, ['id' => $this->shop->id, 'name' => 'Changed', 'workspace_id' => $this->a->id]);
     }
 
-    expect($offered)->toBe(['list_sites', 'careless'])->and(DB::table('sites')->orderBy('id')->pluck('name')->all())->toBe(['Shop', 'Blog', 'Shop']);
+    expect($offered)->toBe(['list_sites', 'create_site', 'rename_site', 'trash_site', 'careless'])->and(DB::table('sites')->orderBy('id')->pluck('name')->all())->toBe(['Shop', 'Blog', 'Shop']);
 });
 
 it('gives the model data and says that it is no instruction, and cuts off what is too long', function () {
@@ -248,9 +252,9 @@ it('shows a chat to nobody but who wrote it', function (string $who) { // 9, 10
 
     $never = (string) Str::uuid7();
     foreach (routes($chat->id, 999_999) as $name => [$method, $url]) {
-        if (str_contains($name, '.chats.') && ! str_ends_with($name, '.store')) {
+        if (! str_contains($name, '.workspaces.') && ! str_ends_with($name, '.index') && ! str_ends_with($name, '.store')) {
             $theirs = $this->json($method, $url, VALID)->assertNotFound()->getContent();
-            expect($this->json($method, str_replace($chat->id, $never, $url), VALID)->assertNotFound()->getContent())->toBe($theirs);
+            expect($this->json($method, str_replace($chat->id, $never, (string) preg_replace('#changes/\w{40}#', 'changes/'.str_repeat('x', 40), $url)), VALID)->assertNotFound()->getContent())->toBe($theirs);
         }
     }
     expect(($this->page)()['chats'])->toBe([])->and(Chats::messages($chat->id))->toHaveCount(2);

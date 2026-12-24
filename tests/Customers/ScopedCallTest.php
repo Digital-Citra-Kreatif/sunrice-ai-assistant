@@ -185,8 +185,8 @@ it('changes nothing without a confirmation, and logs a change as one of the assi
 });
 
 it('has the tools of the panel, without those the app left out', function () {
-    expect(array_keys(Panels::run('customer', ScopedCall::tools(...))))->toBe(['list_sites', 'create_site', 'rename_site', 'careless'])
-        ->and(call('left_out')->ok)->toBeFalse()->and(call('nope')->ok)->toBeFalse();
+    expect(array_keys(Panels::run('customer', ScopedCall::tools(...))))->toBe(['list_sites', 'create_site', 'rename_site', 'trash_site', 'careless'])
+        ->and(call('left_out')->ok)->toBeFalse()->and(call('archive_site', ['id' => $this->shop->id], confirmed: true)->ok)->toBeFalse()->and(call('nope')->ok)->toBeFalse();
 });
 
 it('says so when the app leaves out a tool that isn\'t there', function () {
