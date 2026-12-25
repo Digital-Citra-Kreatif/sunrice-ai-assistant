@@ -30,6 +30,9 @@ class StoreAssistant implements Agent, Conversational, HasMiddleware, HasTools
     use Promptable;
     use RemembersConversations;
 
+    /** Earlier messages that go along. */
+    public const HISTORY = 20;
+
     /**
      * @param  list<AssistantTool>  $tools
      * @param  array<string, string>  $providers  laravel/ai failover list: provider alias => model
@@ -39,14 +42,16 @@ class StoreAssistant implements Agent, Conversational, HasMiddleware, HasTools
         protected array $tools = [],
         protected array $providers = [],
         protected ?string $locale = null,
+        protected ?AnswerSteps $steps = null,
     ) {}
 
-    /** @return list<object> per step: the attached files (sent once, then only named), and the tools loaded so far */
+    /** @return list<object> per step: its use, the attached files (sent once, then only named), and the tools loaded so far */
     public function middleware(): array
     {
         $this->attachmentParts ??= new AttachmentParts($this->user instanceof Authenticatable ? (string) $this->user->getAuthIdentifier() : '');
 
-        return [$this->attachmentParts, new ToolLoading($this->finder())];
+        // The use last: it sees the step as it is sent.
+        return [$this->attachmentParts, new ToolLoading($this->finder()), ...($this->steps !== null ? [$this->steps] : [])];
     }
 
     private ?AttachmentParts $attachmentParts = null;
@@ -92,6 +97,6 @@ class StoreAssistant implements Agent, Conversational, HasMiddleware, HasTools
 
     protected function maxConversationMessages(): int
     {
-        return 20;
+        return self::HISTORY;
     }
 }
