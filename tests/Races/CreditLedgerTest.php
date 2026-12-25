@@ -79,3 +79,19 @@ it('counts the hold of a killed process once, whoever finds it', function () {
         expect(DB::table('ai_customer_usage')->where('owner_id', $owner)->sole())->used->toEqual(400)->held->toEqual(0);
     }
 });
+
+it('makes the first rows of a month again after a deadlock', function () {
+    $acme = workspaceWithAssistant();
+    allow($acme->owner, 'ai_credits', 1000);
+    $chat = conversation($acme->owner, $acme);
+    $deadlocks = 0;
+    DB::beforeExecuting(function (string $query) use (&$deadlocks): void {
+        if (str_starts_with($query, 'insert ignore into `ai_customer_usage`') && $deadlocks++ === 0) {
+            throw new PDOException('SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock');
+        }
+    });
+
+    app(CreditLedger::class)->hold($chat, 10);
+
+    expect($deadlocks)->toBe(2)->and(DB::table('ai_customer_usage')->pluck('held')->all())->toEqual([10, 10]);
+});

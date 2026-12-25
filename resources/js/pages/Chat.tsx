@@ -8,14 +8,14 @@ import {
 } from '@imajiner/admin-sdk/ui';
 import { ArrowUp, File as FileIcon, FileJson, FileSpreadsheet, FileText, MessageSquarePlus, Paperclip, Search, ShieldCheck, Square, X } from 'lucide-react';
 import { ChangeCard } from '../components/ChangeCard';
-import { AnswerRow, AnswerText, Avatar, FIELD, OwnText, PANE, Start, TEXT, Waiting, chatRow } from '../components/chat';
+import { AnswerEnd, AnswerRow, AnswerText, Avatar, type Ended, FIELD, OwnText, PANE, Start, TEXT, Waiting, chatRow } from '../components/chat';
 import { ConfirmationCard } from '../components/ConfirmationCard';
 import { ToolCard, type ToolPart } from '../components/ToolCard';
 import {
     type Area, type Change, type Confirmation, type ConversationSummary, type Tier, type Usage, compact, parseOutput, request, when, xsrfToken,
 } from '../lib';
 
-type Metadata = { conversationId?: string | null; requestId?: number; refused?: string; blocked?: boolean };
+type Metadata = { conversationId?: string | null; requestId?: number; refused?: string; blocked?: boolean; ended?: Ended | null };
 type Message = UIMessage<Metadata>;
 
 type Props = {
@@ -166,16 +166,17 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
         }),
     }), [urls.chat]);
 
-    const { messages, sendMessage, status, stop, error } = useChat<Message>({
+    const { messages, setMessages, sendMessage, status, stop, error } = useChat<Message>({
         id: conversation?.id ?? undefined,
         messages: conversation?.messages ?? [],
         transport,
-        onFinish: ({ message }) => {
+        onFinish: ({ message, isAbort }) => {
             const id = message.metadata?.conversationId;
             if (id && !idRef.current) {
                 idRef.current = id;
                 window.history.replaceState(window.history.state, '', `${urls.base}/c/${id}`);
             }
+            if (isAbort) setMessages((all) => all.map((m) => (m.id === message.id && m.role === 'assistant' ? { ...m, metadata: { ...m.metadata, ended: 'stopped' } } : m)));
             onSaved();
         },
         onError: (e) => {
@@ -185,6 +186,7 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
     });
 
     const busy = status === 'submitted' || status === 'streaming';
+    const last = messages[messages.length - 1];
 
     useEffect(() => {
         bottom.current?.scrollIntoView({ block: 'end', behavior: status === 'streaming' ? 'auto' : 'smooth' });
@@ -271,8 +273,9 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
                     {messages.length === 0 && <Welcome areas={areas} onPick={(text) => { setInput(text); textarea.current?.focus(); }} />}
                     {messages.map((message) => (
                         <MessageView key={message.id} message={message} changes={changes} onChange={updateChange} confirmations={confirmations} onAnswer={answered}
-                            showToolCalls={showToolCalls} streaming={busy && message === messages[messages.length - 1]} />
+                            showToolCalls={showToolCalls} streaming={busy && message === last} failed={status === 'error' && message === last} />
                     ))}
+                    {last?.role === 'user' && !busy && status !== 'error' && <AnswerEnd />}
                     {status === 'submitted' && (
                         <div className="aia:flex aia:items-center aia:gap-2 aia:text-sm aia:text-muted-foreground">
                             <Avatar /> <span className="aia:animate-pulse">{t('Thinking…')}</span>
@@ -431,9 +434,9 @@ function FileChip({ name, size, mediaType, thumb, href, progress, onRemove }: {
     );
 }
 
-function MessageView({ message, changes, onChange, confirmations, onAnswer, showToolCalls, streaming }: {
+function MessageView({ message, changes, onChange, confirmations, onAnswer, showToolCalls, streaming, failed }: {
     message: Message; changes: Record<number, Change>; onChange: (c: Change) => void;
-    confirmations: Record<string, string>; onAnswer: (card: Confirmation, approved: boolean) => void; showToolCalls: boolean; streaming: boolean;
+    confirmations: Record<string, string>; onAnswer: (card: Confirmation, approved: boolean) => void; showToolCalls: boolean; streaming: boolean; failed: boolean;
 }) {
     if (message.role === 'user') {
         const text = message.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n');
@@ -478,9 +481,11 @@ function MessageView({ message, changes, onChange, confirmations, onAnswer, show
         return null;
     }).filter(Boolean);
 
-    if (rendered.length === 0 && !streaming) return null;
+    // A failure that happens now has its own message below.
+    const end = !streaming && !failed && <AnswerEnd empty={rendered.length === 0} ended={message.metadata?.ended} />;
+    if (rendered.length === 0 && !streaming) return end || null;
 
-    return <AnswerRow>{rendered.length > 0 ? rendered : <Waiting>{t('Thinking…')}</Waiting>}</AnswerRow>;
+    return <AnswerRow>{rendered.length > 0 ? rendered : <Waiting>{t('Thinking…')}</Waiting>}{end}</AnswerRow>;
 }
 
 const SUGGESTIONS: { text: string; area?: Area }[] = [

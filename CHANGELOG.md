@@ -5,6 +5,16 @@
 **After you update:** run `php artisan migrate` (five tables that stay empty in a store) and publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
 
 - An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, the one way to a tool, a chat that reads, changes that a person confirms on a card, credits per person for the owner of a workspace, and `AssistantIsolation::check()` to test an app's tools. One person or owner can't take all places for answers (`customers.at_once_per_person`, `at_once_per_owner`). All of it is off until staff turn it on, put it in a plan, and the owner of a workspace turns it on there. A store sees nothing of it.
+- A customer keeps the question and the words of an answer that broke halfway, and one line says why an answer isn't whole.
+
+## 0.2.2 (2026-12-25)
+
+**After you update:** there is nothing to migrate. Publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
+
+- A chat and its question are kept before the answer starts. After Stop, a closed page or an error, the chat goes on: what was written, the changes with their Undo and the files are still there after a reload. Changes that were missing from older chats show again.
+- Stopped and failed answers count toward the token limits: each step as soon as it ends, and one that was cut off with an estimate. The log has a new status for them, **Stopped**, and they no longer stay on Pending.
+- Once the browser is gone, no tool runs and no next step starts.
+- An answer that is empty, was cut off at the token limit or broke off says so in one line.
 
 ## 0.2.1 (2026-12-25)
 

@@ -9,7 +9,6 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Str;
 use Laravel\Ai\Exceptions\FailoverableException;
-use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\StreamableAgentResponse;
@@ -33,10 +32,10 @@ final class FailoverStream
 {
     /**
      * @param  array<string, string>  $providers  alias => model, in order
-     * @param  Closure(array<string, string>, ?string): StreamableAgentResponse  $attempt  streams with one provider, in the conversation (null: a new one)
+     * @param  Closure(array<string, string>): StreamableAgentResponse  $attempt  streams with one provider, in the conversation
      * @param  Closure(string, string, string): void  $failedOver  alias, model, why
      */
-    public static function make(array $providers, ?string $conversationId, AssistantContext $context, Closure $attempt, Closure $failedOver): StreamableAgentResponse
+    public static function make(array $providers, string $conversationId, AssistantContext $context, Closure $attempt, Closure $failedOver): StreamableAgentResponse
     {
         $outer = null;
         $outer = new StreamableAgentResponse((string) Str::uuid7(), function () use ($providers, $conversationId, $context, $attempt, $failedOver, &$outer) {
@@ -44,17 +43,14 @@ final class FailoverStream
             $last = count($aliases) - 1;
             foreach ($aliases as $index => $alias) {
                 $kept = self::messageIds($conversationId);
-                $inner = $attempt([$alias => $providers[$alias]], $conversationId);
+                $inner = $attempt([$alias => $providers[$alias]]);
                 $inner->then(fn (StreamedAgentResponse $response) => $outer?->adoptStateFrom($response));
-                if ($inner->conversationId !== null) {
-                    $outer?->withinConversation($inner->conversationId, $inner->conversationUser);
-                }
                 $started = false;
                 try {
                     foreach ($inner as $event) {
                         if (! $started && $index < $last && $event instanceof Error) {
                             $failedOver($alias, $providers[$alias], 'provider error: '.Str::limit($event->message, 200));
-                            self::forget($conversationId, $inner->conversationId, $kept);
+                            self::forget($conversationId, $kept);
 
                             continue 2;
                         }
@@ -68,7 +64,7 @@ final class FailoverStream
                         throw $e;
                     }
                     $failedOver($alias, $providers[$alias], class_basename($e));
-                    self::forget($conversationId, $inner->conversationId, $kept);
+                    self::forget($conversationId, $kept);
                 }
             }
         }, new Meta);
@@ -89,27 +85,20 @@ final class FailoverStream
     }
 
     /** @return list<string> the conversation's message ids now */
-    private static function messageIds(?string $conversationId): array
+    private static function messageIds(string $conversationId): array
     {
-        return $conversationId === null ? [] : ConversationMessage::query()->where('conversation_id', $conversationId)->pluck('id')->map(fn ($id) => (string) $id)->all();
+        return ConversationMessage::query()->where('conversation_id', $conversationId)->pluck('id')->map(fn ($id) => (string) $id)->all();
     }
 
     /**
-     * Removes what a failed attempt stored: its messages, and the conversation it started.
+     * Removes the messages a failed attempt stored.
      *
      * @param  list<string>  $kept
      */
-    private static function forget(?string $conversationId, ?string $attemptConversation, array $kept): void
+    private static function forget(string $conversationId, array $kept): void
     {
         try {
-            $id = $conversationId ?? $attemptConversation;
-            if ($id === null) {
-                return;
-            }
-            ConversationMessage::query()->where('conversation_id', $id)->whereNotIn('id', $kept)->delete();
-            if ($conversationId === null && ! ConversationMessage::query()->where('conversation_id', $id)->exists()) {
-                Conversation::query()->whereKey($id)->delete();
-            }
+            ConversationMessage::query()->where('conversation_id', $conversationId)->whereNotIn('id', $kept)->delete();
         } catch (Throwable $e) {
             report($e);
         }
