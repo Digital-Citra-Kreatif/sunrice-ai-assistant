@@ -33,11 +33,10 @@ final class WriteStylesheet extends FileWriteTool
         ];
     }
 
-    /** @return array<string, mixed> */
-    protected function run(Request $request): array
+    protected function target(Request $request): array
     {
         $path = $request->string('path')->toString();
 
-        return $this->write($path, $this->content($request), [], null, $path);
+        return ['path' => $path, 'trusted' => [], 'check' => null, 'label' => $path];
     }
 }

@@ -15,6 +15,9 @@
     "No answer came. Try again, or ask it in smaller parts.": "Belum ada jawaban. Coba lagi, atau tanyakan sebagian dulu.",
     "This answer was cut off because it got too long. Ask for the rest.": "Jawaban terpotong karena terlalu panjang. Minta asisten melanjutkannya.",
     "Something went wrong, so this answer isn't complete.": "Terjadi kendala, jadi jawaban ini belum lengkap.",
+    "This code runs in the browser of everyone who visits your site. Only confirm it if you know what it does and trust where it comes from.": "Kode ini berjalan di browser semua pengunjung situs. Konfirmasi hanya jika Anda tahu fungsinya dan percaya sumbernya.",
+    "What is new": "Yang baru",
+    "All of :name": "Isi lengkap :name",
     "You don't have permission to undo this change.": "Anda tidak punya izin untuk membatalkan perubahan ini.",
     "Undo would delete this for good, because it has no trash. Delete it in the admin instead.": "Undo akan menghapusnya secara permanen, karena data ini tidak bisa masuk sampah. Hapus langsung lewat admin."
 }

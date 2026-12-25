@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Sunrice\AiAssistant\Tools;
 
+use Illuminate\Contracts\Auth\Access\Authorizable;
 use Laravel\Mcp\Server\Tool as McpServerTool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use ReflectionClass;
 use Sunrice\Admin\Ai\Tool as SunriceTool;
 use Sunrice\Admin\Panel;
 use Sunrice\AiAssistant\Guard\Redactor;
+use Sunrice\AiAssistant\Support\AssistantContext;
+use Sunrice\AiAssistant\Templates\SiteCode;
 use Sunrice\Cms\Models\Entry;
 
 /**
@@ -115,7 +118,8 @@ final class ToolPolicy
 
     /**
      * What the admin must confirm on a card before this call runs: "trash",
-     * "restore", "publish", or null (it runs directly, as draft edits do).
+     * "restore", "publish", "code" (it puts code on the site that runs for
+     * visitors), or null (it runs directly, as draft edits do).
      *
      * @param  array<string, mixed>  $arguments
      */
@@ -125,8 +129,20 @@ final class ToolPolicy
             $this->restores($name, $arguments) => 'restore',
             $this->trashes($name, $arguments) => 'trash',
             $this->publishes($name, $arguments) => 'publish',
+            $this->siteCode($name, $arguments) !== null => 'code',
             default => null,
         };
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return list<array{name: string, code: string, new: list<string>}>|null
+     */
+    public function siteCode(string $name, array $arguments): ?array
+    {
+        $user = app(AssistantContext::class)->user ?? auth()->user();
+
+        return app(SiteCode::class)->of($name, $arguments, $user instanceof Authorizable ? $user : null);
     }
 
     public function readOnly(McpServerTool $tool): bool
