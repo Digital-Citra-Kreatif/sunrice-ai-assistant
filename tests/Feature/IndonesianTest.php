@@ -6,22 +6,26 @@ use Sunrice\AiAssistant\Changes\Undo;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Symfony\Component\Finder\Finder;
 
-function sourceCode(): string
+function sourceCode(string ...$except): string
 {
     $root = dirname(__DIR__, 2);
     $code = '';
-    foreach (Finder::create()->files()->in(["{$root}/src", "{$root}/config", "{$root}/resources/js"])->name(['*.php', '*.ts', '*.tsx']) as $file) {
+    foreach (Finder::create()->files()->in(["{$root}/src", "{$root}/config", "{$root}/resources/js"])->notPath($except)->name(['*.php', '*.ts', '*.tsx']) as $file) {
         $code .= $file->getExtension() === 'php' ? php_strip_whitespace($file->getPathname()) : $file->getContents();
     }
 
     return $code;
 }
 
-/** @return list<string> the texts that people read: t(), __(), and the labels of the panel, which translates them itself */
+/**
+ * The screens for customers also use texts of sunrice/saas, so tests/Customers/BootTest.php looks at those.
+ *
+ * @return list<string> the texts that staff read: t(), __(), and the labels of the panel, which translates them itself
+ */
 function textsOnScreen(): array
 {
     $text = "'((?:[^'\\\\]|\\\\.)*)'";
-    preg_match_all("/(?:(?<![\\w>])(?:t|__)\\(|->(?:label|short|help)\\(|[{,]\\s*(?:label|text): |'label' ?=> ?|Permission::make\\([\\w:]+, ?){$text}/", sourceCode(), $found);
+    preg_match_all("/(?:(?<![\\w>])(?:t|__)\\(|->(?:label|short|help)\\(|[{,]\\s*(?:label|text): |'label' ?=> ?|Permission::make\\([\\w:]+, ?){$text}/", sourceCode('Customers', 'Testing', 'scope.tsx'), $found);
 
     return array_values(array_unique(array_map(stripslashes(...), $found[1])));
 }

@@ -13,6 +13,7 @@ use Sunrice\Admin\Actions\Settings\SaveSettings;
 use Sunrice\Admin\Panel;
 use Sunrice\AiAssistant\Agent\ModelChain;
 use Sunrice\AiAssistant\Customers\Companies;
+use Sunrice\AiAssistant\Customers\Credits;
 use Sunrice\AiAssistant\Customers\CustomerSettings;
 use Sunrice\AiAssistant\Settings\AssistantSettings;
 
@@ -24,7 +25,7 @@ final class SettingsController
         $tiers = [];
         foreach ($models->options() as $option) {
             $chain = $models->chain($option['key']);
-            $tiers[] = [...$option, 'companies' => Companies::behind($chain), 'free' => Companies::haveFree($chain)];
+            $tiers[] = [...$option, 'companies' => Companies::behind($chain), 'free' => Companies::haveFree($chain), 'answer' => Credits::forAnAnswer($chain)];
         }
 
         return Inertia::render('AiCustomers/Settings', [

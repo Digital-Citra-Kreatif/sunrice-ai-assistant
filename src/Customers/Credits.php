@@ -5,16 +5,32 @@ declare(strict_types=1);
 namespace Sunrice\AiAssistant\Customers;
 
 use Illuminate\Support\Str;
+use Sunrice\AiAssistant\Customers\Chat\CustomerAgent;
 
 /** What a step costs: credits for the customer, and money for staff (config ai-assistant.customers). */
 final class Credits
 {
+    /** Tokens of the rules, a few tools and a short question. */
+    private const ASKED = 1000;
+
     /** Rounded up, so that nothing is free. */
     public static function of(string $model, int $tokensIn, int $tokensOut): int
     {
         $weight = self::for('weights', $model) ?? ['in' => 1, 'out' => 4];
 
         return (int) ceil(round(($tokensIn * $weight['in'] + $tokensOut * $weight['out']) / 1000, 6));
+    }
+
+    /**
+     * What has to be left before an answer starts, so what a month has to have
+     * at least: the rules and the question, and all that the model may write.
+     * More tools and a longer chat need more. Null without a model.
+     *
+     * @param  list<array{provider: string, model: string}>  $chain
+     */
+    public static function forAnAnswer(array $chain): ?int
+    {
+        return $chain === [] ? null : max(1, self::of($chain[0]['model'], self::ASKED, CustomerAgent::maxTokensPerStep()));
     }
 
     /** In the currency of the config, or null when it has no price for this model. */

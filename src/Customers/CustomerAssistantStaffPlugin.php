@@ -50,7 +50,7 @@ final class CustomerAssistantStaffPlugin extends BasePlugin
         $panel->privilegedPermissions(self::SETTINGS, self::USAGE);
         // Without `fields`, so an AI agent of staff can't change it.
         $panel->settingsPage(CustomerSettings::key(), CustomerSettings::label(), SettingsController::class, self::SETTINGS);
-        $panel->navigation(NavigationItem::make(self::ID.'.usage')->label('Customer AI usage')->url('ai-customers')->icon('chart-column')->group('SaaS')->permission(self::USAGE));
+        $panel->navigation(NavigationItem::make(self::ID.'.usage')->label('Customer AI usage')->url('ai-customers')->icon('chart-column')->group('SaaS')->permission(self::USAGE)->visible(AiCustomers::hasTables(...)));
         $panel->routes(function (): void {
             Route::get('ai-customers', UsageController::class)->middleware('can:'.self::USAGE)->name('ai-customers.usage');
         });

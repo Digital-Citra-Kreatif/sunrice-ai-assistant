@@ -68,7 +68,7 @@
     ":count cost more than expected": ":count lebih mahal dari perkiraan",
     "Per customer": "Per pelanggan",
     "The 50 customers who used the most.": "50 pelanggan dengan pemakaian terbanyak.",
-    "One answer can take several steps, and each one is a request to the AI provider.": "Satu jawaban bisa terdiri dari beberapa langkah. Setiap langkah adalah satu permintaan ke penyedia AI.",
+    "One answer can take several steps, and each one is a request to the AI provider.": "Satu jawaban bisa terdiri dari beberapa langkah. Setiap langkah adalah satu permintaan ke layanan AI.",
     "In progress": "Berjalan",
     "Cut off": "Terputus",
     "Nothing was used in this month.": "Belum ada pemakaian di bulan ini.",
@@ -290,5 +290,9 @@
     "Let the AI assistant change orders, record refunds and review payments (each asks first)": "Mengubah pesanan, mencatat pengembalian dana, dan memeriksa pembayaran lewat asisten AI (selalu minta konfirmasi)",
     "Let the AI assistant change vouchers, flash sales and pricing rules": "Mengubah voucher, flash sale, dan aturan harga lewat asisten AI",
     "Let the AI assistant make other changes: records, blueprints, actions and other plugins' tools": "Mengubah hal lain lewat asisten AI: data, blueprint, aksi, dan alat dari plugin lain",
-    "Until": "Sampai"
+    "Until": "Sampai",
+    "The assistant can't answer this for now.": "Asisten belum bisa menjawab ini.",
+    "This answer needs more AI credits than the plan of this workspace has in a month.": "Jawaban ini butuh lebih banyak kredit AI daripada jatah sebulan di paket workspace ini.",
+    "With this model, one answer needs :count or more.": "Dengan model ini, satu jawaban butuh :count kredit atau lebih.",
+    "With so few AI credits a month the assistant can't answer. One answer needs :count or more.": "Kredit AI ini terlalu sedikit untuk asisten. Satu jawaban butuh :count kredit atau lebih."
 }

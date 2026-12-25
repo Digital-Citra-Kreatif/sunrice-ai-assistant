@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Models\Conversation as LaravelConversation;
 use Laravel\Ai\Models\ConversationMessage;
+use Sunrice\Admin\Users\Impersonation;
 use Sunrice\AiAssistant\Customers\AiCustomers;
 use Sunrice\AiAssistant\Customers\Changes\Card;
 use Sunrice\AiAssistant\Customers\Conversation;
@@ -54,6 +55,9 @@ final readonly class Chats
     /** @return list<array{id: string, title: string, workspace: string, at: string|null}> the newest first */
     public function of(Authenticatable $user): array
     {
+        if (app(Impersonation::class)->active()) {
+            return [];
+        }
         $workspaces = Workspace::query()->accessibleTo($user)->pluck('name', 'id');
         $chats = Conversation::query()->where('user_id', $user->getAuthIdentifier())->whereIn('workspace_id', $workspaces->keys())
             ->whereIn('id', ConversationMessage::query()->select('conversation_id'))
@@ -63,7 +67,8 @@ final readonly class Chats
 
         return array_values($chats
             ->filter(function (Conversation $chat) use ($user, &$reach): bool {
-                return $reach["{$chat->workspace_id} ".json_encode($chat->things)] ??= $this->questions->mayRead($user, $chat);
+                // Of the whole workspace, which they reach: that is all mayRead() would ask.
+                return $chat->things === null || ($reach["{$chat->workspace_id} ".json_encode($chat->things)] ??= $this->questions->mayRead($user, $chat));
             })
             ->map(fn (Conversation $chat): array => ['id' => $chat->id, 'title' => (string) ($titles[$chat->id] ?? ''), 'workspace' => $workspaces[$chat->workspace_id], 'at' => $chat->updated_at?->toIso8601String()])
             ->all());

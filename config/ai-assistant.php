@@ -285,7 +285,9 @@ return [
         'weights' => [
             '*' => ['in' => 1, 'out' => 4],
         ],
-        // What it costs you, for staff only: money for 1,000,000 tokens in and out, by model id. Without a price the cost isn't known.
+        // What it costs you, for staff only: money for 1,000,000 tokens in and out, by model id, and in which currency.
+        // Without a price the cost isn't known.
+        'currency' => 'USD',
         'prices' => [
             // 'company/model' => ['in' => 1.50, 'out' => 6.00],
         ],

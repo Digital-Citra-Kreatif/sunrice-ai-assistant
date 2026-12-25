@@ -11,6 +11,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use stdClass;
 use Sunrice\Admin\Panel;
+use Sunrice\AiAssistant\Customers\AiCustomers;
 use Sunrice\AiAssistant\Customers\CreditLedger;
 use Sunrice\AiAssistant\Customers\CustomerSettings;
 
@@ -21,6 +22,7 @@ final class UsageController
 
     public function __invoke(Request $request, CreditLedger $ledger, CustomerSettings $settings): Response
     {
+        abort_unless(AiCustomers::hasTables(), 404);
         $ledger->expire();
         $current = CreditLedger::month(now());
         $months = DB::table('ai_customer_usage')->where('owner_id', 0)->orderByDesc('month')->pluck('month')->push($current)->unique()->sortDesc()->values()->all();
@@ -40,6 +42,7 @@ final class UsageController
         return Inertia::render('AiCustomers/Usage', [
             'month' => $month,
             'months' => $months,
+            'currency' => config('ai-assistant.customers.currency'),
             'ceiling' => $month === $current ? $settings->ceiling : null,
             'used' => (int) ($row->used ?? 0),
             'held' => (int) ($row->held ?? 0),
