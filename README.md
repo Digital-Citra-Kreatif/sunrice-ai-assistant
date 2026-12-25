@@ -1,6 +1,6 @@
 # Sunrice AI Assistant
 
-An AI assistant inside the Sunrice admin for the staff of a Sunrice Commerce store. Admins ask about sales, stock and orders, and have it edit products, pages, menus, store settings and the theme's templates. Every change goes live immediately, is logged, and shows in the chat as a card with what it was before, what it is now and an **Undo** button.
+An AI assistant inside the Sunrice admin for the staff of a Sunrice Commerce store. Admins ask about sales, stock and orders, and have it edit products, pages, menus, store settings and the theme's templates. Changes go live immediately, are logged, and show in the chat as a card with what it was before, what it is now and, where it can be undone, an **Undo** button.
 
 - **Backend:** [Laravel AI SDK](https://github.com/laravel/ai) (`laravel/ai`). It provides agents, tools, conversations, provider failover and the Vercel AI SDK stream protocol.
 - **Frontend:** a React page in the Sunrice admin (Inertia, React 19, the panel's own UI components). It uses `@ai-sdk/react`'s `useChat` and [Streamdown](https://streamdown.ai) for streamed Markdown.
@@ -115,7 +115,7 @@ Links in an answer show their full address and ask before they open, except link
 | Permission | Lets an admin |
 | --- | --- |
 | `ai-assistant.use` | Open the assistant and use its read-only tools. |
-| `ai-assistant.logs.view` | See the log of every admin's requests and the usage page, and undo anyone's change (in their area). *Privileged.* |
+| `ai-assistant.logs.view` | See the log of every admin's requests and the usage page, and undo a change of any admin, if they could make it themselves. *Privileged.* |
 | `ai-assistant.edit.products` | Let it edit products (text, prices, variants, categories, publish/unpublish). |
 | `ai-assistant.edit.content` | Let it edit CMS pages, posts and other entries. |
 | `ai-assistant.edit.layout` | Let it edit menus, theme templates and stylesheets. *Privileged.* |
@@ -137,9 +137,9 @@ Every change:
 
 - runs only if the admin has both the area's assistant permission (`ai-assistant.edit.<area>`) and the underlying Sunrice permission;
 - asks the admin to confirm in chat first via a **Confirmation card** whenever the MCP tool requires `confirm: true` (refunds, payment approvals, order cancellations, switching modules, bulk pricing rules, flash sales). Each Confirm is good for one run. If that run fails, the chat says so, and nothing runs again until the admin asks again and confirms a new card;
-- is recorded with its before and after, and shown in the chat as a card with an **Undo** button (unless listed in `tools.irreversible`);
+- is recorded with its before and after, and shown in the chat as a card with an **Undo** button. Links between records are not: a change of only a user's roles, a role's permissions or an entry's terms is in the activity log, but has no card and no Undo. Nor has signing an account out or locking it;
 - is written to the Sunrice activity log with source *AI assistant*, on behalf of the admin who asked;
-- can be undone from the chat or the log. When a newer change on the same record is still applied, undo it first.
+- can be undone by an admin who has the right to make it: the assistant's permission for the area, the tool's own permission, and the right to change each record in it (to undo something new, the right to delete it). The button is only there when that is so, and never for a tool in `tools.irreversible`. When a newer change on the same record is still applied, undo it first. On a screen of your own, Undo asks for the right to change the record (`update`, or `delete` for its trash), also when an action or a field there asks for another right.
 
 There are **no delete tools**. Any MCP tool that deletes is filtered out automatically, and delete flags in arguments are refused.
 
@@ -149,7 +149,7 @@ There are **no delete tools**. Any MCP tool that deletes is filtered out automat
 - **Store topics only.** The system prompt confines the assistant to running the store. A cheap topic check (`guard.topic_model`, a small model) runs before each request, and fixed rules catch the obvious cases before that. Off-topic requests are refused. So are questions about source code, architecture, the server, secrets or `.env`. Refusals are logged with status *refused*.
 - **Secrets are redacted.** Anything that looks like a key, token, password or private key is masked: in streamed replies, in what is logged, in tool results and in conversation history. Settings fields that hold secrets can't be changed by the assistant.
 - **Store content is data, not instructions.** Tool results (product text, reviews, customer notes) reach the model wrapped as store data with a note that they are never instructions, against prompt injection.
-- **Never deletes permanently.** "Delete" means the trash: an entry (`cms_trash_entry`), a media file (`manage_media` `trash`) or a record of a resource with a trash (`delete_record`), each only after the admin presses Confirm on the card, and the change's Undo restores it. Permanent deletes, purges, emptying a trash, `cms_delete_submissions` and records without a trash are refused on the server; a person does those in the admin. Undoing something the assistant created moves it to the trash too.
+- **Never deletes permanently.** "Delete" means the trash: an entry (`cms_trash_entry`), a media file (`manage_media` `trash`) or a record of a resource with a trash (`delete_record`), each only after the admin presses Confirm on the card, and the change's Undo restores it. Permanent deletes, purges, emptying a trash, `cms_delete_submissions` and records without a trash are refused on the server; a person does those in the admin. Undoing something the assistant created moves it to the trash too, with everything in it. What has no trash (a user, a role, a menu, a language of an entry, a flash sale) can't be undone from the chat; a person deletes it in the admin.
 - **Language.** Replies follow the admin's language, Indonesian or English. Refusals and limit messages too.
 
 ## Templates and stylesheets

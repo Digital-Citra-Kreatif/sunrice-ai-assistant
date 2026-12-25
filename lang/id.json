@@ -10,5 +10,7 @@
     "It leaves the panel. Only open it if you know this address.": "Tautan ini mengarah ke luar panel. Buka hanya jika Anda mengenali alamatnya.",
     "Open link": "Buka tautan",
     "Image": "Gambar",
-    "Failed": "Gagal"
+    "Failed": "Gagal",
+    "You don't have permission to undo this change.": "Anda tidak punya izin untuk membatalkan perubahan ini.",
+    "Undo would delete this for good, because it has no trash. Delete it in the admin instead.": "Undo akan menghapusnya secara permanen, karena data ini tidak bisa masuk sampah. Hapus langsung lewat admin."
 }

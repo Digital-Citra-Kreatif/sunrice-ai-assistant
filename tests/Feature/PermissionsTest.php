@@ -117,7 +117,7 @@ it('only lets the admin who asked undo a change, unless they may see the logs', 
     $change = AssistantChange::query()->sole();
 
     admin('ai-assistant.use', 'ai-assistant.edit.products', 'cms.entries.view', 'cms.entries.update');
-    $this->postJson("/admin/ai-assistant/changes/{$change->id}/undo")->assertStatus(422)->assertJsonPath('message', 'Only the admin who asked for this change can undo it.');
+    $this->postJson("/admin/ai-assistant/changes/{$change->id}/undo")->assertNotFound();
 });
 
 it('nests Chat, Log and Usage under one AI assistant menu item, each behind its permission', function () {
