@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-25)
 
 **Before you update from 0.1:** if your `composer.json` doesn't name the CMS and Commerce, run `composer require sunrice/cms sunrice/commerce` first. This package no longer brings them, and Composer would remove them. For all other stores, chats, log, usage, files, Undo, permissions and settings stay as they are.
 
