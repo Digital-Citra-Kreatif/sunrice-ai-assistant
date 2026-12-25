@@ -41,9 +41,10 @@ final class ConfirmationGate
      * A card for this call, waiting for the admin.
      *
      * @param  array<string, mixed>  $arguments
-     * @return array{id: string, tool: string, what: string, title?: string, status: string}
+     * @param  list<array{name: string, code: string, new: list<string>}>|null  $code  what it puts on the site, for the card to show
+     * @return array{id: string, tool: string, what: string, title?: string, status: string, code?: bool}
      */
-    public function request(Authenticatable $user, string $tool, array $arguments, string $what, ?string $title = null): array
+    public function request(Authenticatable $user, string $tool, array $arguments, string $what, ?string $title = null, ?array $code = null): array
     {
         // Asked again (the call without confirm) after the admin pressed Confirm: the approval stands.
         $existing = $this->cardFor($user, $tool, $arguments);
@@ -52,8 +53,10 @@ final class ConfirmationGate
         }
         // One card for a call that still waits; a new one, with its own Confirm, once that was answered.
         $id = $existing !== null && $existing['status'] === self::PENDING ? $existing['id'] : bin2hex(random_bytes(20));
-        $card = ['id' => $id, 'tool' => $tool, 'what' => $what, 'title' => $title ?? $what, 'status' => self::PENDING];
+        $card = ['id' => $id, 'tool' => $tool, 'what' => $what, 'title' => $title ?? $what, 'status' => self::PENDING, ...($code === null ? [] : ['code' => true])];
         $this->put($user, $card);
+        // Read by the page itself (code()): a tool's answer is masked, and goes to the model.
+        $code === null || Cache::put(self::key($user, $id).':code', $code, self::expiry());
         Cache::put(self::key($user, $id).':call', $arguments, self::expiry());
         Cache::put(self::callKey($user, $tool, $arguments), $id, self::expiry());
 
@@ -84,7 +87,7 @@ final class ConfirmationGate
     /**
      * The card, if it's the admin's.
      *
-     * @return array{id: string, tool: string, what: string, title?: string, status: string}|null
+     * @return array{id: string, tool: string, what: string, title?: string, status: string, code?: bool}|null
      */
     public function find(Authenticatable $user, string $id): ?array
     {
@@ -99,6 +102,35 @@ final class ConfirmationGate
         }
 
         return $card;
+    }
+
+    /**
+     * The code that a card is about, whole and as it will be saved.
+     *
+     * @return list<array{name: string, code: string, new: list<string>}>|null
+     */
+    public function code(Authenticatable $user, string $id): ?array
+    {
+        $code = Cache::get(self::key($user, $id).':code');
+
+        return is_array($code) ? array_values($code) : null;
+    }
+
+    /**
+     * The call with code that the admin just confirmed for this tool. It runs
+     * as the card showed it, however the model repeats it.
+     *
+     * @return array{card: array{id: string, tool: string, what: string, title?: string, status: string}, arguments: array<string, mixed>}|null
+     *
+     * @throws ToolRefusal when another request runs it already
+     */
+    public function consumeCode(Authenticatable $user, string $tool): ?array
+    {
+        $id = Cache::get(self::approvedKey($user).':last');
+        $card = is_string($id) ? Cache::get(self::key($user, $id)) : null;
+        $call = ($card['code'] ?? false) === true && $card['tool'] === $tool ? Cache::get(self::key($user, $id).':call') : null;
+
+        return is_array($call) ? $this->consume($user, $tool, $call) : null;
     }
 
     /**
