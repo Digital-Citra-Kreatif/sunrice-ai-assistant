@@ -20,6 +20,7 @@ namespace {
 
     use Carbon\Carbon;
     use Illuminate\Cache\ArrayStore;
+    use Illuminate\Cache\CacheLock;
     use Illuminate\Cache\RateLimiter;
     use Illuminate\Contracts\Cache\Lock;
     use Illuminate\Support\Facades\Cache;
@@ -46,6 +47,7 @@ namespace {
     use Sunrice\AiAssistant\Customers\Chat\NotNow;
     use Sunrice\AiAssistant\Customers\Chat\StepMeter;
     use Sunrice\AiAssistant\Customers\Chat\Turn;
+    use Sunrice\AiAssistant\Customers\Conversation;
     use Sunrice\AiAssistant\Customers\CustomerSettings;
     use Sunrice\Saas\Workspaces\Workspace;
     use Workbench\App\Customers\Tools\Careless;
@@ -274,11 +276,11 @@ namespace {
         config(['ai-assistant.customers.at_once' => 5]);
     });
 
-    /** Whether a turn begins in a new chat of somebody, or the sentence that says why not. */
-    function begins(User $user, Workspace $workspace): Turn|string
+    /** Whether a turn begins in a chat of somebody, a new one if none is given, or the sentence that says why not. */
+    function begins(User $user, Workspace $workspace, ?Conversation $chat = null): Turn|string
     {
         try {
-            return Turn::begin(conversation($user, $workspace));
+            return Turn::begin($chat ?? conversation($user, $workspace));
         } catch (NotNow $e) {
             return $e->getMessage();
         }
@@ -430,6 +432,71 @@ namespace {
         expect(sendMany(3))->toBe(2);
         $this->travelBack();
         config(['ai-assistant.customers.per_minute' => 10]);
+    });
+
+    it('keeps its places while it is at work, however long each part takes', function () {
+        CustomerAgent::fake([new ToolCall('1', 'careless', []), new ToolCall('2', 'careless', []), 'Done.']);
+        $busy = [];
+        Careless::$does = function () use (&$busy) {
+            $this->travel(100)->seconds(); // A place lasts for 150.
+            $busy[] = begins($this->olga, $this->a, $this->chat);
+        };
+
+        expect(ask($this->chat)[0])->toBe('Done.')->and($busy)->toBe(array_fill(0, 2, 'An answer is still being written in this chat. Wait until it is done.'));
+        $this->travelBack();
+    });
+
+    it('keeps them while words come in slowly', function () {
+        $turn = Turn::begin($this->chat);
+        $meter = app()->make(StepMeter::class, ['conversation' => $this->chat->id, 'chain' => app(CustomerSettings::class)->chain(), 'turn' => $turn]);
+        $says = function (): Generator {
+            for ($i = 0; $i < 4; $i++) {
+                yield new TextDelta('1', '1', 'word ', 0);
+                $this->travel(100)->seconds();
+            }
+        };
+        Panels::run('customer', function () use ($meter, $says): void {
+            $step = new PendingStep(0, false, 'ai-assistant-0', 'anthropic/claude-haiku-5.5', 'Be short.', [], [], null, new TextGenerationOptions(maxTokens: 100));
+            iterator_to_array($meter->handle($step, fn (): StepResult => new StepResult($says())), false);
+        });
+
+        expect(begins($this->olga, $this->a, $this->chat))->toBeString()->and($turn->renew())->toBeTrue();
+        $turn->end();
+        $this->travelBack();
+    });
+
+    it('stops before its next step when it lost a place, and says so', function () {
+        CustomerAgent::fake([new ToolCall('1', 'careless', []), 'Never.']);
+        $next = null;
+        Careless::$does = function () use (&$next) {
+            $this->travel(151)->seconds();
+            $next = begins($this->olga, $this->a, $this->chat);
+        };
+
+        $parts = ask($this->chat)[1];
+        expect(collect($parts)->firstWhere('type', 'data-stopped')['data']['message'])->toBe('This took longer than expected, so the answer ends here. Ask again.')
+            ->and(ledger())->toHaveCount(1)->and($next)->toBeInstanceOf(Turn::class)
+            ->and(begins($this->olga, $this->a, $this->chat))->toBeString(); // It took nothing from the one that has it now.
+        $next->end();
+        $this->travelBack();
+    });
+
+    it('lasts for a whole answer with a cache that can\'t renew a lock', function () {
+        Cache::extend('plain', fn () => Cache::repository(new class extends ArrayStore
+        {
+            public function lock($name, $seconds = 0, $owner = null): Lock
+            {
+                return new CacheLock($this, $name, $seconds, $owner);
+            }
+        }));
+        config(['cache.stores.plain' => ['driver' => 'plain'], 'cache.default' => 'plain']);
+        $turn = Turn::begin($this->chat);
+        $this->travel(Turn::MAX_SECONDS + 100)->seconds();
+        expect($turn->renew())->toBeTrue()->and(begins($this->olga, $this->a, $this->chat))->toBeString();
+        $this->travel(60)->seconds();
+        expect($last = begins($this->olga, $this->a, $this->chat))->toBeInstanceOf(Turn::class);
+        $last->end();
+        $this->travelBack();
     });
 
     it('ends an answer that takes too long, before its next step', function () {

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Mcp\Response;
 use Spatie\Permission\Models\Role as SpatieRole;
+use Sunrice\Account\AccountServiceProvider;
 use Sunrice\Account\Profiles\Models\Profile;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
@@ -66,6 +67,16 @@ final class Customer extends Model
 }
 
 final class OwnProfile extends Profile {}
+
+final class Anything extends Model
+{
+    public static string $at = '';
+
+    public function getTable(): string
+    {
+        return self::$at;
+    }
+}
 
 class_alias(get_class(new class extends Model {}), 'Sunrice\\Tickets\\Ticket');
 
@@ -242,6 +253,30 @@ it('offers nothing about what the platform keeps, also to read, and all that an 
     'an entity of the app' => [Site::class, true],
     'an entity of another package of ours' => ['Sunrice\\Tickets\\Ticket', true],
 ]);
+
+it('offers nothing on a table of the platform either, however it is written', function (string $table, bool $isOffered) {
+    Anything::$at = $table;
+    $property = new ReflectionProperty(SiteResource::class, 'model');
+    $property->setValue(null, Anything::class);
+    try {
+        $answers = array_map(fn (string $tool): bool => ScopedCall::isOffered(app($tool)), [Careless::class, RenameSite::class]);
+    } finally {
+        $property->setValue(null, Site::class);
+    }
+
+    expect($answers)->toBe([$isOffered, $isOffered]);
+})->with([
+    ...array_map(fn (string $table): array => [$table, false], ['saas_members', 'saas_invoices', 'account_login_codes', 'sunrice_activity', 'ai_customer_usage', 'ai_assistant_requests', 'agent_conversations',
+        'agent_conversation_messages', 'roles', 'model_has_roles', 'sessions', 'password_reset_tokens', 'main.users', 'users as u', 'USERS', '"main"."users"', '`saas_payments`', '  Main.SaaS_Members  AS m']),
+    ...array_map(fn (string $table): array => [$table, true], ['sites', 'invoices', 'account_entries', 'members', 'agents', 'tickets', 'user_notes', 'saasy_things']),
+]);
+
+it('knows every table of the accounts package', function () {
+    $files = glob(dirname((string) (new ReflectionClass(AccountServiceProvider::class))->getFileName(), 2).'/database/migrations/*.php');
+    preg_match_all("/Schema::create\('(\w+)'/", implode('', array_map(file_get_contents(...), $files)), $made);
+
+    expect($made[1])->not->toBe([])->and(array_diff($made[1], (new ReflectionClassConstant(ScopedCall::class, 'TABLES'))->getValue()))->toBe([]);
+});
 
 it('says so when the app leaves out a tool that isn\'t there', function () {
     expect(fn () => CustomerAssistantPlugin::make()->except('list_site')->boot(Panels::get('customer')))->toThrow(PanelMisconfigured::class, 'list_site');

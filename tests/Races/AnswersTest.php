@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TextUsage;
+use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Responses\TextResponse;
 use Sunrice\AiAssistant\Customers\Chat\CustomerAgent;
 use Sunrice\AiAssistant\Customers\Conversation;
@@ -129,6 +130,47 @@ it('never answers for more than the amount', function () {
     $answered = array_count_values($results)['answered'];
     expect($answered)->toBeGreaterThan(1)->and(array_diff($results, ['answered', 'credits']))->toBe([])
         ->and(DB::table('ai_customer_usage')->where('owner_id', $this->a->owner_id)->sole())->used->toEqual($answered * 5)->used->toBeLessThanOrEqual(30)->held->toEqual(0);
+});
+
+it('gives the places of a killed process back after the time of one step', function () {
+    config(['ai-assistant.timeout' => -54]); // So a place lasts for 6 seconds.
+    $chat = conversation($this->a->owner, $this->a);
+    CustomerAgent::fake(fn () => posix_kill(posix_getpid(), SIGKILL));
+    expect($this->race([fn (): string => sendOne($chat)]))->toBe([null]);
+
+    CustomerAgent::fake(['Yes.']);
+    expect(sendOne($chat))->toBe('busy');
+    sleep(7);
+    expect(sendOne($chat))->toBe('answered');
+});
+
+it('keeps the places of a long answer from others, step after step', function () {
+    config(['ai-assistant.timeout' => -54, 'ai-assistant.customers.at_once' => 1]);
+    $b = workspaceWithAssistant('Bob', 'Bakery');
+    allow($b->owner, 'ai_credits', 1000);
+    [$chat, $theirs] = [conversation($this->a->owner, $this->a), conversation($b->owner, $b)];
+    CustomerAgent::fake([...array_map(fn (int $i): ToolCall => new ToolCall((string) $i, 'careless', []), range(1, 5)), 'Done.']);
+    Careless::$does = fn () => usleep(2_000_000);
+
+    $start = microtime(true);
+    [[$long, $end], $others] = $this->race([
+        fn (): array => [sendOne($chat), microtime(true) - $start],
+        function () use ($b, $theirs, $start): array {
+            $this->actingAs($b->owner, 'account');
+            CustomerAgent::fake(['Yes.']);
+            $heard = [];
+            while (($at = microtime(true) - $start) < 9) {
+                $at > 1 && $heard[] = [sendOne($theirs), $at];
+                usleep(500_000);
+            }
+
+            return $heard;
+        },
+    ]);
+    $meanwhile = array_filter($others, fn (array $try): bool => $try[1] < $end - 1); // It works for 10 seconds or more.
+
+    expect($long)->toBe('answered')->and(max(array_column($meanwhile, 1)))->toBeGreaterThan(7) // Longer than a place lasts.
+        ->and(array_unique(array_column($meanwhile, 0)))->toBe(['busy']);
 });
 
 afterEach(fn () => array_map(fn (string $table) => DB::table($table)->delete(), ['cache', 'cache_locks']));

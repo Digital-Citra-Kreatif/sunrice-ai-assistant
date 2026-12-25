@@ -423,6 +423,16 @@ it('is in the menu of who can use it, turn it on or read a chat', function () {
     WorkspaceSwitch::set($this->olga, $this->b->id, true, false);
     expect($menu($this->mia))->toBeFalse()->and($menu($this->olga))->toBeTrue();
 
+    // Without it in the plan nobody can use it, nor turn it on.
+    WorkspaceSwitch::set($this->olga, $this->a->id, true, true);
+    allow($this->olga, 'ai_assistant', 0);
+    expect($menu($this->mia))->toBeFalse()->and($menu($this->olga))->toBeFalse();
+    allow($this->olga, 'ai_assistant', 1);
+    expect($menu($this->mia))->toBeTrue()->and($menu($this->olga))->toBeTrue();
+    DB::table('saas_workspaces')->update(['inactive_reason' => 'staff']);
+    expect($menu($this->mia))->toBeFalse();
+    DB::table('saas_workspaces')->update(['inactive_reason' => null]);
+
     conversation($this->mia, $this->a);
     openForCustomers(['enabled' => false]);
     expect($menu($this->mia))->toBeTrue()->and($menu($this->olga))->toBeFalse();

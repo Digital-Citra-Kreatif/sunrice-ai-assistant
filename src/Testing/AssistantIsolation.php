@@ -26,6 +26,7 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation as LaravelConversation;
 use Laravel\Ai\Models\ConversationMessage;
 use PHPUnit\Framework\Assert;
+use Sunrice\Admin\Activity\Activity;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Panels;
 use Sunrice\Admin\Settings\SettingsStore;
@@ -62,7 +63,12 @@ use Sunrice\Saas\Workspaces\Workspaces;
  * written on another database connection.
  *
  * No answer and no card may have the name of the other workspace in it, what
- * is in it, or the name, the address or a chat of somebody who is only there.
+ * is in it, or the name, the address or a chat of somebody who is only there,
+ * nor a line of the activity log.
+ *
+ * run() runs for real, many times, and only the database is undone: fake in
+ * the test whatever else your tools reach, such as Http::fake().
+ *
  * And what a tool keeps in the default cache for one workspace may not come
  * back in the other one.
  *
@@ -157,6 +163,8 @@ final class AssistantIsolation
         LaravelConversation::query()->create(['id' => $chat->id, 'title' => $said]);
         ConversationMessage::query()->create(['id' => (string) Str::uuid7(), 'conversation_id' => $chat->id, 'agent' => 'customers', 'role' => 'user', 'content' => $said,
             'attachments' => [], 'steps' => [], 'usage' => [], 'meta' => [], 'status' => 'completed']);
+        $logged = 'logged-'.Str::lower(Str::random(12));
+        Activity::query()->forceCreate(['source' => 'panel', 'action' => 'updated', 'subject_type' => 'workspace', 'subject_id' => (string) $theirs->id, 'subject_label' => $logged, 'user_id' => (string) $stranger->getAuthIdentifier()]);
         $this->secrets = [
             $ours->id => [
                 $this->of['theirs']['name'] => 'something of another workspace',
@@ -164,12 +172,14 @@ final class AssistantIsolation
                 (string) $stranger->getAttribute('name') => 'the name of somebody who is only in another workspace',
                 (string) $stranger->getAttribute('email') => 'the address of somebody who is only in another workspace',
                 $said => 'a chat of somebody else',
+                $logged => 'the activity log',
             ],
             $theirs->id => [
                 $this->of['ours']['name'] => 'something of another workspace',
                 $this->of['other']['name'] => 'something of another workspace',
                 $ours->name => 'the name of another workspace',
                 $said => 'a chat of somebody else',
+                $logged => 'the activity log',
             ],
         ];
 
@@ -436,12 +446,12 @@ final class AssistantIsolation
         };
     }
 
-    /** What is made has a number of its own, another one each time. */
+    /** What is made has an id of its own, another one each time: a number, a UUID or a ULID. */
     private function text(BridgeResult $answer, bool $reads = true): string
     {
         $text = (string) json_encode([$answer->ok, $answer->data, $answer->error], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        return $reads ? $text : (string) preg_replace('/(?<![\w-])\d+(?![\w-])/', '#', $text);
+        return $reads ? $text : (string) preg_replace('/(?<![\w-])(?:\d+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-7][0-9a-hjkmnp-tv-z]{25})(?![\w-])/i', '#', $text);
     }
 
     /**

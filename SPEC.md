@@ -166,7 +166,7 @@ What was read before the removal may already be on the screen or at the provider
 | A model with customer data that isn't an entity | The guard doesn't know it. Its resource must use `within()` (`saas:src/CustomerResource.php:174`). Isolation test |
 | Starts a job, a mail or a web request while it only reads | Not undone. Documentation, and `DB::afterCommit()` |
 | Does so while it describes a change | Not undone, and nobody has confirmed anything. The isolation test finds it |
-| Ends the transaction while it describes: `commit()`, or a change of a table in MySQL | What it wrote stays, but there is no card and nothing runs. The log says so |
+| Ends the transaction while it describes: `commit()`, or a change of a table in MySQL | What it wrote stays, but there is no card and nothing runs, also when it began another transaction since. The log says so |
 | Keeps something in the cache under a key for all workspaces | Nothing at run time. The isolation test, for the default cache |
 | Answers with too much, such as a secret column | Only what `run()` returns goes out. An answer of more than 16,000 characters is clipped, and the model is told so. Review |
 | Puts text of a customer in an error | The log gets the class of an error, its file and line, and the name of the tool, never its message. The model gets "That did not work." |
@@ -178,7 +178,9 @@ The guard gives no false alarm with tools that use `records()` and `find()`. It 
 ### 5.5 The test for apps
 `Isolation::panel()` tries strangers, over the HTTP address of the tools (`saas:src/Testing/PanelIsolation.php:599`). It doesn't try the case that matters here: **the same person in two workspaces, with the conversation in one.** This package adds `AssistantIsolation::check()`, one line in a test of the app. It calls each tool of the chat with ids and names from B, in each argument, and fails when anything of B comes back or changes, or when the answer differs from that for an id that never was. Then B gets more records, and every tool that reads must still answer the same: that finds a count. A tool that changes something also has to describe it: with the text it was given on the card, no other record changed, and nothing that it refuses once somebody confirms. While it describes it may not send a mail or notification, queue a job, call another server or write on another connection.
 
-No answer and no card may have in it the name of B, the name or address of somebody who is only there, or a word of their chat. All of these are long and random, so that no other word looks like them. What a tool was given it may say back. And each tool that reads is asked in A and then in B, in one process: its answer has to be the same as without the first. The cache of the app is replaced for the test, so nothing older is in it.
+No answer and no card may have in it the name of B, the name or address of somebody who is only there, a word of their chat, or a line of the activity log. All of these are long and random, so that no other word looks like them. What a tool was given it may say back. And each tool that reads is asked in A and then in B, in one process: its answer has to be the same as without the first. The cache of the app is replaced for the test, so nothing older is in it.
+
+`run()` runs for real, 24 times for a tool that renames, and only the database is undone. So the app fakes in its test what else a tool reaches. Numbers, UUIDs and ULIDs in the answer of a tool that changes something don't count as a difference.
 
 What it can't see is in the README, for whoever writes the test. An argument that it can't fill must be named, as `Isolation::panel()` does.
 
@@ -264,6 +266,8 @@ No step starts more than ten minutes after its answer did. Each answer keeps one
 
 - Those of a person and an owner are always fewer than those of the app, whatever the config says, so one customer can't take the last place. Several together still can. With `at_once` 1 whoever comes first has the only one.
 - When one of them isn't free, those already taken are given back, the message of the minute too. The place of the app comes last, so whoever is refused never holds one that others need.
+- A place lasts for one step: the `timeout` plus a minute, so 150 seconds. Before each step, before each tool, and at most every 15 seconds while words come in, all of them are renewed together. So a killed process gives them back after that time, and a long answer keeps them. An answer that finds one gone, after a tool that took longer, stops before the next step and says so. It never takes a place back that somebody else has now.
+- The locks of all stores of Laravel can be renewed with `refresh()`. Read in its source: only by their owner, and only while they last. MySQL says no to a second time in the same second, as nothing changes, so that isn't asked. A store of somebody else whose locks can't do it gets them for a whole answer, 750 seconds.
 - All of them are locks in the cache of the app, so its servers must share one. A message keeps its place for a minute: a counter can lose messages that come together, as `RateLimiter::hit()` of Laravel does.
 - **A refused try** starts no answer, holds nothing and calls no provider. It costs about 23 small queries, of which 12 are those of any request to the panel: about 10 ms of one worker, measured on SQLite. What bounds it is a counter of six tries for each message a minute, so 60. After that only the 12 are left. This one may lose a try. What still comes then is as any other request, and is for the limit of the web server.
 
@@ -292,10 +296,10 @@ This was tried first, on MariaDB with up to 20 processes: twelve presses at once
 
 The confirmation of the staff assistant (`src/Tools/ConfirmationGate.php`) isn't used for this. It knows no workspace, and after it the model repeats the call.
 
-- A tool that changes something is offered only when it can describe its change (`DescribesChange`, a small interface of this package). Without that it isn't in the chat, and the log says so and why, once a day. What a tool writes while it describes is undone, and its word counts only if its transaction is still as it was. It describes without a person who confirmed anything, and more than once, so it may do nothing else; `run()` sends after the commit. A value that isn't in its schema is refused, as the card couldn't show it.
+- A tool that changes something is offered only when it can describe its change (`DescribesChange`, a small interface of this package). Without that it isn't in the chat, and the log says so and why, once a day. What a tool writes while it describes is undone, and its word counts only if its transaction is still as it was. A savepoint with a random name shows that: it is gone with the transaction, also when the tool began another one. It describes without a person who confirmed anything, and more than once, so it may do nothing else; `run()` sends after the commit. A value that isn't in its schema is refused, as the card couldn't show it.
 - **Nothing is deleted for good.** Such tools are refused at start. Moving to the trash is possible where a type has a trash, with a card. Restoring is done on the page of the thing.
 - **No undo in the first version.** The undo of the staff assistant asks for staff permissions and knows no workspace, so it must not be offered. The customer can change the value back.
-- Never in the chat, also not to read: members, transfer, plans, invoices, payments, accounts, chats, the activity log, the switches of the assistant. That is a rule and not a list: a tool isn't offered when its model, or one that it extends, is of `sunrice/saas`, `sunrice/account`, `sunrice/admin`, this package, `laravel/ai`, `spatie/laravel-permission` or the notifications of Laravel, or when it is somebody who can sign in. What an app has, or another package makes for customers, is offered. A package that keeps something for staff only, such as notes on a ticket, must not make a `CustomerTool` of it: nothing here can tell.
+- Never in the chat, also not to read: members, transfer, plans, invoices, payments, accounts, chats, the activity log, the switches of the assistant. That is a rule and not a list: a tool isn't offered when its model, or one that it extends, is of `sunrice/saas`, `sunrice/account`, `sunrice/admin`, this package, `laravel/ai`, `spatie/laravel-permission` or the notifications of Laravel, or when it is somebody who can sign in. The table counts too, in whatever schema, alias or case the model writes it: those that begin with `saas_`, `sunrice_`, `ai_customer_` or `ai_assistant_`, those that the config of the others names, and those of `sunrice/account` by name, as an app may have an `account_entries` of its own. A test compares these with the migrations of that package. What an app has, or another package makes for customers, is offered. A package that keeps something for staff only, such as notes on a ticket, must not make a `CustomerTool` of it: nothing here can tell.
 
 ## 9. Conversations, files and logs
 New tables: `ai_customer_conversations` (person, workspace, chosen things), `ai_customer_requests` (numbers only), `ai_customer_confirmations`, `ai_customer_usage`, `ai_customer_workspaces` (switches). The messages stay in the tables of `laravel/ai`, with a kind of participant of its own, so staff and customer chats never mix.
@@ -367,6 +371,7 @@ Text for the privacy page of the app is in the docs. Whether an agreement with t
 ## 12. Screens
 The same chat as staff have: same components, look, dark mode. What changes:
 
+- In the menu for who can use it, for an owner who has it in their plan and can turn it on, and for who has chats to read.
 - Above the messages: the workspace, and "Everything in it" or the names of the chosen things. A tap shows them in full. Before the first message a tap changes them; a new chat starts with the first workspace and everything in it, so nobody has to answer a question first.
 - On a phone: the list of chats is behind a button, the field stays above the keyboard, cards are as wide as the screen with two large buttons.
 - When nothing was answered, the text goes back into the field. That holds without credits, without internet and after "stop" too.
@@ -395,6 +400,7 @@ The same chat as staff have: same components, look, dark mode. What changes:
 | Your answers in other chats are still being written. Wait until one is done. | Jawaban di chat Anda yang lain masih ditulis. Tunggu sampai salah satunya selesai. |
 | Others on the plan of this workspace are getting answers right now. Try again in a minute. | Pengguna lain di paket workspace ini sedang menerima jawaban. Coba lagi sebentar lagi. |
 | It is busy right now. Try again in a minute. | Asisten sedang ramai dipakai. Coba lagi sebentar lagi. |
+| This took longer than expected, so the answer ends here. Ask again. | Prosesnya lebih lama dari biasanya, jadi jawaban dihentikan di sini. Coba tanyakan lagi. |
 | 120 of 500 credits used | 120 dari 500 kredit terpakai |
 | You are offline. What you write stays here until you send it. | Koneksi internet terputus. Tulisan Anda tetap tersimpan di sini. |
 | The assistant is off in this workspace. Ask the owner. | Asisten nonaktif di workspace ini. Hubungi pemiliknya. |

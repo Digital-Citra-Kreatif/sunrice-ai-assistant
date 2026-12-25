@@ -67,7 +67,7 @@ final class StepMeter
     private readonly int $started;
 
     /** @param  list<array{provider: string, model: string}>  $chain */
-    public function __construct(private readonly string $conversation, private readonly array $chain, private readonly EightQuestions $questions, private readonly CreditLedger $ledger)
+    public function __construct(private readonly string $conversation, private readonly array $chain, private readonly EightQuestions $questions, private readonly CreditLedger $ledger, private readonly ?Turn $turn = null)
     {
         $this->started = now()->getTimestamp();
     }
@@ -98,6 +98,12 @@ final class StepMeter
         return new StepResult($this->measured($step, $result), $result->step, $result->context, $result->startedAt);
     }
 
+    /** Before a tool runs: it may take as long as a step. */
+    public function stay(): void
+    {
+        $this->turn?->renew();
+    }
+
     /** Settles what is still open, by what was sent and what came. Safe to call again. */
     public function close(?string $error = null): void
     {
@@ -111,6 +117,7 @@ final class StepMeter
         $why = $conversation === null ? Refusal::NotFound : $this->questions->ask(Auth::user(), $conversation);
         $why === null || throw NotNow::refused($why);
         now()->getTimestamp() - $this->started < Turn::MAX_SECONDS || throw new NotNow('long', __('This took too long. Ask for a smaller part of it.'));
+        $this->turn?->renew() !== false || throw new NotNow('long', __('This took longer than expected, so the answer ends here. Ask again.'));
 
         $index = ModelChain::indexOf($step->provider);
         $in = self::tokensIn($step);
@@ -139,6 +146,7 @@ final class StepMeter
                     $this->settle($event->usage->inputTokens ?? $this->open['in'] ?? 0, $event->usage->outputTokens ?? $this->tokensOut(), 'StreamError');
                 }
 
+                $this->turn?->stay();
                 yield $event;
 
                 if (connection_aborted() === 1) {

@@ -67,7 +67,7 @@ final readonly class AnswerController
     private function answer(Conversation $chat, string $text, array $chain, Turn $turn): Response
     {
         config(['ai.conversations.generate_title' => false]);
-        $meter = new StepMeter($chat->id, $chain, $this->questions, $this->ledger);
+        $meter = new StepMeter($chat->id, $chain, $this->questions, $this->ledger, $turn);
         [$about, $scope] = [$this->about(), $this->scope($chat)];
         $keep = fn () => Chats::keep($chat->id, $text);
 
