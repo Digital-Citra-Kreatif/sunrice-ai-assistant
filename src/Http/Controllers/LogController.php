@@ -18,7 +18,7 @@ final class LogController
     public function index(Request $request): Response
     {
         $filters = $request->validate([
-            'status' => ['nullable', 'in:ok,error,refused,blocked,pending'],
+            'status' => ['nullable', 'in:ok,error,stopped,refused,blocked,pending'],
             'user' => ['nullable', 'integer'],
             'model' => ['nullable', 'string', 'max:200'],
             'search' => ['nullable', 'string', 'max:200'],

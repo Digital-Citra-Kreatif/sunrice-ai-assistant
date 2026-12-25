@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { t } from '@imajiner/admin-sdk';
 import { Bot } from 'lucide-react';
 import { Answer } from './Answer';
 
@@ -36,6 +37,18 @@ export function AnswerRow({ children }: { children: ReactNode }) {
 
 export function Waiting({ children }: { children: ReactNode }) {
     return <span className="aia:text-sm aia:text-muted-foreground aia:animate-pulse">{children}</span>;
+}
+
+/** Why an answer isn't whole. */
+export type Ended = 'stopped' | 'error' | 'length';
+
+/** One line under an answer that isn't whole, or in its place when nothing came. */
+export function AnswerEnd({ empty = true, ended }: { empty?: boolean; ended?: Ended | null }) {
+    const text = ended === 'stopped' ? t('This answer was stopped.')
+        : empty ? t('No answer came. Try again, or ask it in smaller parts.')
+            : ended === 'length' ? t('This answer was cut off because it got too long. Ask for the rest.')
+                : ended === 'error' ? t('Something went wrong, so this answer isn\'t complete.') : null;
+    return text && <p className="aia:text-xs aia:text-muted-foreground">{text}</p>;
 }
 
 /** A chat without messages: what it is for. */

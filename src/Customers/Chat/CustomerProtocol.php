@@ -28,9 +28,6 @@ use Throwable;
  */
 final class CustomerProtocol extends AssistantProtocol
 {
-    /** When something was last written, in seconds. */
-    private float $wrote = 0;
-
     /** @param  Closure(): void  $end  runs once nothing more comes, however it ended */
     public function __construct(private readonly StepMeter $meter, private readonly Closure $end)
     {
@@ -39,9 +36,9 @@ final class CustomerProtocol extends AssistantProtocol
 
     protected function parts(StreamableAgentResponse $response): Generator
     {
-        ignore_user_abort(true); // StepMeter sees it, and ends the answer in order.
         try {
             yield from parent::parts($response);
+            $this->meter->broke === null || throw $this->meter->broke;
         } catch (Throwable $e) {
             if ($this->meter->stopped === null) {
                 // Its class and place, never its message: that can have text of a customer in it.
@@ -72,27 +69,9 @@ final class CustomerProtocol extends AssistantProtocol
         } ?? $this->alive();
     }
 
-    protected function yieldPart(array $part): Generator
-    {
-        $this->wrote = now()->getPreciseTimestamp(3) / 1000;
-
-        yield from parent::yieldPart($part);
-    }
-
-    /**
-     * PHP notices that the browser is gone only when it writes. So while the
-     * model thinks, or its first words wait, there is a sign of life each second.
-     *
-     * @return array<string, mixed>|null
-     */
-    private function alive(): ?array
-    {
-        return now()->getPreciseTimestamp(3) / 1000 - $this->wrote >= 1 ? ['type' => 'data-alive', 'data' => true, 'transient' => true] : null;
-    }
-
     protected function finishPart(string $reason, TextUsage $usage): array
     {
-        return ['type' => 'finish', 'finishReason' => $reason === 'length' ? 'length' : 'stop'];
+        return ['type' => 'finish', 'finishReason' => $reason === 'length' ? 'length' : 'stop', 'messageMetadata' => ['ended' => $this->meter->ended()]];
     }
 
     /** @return array<string, mixed> */

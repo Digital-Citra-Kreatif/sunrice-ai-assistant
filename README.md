@@ -109,6 +109,8 @@ Chats and their files are kept until you choose otherwise. Set `chats.keep_days`
 
 The request log is separate. It holds the text of each prompt and reply too, and is kept for `log.keep_days` (90 days by default, `null` to keep it).
 
+A chat and its question are kept before the answer starts. When an answer ends early (Stop, a closed page, an error), what was written, the changes with their Undo and the files stay in the chat, and one line says that the answer isn't whole. Once the browser is gone, no tool runs and no next step starts.
+
 Links in an answer show their full address and ask before they open, except links to the panel itself. Images are drawn only when they are image files on the site's own address; any other image becomes a link.
 
 ## Switching it off
@@ -185,7 +187,7 @@ Set in `limits`:
 - tokens per admin per day;
 - tokens for the whole store per month.
 
-A paid topic check counts toward both token limits. If it exhausts either budget, the assistant skips the main model call. Limits use recorded usage. In-flight replies and simultaneous requests can still exceed a cap.
+A paid topic check counts toward both token limits. If it exhausts either budget, the assistant skips the main model call. Limits use recorded usage: each step of an answer is recorded as soon as it ends, however the answer ends. A step that was cut off counts with an estimate, as the provider doesn't say what it used. In-flight replies and simultaneous requests can still exceed a cap.
 
 A request over a limit is refused with a message saying which limit was reached (and, for the daily one, to try again tomorrow). **AI usage** shows the month's token usage against the caps, the last 30 days, and usage by admin and by model.
 
@@ -197,7 +199,7 @@ Every request is logged in `ai_assistant_requests`, whatever happens to it:
 - time and conversation;
 - provider and model, including the model asked for and which fallback answered;
 - prompt and reply (redacted);
-- tool calls and errors;
+- how it ended (answered, stopped, an error, refused or blocked), tool calls and errors;
 - tokens in and out, and latency.
 
 **Log** lists them with filters, and opening a row shows the full request with its changes. `php artisan ai-assistant:prune` (daily, or `--days=N`) deletes entries older than `log.keep_days`. `php artisan ai-assistant:reset-usage <email>` resets an admin's daily limit usage (marking today's rows as not counting toward limits while keeping the log intact).

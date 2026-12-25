@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Models\Conversation as LaravelConversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Sunrice\AiAssistant\Customers\AiCustomers;
@@ -68,33 +69,34 @@ final readonly class Chats
             ->all());
     }
 
-    /** @return list<array{id: string, role: 'user'|'assistant', text: string, cards: list<Card>}> the last ones, the oldest first, each with the changes it asked for */
+    /** @return list<array{id: string, role: 'user'|'assistant', text: string, cards: list<Card>, ended: string|null}> the last ones, the oldest first, each with the changes it asked for */
     public static function messages(string $id, int $limit = self::SHOWN): array
     {
-        $messages = ConversationMessage::query()->where('conversation_id', $id)->orderByDesc('id')->limit($limit)->get(['id', 'role', 'content', 'steps'])->reverse();
+        $messages = ConversationMessage::query()->where('conversation_id', $id)->orderByDesc('id')->limit($limit)->get(['id', 'role', 'content', 'steps', 'meta', 'status'])->reverse();
         $cards = Card::query()->where('conversation_id', $id)->where(fn (Builder $of) => $of->whereNull('message_id')->orWhereIn('message_id', $messages->pluck('id')))->orderBy('created_at')->get()->groupBy('message_id');
         $messages = $messages->toBase()->map(fn (ConversationMessage $message): array => [
             'id' => (string) $message->getKey(),
             'role' => $message->getAttribute('role') === 'user' ? 'user' : 'assistant',
             'text' => $message->getAttribute('role') === 'user' ? (string) $message->getAttribute('content') : self::answer($message),
             'cards' => array_values($cards->pull((string) $message->getKey())?->all() ?? []),
+            'ended' => $message->getAttribute('meta')['ended'] ?? ($message->status === MessageStatus::Failed ? 'error' : null),
         ])
             ->filter(fn (array $message): bool => trim($message['text']) !== '' || $message['cards'] !== []);
         $found = array_values($messages->all());
         foreach ($cards as $alone) { // Its answer is still being written, or was lost.
-            $found[] = ['id' => 'card', 'role' => 'assistant', 'text' => '', 'cards' => array_values($alone->all())];
+            $found[] = ['id' => 'card', 'role' => 'assistant', 'text' => '', 'cards' => array_values($alone->all()), 'ended' => null];
         }
 
         return $found;
     }
 
     /**
-     * After an answer: its chat gets a title, and its card a place. When the chat was deleted while
+     * After an answer: its chat gets a title, its card a place, and how it `$ended` is kept with it. When the chat was deleted while
      * it was being written, what laravel/ai has just kept goes too.
      */
-    public static function keep(string $id, string $text): void
+    public static function keep(string $id, string $text, ?string $answer = null, ?string $ended = null): void
     {
-        DB::transaction(function () use ($id, $text): void {
+        DB::transaction(function () use ($id, $text, $answer, $ended): void {
             $chat = Conversation::query()->lockForUpdate()->find($id); // Cleanup deletes this row first.
             if ($chat === null) {
                 ConversationMessage::query()->where('conversation_id', $id)->delete();
@@ -105,6 +107,7 @@ final readonly class Chats
                 ]);
                 Card::query()->where('conversation_id', $id)->whereNull('message_id')
                     ->update(['message_id' => ConversationMessage::query()->where('conversation_id', $id)->where('role', 'assistant')->max('id')]);
+                $answer === null || $ended === null || ConversationMessage::query()->whereKey($answer)->update(['meta->ended' => $ended]);
             }
         }, 3);
     }

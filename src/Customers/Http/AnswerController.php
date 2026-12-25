@@ -6,6 +6,7 @@ namespace Sunrice\AiAssistant\Customers\Http;
 
 use Illuminate\Http\Request;
 use Laravel\Ai\Responses\StreamableAgentResponse;
+use Laravel\Ai\Responses\StreamedAgentResponse;
 use Sunrice\Admin\Panel;
 use Sunrice\AiAssistant\Agent\FailoverStream;
 use Sunrice\AiAssistant\Agent\ModelChain;
@@ -69,12 +70,12 @@ final readonly class AnswerController
         config(['ai.conversations.generate_title' => false]);
         $meter = new StepMeter($chat->id, $chain, $this->questions, $this->ledger, $turn);
         [$about, $scope] = [$this->about(), $this->scope($chat)];
-        $keep = fn () => Chats::keep($chat->id, $text);
 
         $stream = FailoverStream::make($this->models->register($chain), $chat->id, new AssistantContext,
             fn (array $provider): StreamableAgentResponse => (new CustomerAgent($chat, $provider, $meter, $about, $scope))->stream($text),
             fn () => null) // Each attempt has a row of its own in the ledger.
-            ->then($keep)->catch($keep);
+            ->then(fn (StreamedAgentResponse $response) => Chats::keep($chat->id, $text, $response->assistantMessageId, $meter->ended()))
+            ->catch(fn () => Chats::keep($chat->id, $text));
 
         $response = $stream->usingProtocol(new CustomerProtocol($meter, function () use ($meter, $turn): void {
             $meter->close('Broken');

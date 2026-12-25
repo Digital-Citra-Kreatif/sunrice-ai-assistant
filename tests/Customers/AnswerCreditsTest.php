@@ -208,6 +208,36 @@ namespace {
             ->and($kept)->toHaveCount(2)->and(substr_count($kept[1]['text'], 'word'))->toBeGreaterThan(80)->toBeLessThan(110);
     });
 
+    it('keeps what came of an answer that broke halfway, and says so after a reload', function () {
+        config(['ai-assistant.providers.openrouter.url' => 'https://provider.test/v1']);
+        Log::spy();
+        $words = str_repeat('Some words of it. ', 40);
+        Http::fake(['provider.test/*' => Http::response(sent([said($words), ['error' => ['code' => 502, 'message' => 'marker']]]))]);
+
+        [$text, $parts] = ask($this->chat);
+
+        $kept = Chats::messages($this->chat->id);
+        expect(array_column($kept, 'role'))->toBe(['user', 'assistant'])->and(trim($kept[1]['text']))->toBe(trim($words))->and($kept[1]['ended'])->toBe('error')
+            ->and(trim($text))->toBe(trim($words))->and(collect($parts)->where('type', 'error'))->toHaveCount(1)
+            ->and(ledger())->toHaveCount(1)->and(ledger()[0])->tokens_out->toBeGreaterThan(200);
+        Log::shouldHaveReceived('error')->once();
+    });
+
+    it('says that an answer was cut off or stopped, also after a reload', function () {
+        config(['ai-assistant.providers.openrouter.url' => 'https://provider.test/v1']);
+        Http::fake(['provider.test/*' => Http::sequence()->push(sent([said('The first half', 'length')]))->push(sent([said('All of it.', 'stop')]))]);
+
+        $cut = ask($this->chat)[1];
+        $whole = ask($this->chat)[1];
+        CustomerAgent::fake([str_repeat('word ', 200)]);
+        Browser::$stays = 100;
+        ask($this->chat);
+
+        $ended = fn (array $parts): ?string => collect($parts)->firstWhere('type', 'finish')['messageMetadata']['ended'];
+        expect($ended($cut))->toBe('length')->and($ended($whole))->toBeNull()
+            ->and(array_column(Chats::messages($this->chat->id), 'ended'))->toBe([null, 'length', null, null, null, 'stopped']);
+    });
+
     it('starts no step for a browser that went away during a tool', function () {
         CustomerAgent::fake([new ToolCall('1', 'careless', []), 'Never.']);
         Careless::$does = function () {
@@ -247,7 +277,8 @@ namespace {
             };
             $meter->handle($step, fn (): StepResult => new StepResult($says()));
             $result = $meter->handle($step, fn (): StepResult => new StepResult($says()));
-            expect(fn () => iterator_to_array($result))->toThrow(RateLimitedException::class);
+            iterator_to_array($result);
+            expect($meter->broke)->toBeInstanceOf(RateLimitedException::class)->and($meter->ended())->toBe('error');
             $meter->handle($step, fn (): StepResult => new StepResult($says()));
             $meter->close('Broken');
         });

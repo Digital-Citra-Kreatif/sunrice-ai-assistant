@@ -375,6 +375,7 @@ The same chat as staff have: same components, look, dark mode. What changes:
 - Above the messages: the workspace, and "Everything in it" or the names of the chosen things. A tap shows them in full. Before the first message a tap changes them; a new chat starts with the first workspace and everything in it, so nobody has to answer a question first.
 - On a phone: the list of chats is behind a button, the field stays above the keyboard, cards are as wide as the screen with two large buttons.
 - When nothing was answered, the text goes back into the field. That holds without credits, without internet and after "stop" too.
+- An answer that broke off halfway stays, with its question. One line says why an answer isn't whole (stopped, cut off at the limit of a step, an error) or that none came, also after a reload.
 - Texts that the chat of staff also has are new ones here, so an Indonesian store sees no change.
 - Routes come from the panel. Two places have fixed names of the default panel today (`ConversationController.php:58`, `src/Attachments/Attachment.php:77`).
 - All text goes through translation. The Indonesian texts are in `lang/id.json`.

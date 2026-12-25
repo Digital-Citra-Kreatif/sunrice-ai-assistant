@@ -1,11 +1,11 @@
 import { Link, router } from '@inertiajs/react';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport, type UIMessage } from 'ai';
-import { type CSSProperties, type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, PageHeader, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { ArrowUp, MessageSquarePlus, MessagesSquare, Square, Trash2 } from 'lucide-react';
-import { AnswerRow, AnswerText, FIELD, OwnText, PANE, Start, TEXT, Waiting, chatRow } from '../../components/chat';
+import { AnswerEnd, AnswerRow, AnswerText, type Ended, FIELD, OwnText, PANE, Start, TEXT, Waiting, chatRow } from '../../components/chat';
 import { Warning } from '../../components/form';
 import { type Card, CustomerCard } from '../../components/customer-card';
 import { type Choice, type Scope, ScopeBar, ScopeDialog } from '../../components/scope';
@@ -13,12 +13,12 @@ import { locale, number, request, when, xsrfToken } from '../../lib';
 
 type Row = { id: string; title: string; workspace: string; at: string | null };
 type Stopped = { why: string; message: string };
-type Message = UIMessage<unknown, { stopped: Stopped; looking: boolean; alive: boolean; card: Card }>;
+type Message = UIMessage<{ ended?: Ended | null }, { stopped: Stopped; looking: boolean; alive: boolean; card: Card }>;
 type Props = {
     me: number;
     chats: Row[];
     /** `closed` says why no new message can be sent, when that is so. */
-    chat: { id: string; title: string; scope: Scope; messages: { id: string; role: 'user' | 'assistant'; text: string; cards: Card[] }[]; closed: string | null } | null;
+    chat: { id: string; title: string; scope: Scope; messages: { id: string; role: 'user' | 'assistant'; text: string; cards: Card[]; ended: Ended | null }[]; closed: string | null } | null;
     /** Where they can start a chat now. */
     workspaces: { id: number; name: string }[];
     on: boolean;
@@ -113,7 +113,7 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
     }), []);
 
     const { messages, setMessages, sendMessage, status, stop } = useChat<Message>({
-        messages: chat?.messages.map(({ id: key, role, text, cards }) => ({ id: key, role, parts: [{ type: 'text', text }, ...cards.map((card) => ({ type: 'data-card' as const, id: card.id, data: card }))] })),
+        messages: chat?.messages.map(({ id: key, role, text, cards, ended }) => ({ id: key, role, metadata: { ended }, parts: [{ type: 'text', text }, ...cards.map((card) => ({ type: 'data-card' as const, id: card.id, data: card }))] })),
         transport,
         onData: (part) => {
             if (part.type === 'data-looking') setLooking(true);
@@ -139,6 +139,9 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
         if (!written) { // Nothing came: their words go back into the field.
             setMessages((all) => all.slice(0, all.map(({ role }) => role).lastIndexOf('user')));
             setInput((now) => now || sending.current);
+            if (!halted) setProblem((now) => now ?? t('No answer came. Try again, or ask it in smaller parts.'));
+        } else if (halted) {
+            setMessages((all) => all.map((message) => (message === all.at(-1) ? { ...message, metadata: { ended: 'stopped' } } : message)));
         }
         const card = last && cardsOf(last).at(-1);
         if (card) setArrived(card.id); // It takes the focus.
@@ -217,8 +220,13 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
             <div className="aia:flex-1 aia:overflow-y-auto" role="log" aria-live="polite" aria-busy={busy}>
                 <div className="aia:mx-auto aia:max-w-3xl aia:space-y-6 aia:px-4 aia:py-6">
                     {messages.length === 0 && <Start title={t('What would you like to know?')} text={t('The assistant looks things up for you. It changes nothing until you confirm it. Only you can read this chat.')} />}
-                    {messages.map((message) => message.role === 'user'
-                        ? <div key={message.id} className="aia-message-in aia:flex aia:flex-col aia:items-end"><OwnText>{textOf(message)}</OwnText></div>
+                    {messages.map((message, index) => message.role === 'user'
+                        ? (
+                            <Fragment key={message.id}>
+                                <div className="aia-message-in aia:flex aia:flex-col aia:items-end"><OwnText>{textOf(message)}</OwnText></div>
+                                {messages[index + 1]?.role !== 'assistant' && !(busy && message === last) && <AnswerEnd />}
+                            </Fragment>
+                        )
                         : (textOf(message) !== '' || cardsOf(message).length > 0) && (
                             <AnswerRow key={message.id}>
                                 {textOf(message) !== '' && <AnswerText text={textOf(message)} streaming={busy && message === last} />}
@@ -228,10 +236,11 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
                                         <CustomerCard card={replaced(card, newest)} onChange={change} arrived={card.id === arrived} />
                                     </div>
                                 ))}
+                                {/* What went wrong just now is said below. */}
+                                {!(message === last && (busy || problem)) && <AnswerEnd empty={false} ended={message.metadata?.ended} />}
                             </AnswerRow>
                         ))}
                     {busy && !starting && !written && <AnswerRow><Waiting>{looking ? t('Looking it up…') : t('Thinking about it…')}</Waiting></AnswerRow>}
-                    {halted && !busy && written && <p className="aia:pl-10 aia:text-xs aia:text-muted-foreground">{t('You stopped this answer.')}</p>}
                     <div ref={bottom} />
                 </div>
             </div>

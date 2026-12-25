@@ -18,6 +18,7 @@ use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Ai\Streaming\Events\ToolInputStart;
 use Laravel\Ai\Streaming\Events\ToolResult;
 use Laravel\Ai\Streaming\Protocols\VercelDataProtocol;
+use Sunrice\AiAssistant\Agent\AnswerSteps;
 use Sunrice\AiAssistant\Guard\Redactor;
 use Sunrice\AiAssistant\Support\AssistantContext;
 
@@ -39,7 +40,10 @@ class AssistantProtocol extends VercelDataProtocol
     /** @var array<string, string> text not sent yet, by text part id */
     protected array $held = [];
 
-    public function __construct(protected AssistantContext $context, protected string $language = 'en')
+    /** When something was last written, in seconds. */
+    private float $wrote = 0;
+
+    public function __construct(protected AssistantContext $context, protected string $language = 'en', private readonly ?AnswerSteps $steps = null)
     {
         parent::__construct(null);
     }
@@ -47,13 +51,35 @@ class AssistantProtocol extends VercelDataProtocol
     protected function parts(StreamableAgentResponse $response): Generator
     {
         $this->response = $response;
+        ignore_user_abort(true); // The steps see it, and end the answer in order.
+        if ($this->steps !== null) {
+            // Before the model says anything: a page that stops now knows its chat.
+            yield ['type' => 'start', 'messageMetadata' => $this->metadata()];
+        }
 
         foreach (parent::parts($response) as $part) {
-            // A reply that would end with no text at all (every line led to a tool call, e.g. out of steps): its last line after all.
-            if (is_array($part) && ($part['type'] ?? null) === 'finish') {
+            // What a step that broke off held back. And a reply that would end with no text at all (every line led to a tool call, e.g. out of steps): its last line after all.
+            if (in_array($part['type'] ?? null, ['finish', 'error'], true)) {
+                yield from $this->heldBack();
                 yield from $this->lastLine();
             }
             yield $part;
+        }
+        if ($this->steps?->broke !== null && ! $this->errored) {
+            $this->exception = $this->steps->broke;
+            yield from $this->maskedErrorParts();
+        }
+    }
+
+    private function heldBack(): Generator
+    {
+        foreach ($this->confirmShown ? [] : $this->narration as $id => $text) {
+            $this->held[$id] = ($this->held[$id] ?? '').$text;
+        }
+        $held = array_filter($this->held);
+        [$this->narration, $this->held] = [[], []];
+        foreach ($held as $id => $text) {
+            yield from $this->yieldPart(['type' => 'text-delta', 'id' => $id, 'delta' => Redactor::text($text)]);
         }
     }
 
@@ -87,6 +113,23 @@ class AssistantProtocol extends VercelDataProtocol
     protected bool $confirmShown = false;
 
     protected function mapEvent(StreamEvent $event): ?array
+    {
+        return $this->partOf($event) ?? $this->alive();
+    }
+
+    /**
+     * PHP notices that the browser is gone only when it writes. So while the
+     * model thinks, or its first words wait, there is a sign of life each second.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function alive(): ?array
+    {
+        return now()->getPreciseTimestamp(3) / 1000 - $this->wrote >= 1 ? ['type' => 'data-alive', 'data' => true, 'transient' => true] : null;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function partOf(StreamEvent $event): ?array
     {
         if ($event instanceof ToolInputStart || $event instanceof ToolCall) {
             // The text so far in this step leads to a tool call: narration.
@@ -168,6 +211,7 @@ class AssistantProtocol extends VercelDataProtocol
 
     protected function yieldPart(array $part): Generator
     {
+        $this->wrote = now()->getPreciseTimestamp(3) / 1000;
         foreach ($this->pending as $pending) {
             $this->textSent = $this->textSent || $pending['type'] === 'text-delta';
             yield from parent::yieldPart($pending);
@@ -184,7 +228,7 @@ class AssistantProtocol extends VercelDataProtocol
     protected function finishPart(string $reason, TextUsage $usage): array
     {
         $part = parent::finishPart($reason, $usage);
-        $part['messageMetadata'] = [...($part['messageMetadata'] ?? []), ...$this->metadata()];
+        $part['messageMetadata'] = [...($part['messageMetadata'] ?? []), ...$this->metadata(), 'ended' => $this->steps?->ended()];
 
         return $part;
     }

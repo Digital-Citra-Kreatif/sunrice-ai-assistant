@@ -10,10 +10,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Models\Conversation;
+use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\StreamStart;
 use Laravel\Ai\Vercel\Vercel;
+use Sunrice\AiAssistant\Agent\AnswerSteps;
 use Sunrice\AiAssistant\Agent\FailoverStream;
+use Sunrice\AiAssistant\Agent\KeptQuestion;
 use Sunrice\AiAssistant\Agent\ModelChain;
 use Sunrice\AiAssistant\Agent\StoreAssistant;
 use Sunrice\AiAssistant\Attachments\Attachment;
@@ -23,7 +26,6 @@ use Sunrice\AiAssistant\Guard\TopicGuard;
 use Sunrice\AiAssistant\Http\Stream\AssistantProtocol;
 use Sunrice\AiAssistant\Http\Stream\CannedReply;
 use Sunrice\AiAssistant\Limits\UsageLimiter;
-use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Models\AssistantRequest;
 use Sunrice\AiAssistant\Support\AssistantContext;
 use Sunrice\AiAssistant\Tools\ConfirmationGate;
@@ -133,64 +135,69 @@ final class ChatController
             return CannedReply::response($reply, $metadata + ['blocked' => true]);
         }
         $providers = $chain->register($steps);
-        config(['ai.conversations.generate_title' => false]);
+
+        // Kept before the answer starts, so they stay however it ends.
+        $conversation = $context->conversationId = KeptQuestion::keep($context->conversationId, $user, $message);
+        $log->update(['conversation_id' => $conversation]);
+        if ($attachmentIds !== []) {
+            Attachment::query()->whereKey($attachmentIds)->whereNull('conversation_id')->update(['conversation_id' => $conversation]);
+        }
 
         $failovers = [];
         $tools = $registry->for($user);
         $started = hrtime(true);
+        $answer = new AnswerSteps($log);
 
         // The tier's models in turn, until one starts answering (FailoverStream).
-        $stream = FailoverStream::make($providers, $context->conversationId, $context,
-            function (array $provider, ?string $conversation) use ($user, $tools, $language, $message) {
-                $agent = new StoreAssistant($user, $tools, $provider, $language);
-                $agent->continueOrStart($conversation, $user);
-
-                return $agent->stream($message);
-            },
+        $stream = FailoverStream::make($providers, $conversation, $context,
+            fn (array $provider) => (new StoreAssistant($user, $tools, $provider, $language, $answer))->continue($conversation, as: $user)->stream($message),
             function (string $alias, string $model, string $why) use (&$failovers, $steps): void {
                 $failovers[] = ($steps[ModelChain::indexOf($alias)]['provider'] ?? $alias).' ('.$model.'): '.$why;
             })
-            ->then(function (StreamedAgentResponse $response) use ($log, $context, $steps, $started, $attachmentIds, &$failovers): void {
+            ->then(function (StreamedAgentResponse $response) use ($log, $context, $steps, $started, $answer, &$failovers): void {
                 $alias = $response->meta->provider;
                 $index = ModelChain::indexOf($alias);
                 $start = $response->events->first(fn ($e) => $e instanceof StreamStart);
                 $model = $response->meta->model ?? ($start instanceof StreamStart ? $start->model : null) ?? ($steps[$index]['model'] ?? null);
-                $in = $log->tokens_in + $response->usage->inputTokens;
-                $out = $log->tokens_out + $response->usage->outputTokens;
-                $conversation = $response->conversationId ?? $context->conversationId;
                 $log->fill([
-                    'status' => AssistantRequest::OK,
-                    'conversation_id' => $conversation,
+                    'status' => match ($answer->ended()) {
+                        'stopped' => AssistantRequest::STOPPED,
+                        'error' => AssistantRequest::ERROR,
+                        default => AssistantRequest::OK,
+                    },
                     'provider' => $steps[$index]['provider'] ?? $alias,
                     'model' => $model,
                     'fallback_index' => $index,
                     'response' => $this->clip(Redactor::text($response->text)),
                     'tool_calls' => $this->toolCalls($context),
-                    'error' => $failovers === [] ? null : 'Failed over: '.implode('; ', $failovers),
-                    'tokens_in' => $in,
-                    'tokens_out' => $out,
+                    'error' => $this->error($answer->broke, $failovers),
                     'latency_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
                 ])->save();
-                if ($conversation !== null && $attachmentIds !== []) {
-                    Attachment::query()->whereKey($attachmentIds)->whereNull('conversation_id')->update(['conversation_id' => $conversation]);
-                }
-                if ($conversation !== null) {
-                    AssistantChange::query()->where('request_id', $log->id)->update(['conversation_id' => $conversation]);
+                if ($answer->ended() !== null) {
+                    ConversationMessage::query()->whereKey($response->assistantMessageId)->update(['meta->ended' => $answer->ended()]);
                 }
             })
             ->catch(function (Throwable $e) use ($log, $context, $started, &$failovers): void {
                 $log->fill([
                     'status' => AssistantRequest::ERROR,
-                    'error' => Str::limit(Redactor::text(class_basename($e).': '.$e->getMessage().($failovers === [] ? '' : ' | Failed over: '.implode('; ', $failovers))), 2000),
+                    'error' => $this->error($e, $failovers),
                     'tool_calls' => $this->toolCalls($context),
                     'latency_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
                 ])->save();
             });
 
-        $response = $stream->usingProtocol(new AssistantProtocol($context, $language))->toResponse($request);
+        $response = $stream->usingProtocol(new AssistantProtocol($context, $language, $answer))->toResponse($request);
         $response->headers->set('X-Accel-Buffering', 'no');
 
         return $response;
+    }
+
+    /** @param  list<string>  $failovers */
+    private function error(?Throwable $e, array $failovers): ?string
+    {
+        $why = array_filter([$e !== null ? class_basename($e).': '.$e->getMessage() : null, $failovers !== [] ? 'Failed over: '.implode('; ', $failovers) : null]);
+
+        return $why === [] ? null : Str::limit(Redactor::text(implode(' | ', $why)), 2000);
     }
 
     private function owns(Authenticatable $user, string $conversationId): bool

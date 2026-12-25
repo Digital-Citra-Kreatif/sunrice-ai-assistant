@@ -7,28 +7,22 @@ namespace Sunrice\AiAssistant\Customers\Chat;
 use Closure;
 use Generator;
 use Illuminate\Http\Client\RequestException;
-use Illuminate\JsonSchema\JsonSchemaTypeFactory;
-use Illuminate\JsonSchema\Types\ObjectType;
 use Illuminate\Support\Facades\Auth;
-use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Exceptions\InsufficientCreditsException;
 use Laravel\Ai\Exceptions\InvalidApiKeyException;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
+use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Gateway\StepResponse;
 use Laravel\Ai\Gateway\StepResult;
-use Laravel\Ai\Messages\AssistantMessage;
-use Laravel\Ai\Messages\ToolResultMessage;
 use Laravel\Ai\PendingStep;
 use Laravel\Ai\Responses\Data\FinishReason;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Streaming\Events\Error;
-use Laravel\Ai\Streaming\Events\ReasoningDelta;
 use Laravel\Ai\Streaming\Events\TextDelta;
-use Laravel\Ai\Streaming\Events\ToolCall;
-use Laravel\Ai\Streaming\Events\ToolInputDelta;
 use Sunrice\AiAssistant\Agent\ModelChain;
+use Sunrice\AiAssistant\Agent\TokenEstimate;
 use Sunrice\AiAssistant\Customers\Changes\Card;
 use Sunrice\AiAssistant\Customers\Conversation;
 use Sunrice\AiAssistant\Customers\CreditLedger;
@@ -49,11 +43,17 @@ use Throwable;
  */
 final class StepMeter
 {
-    /** Bytes for one token, rather too few than too many: the most a step can cost is what counts. */
-    private const BYTES_PER_TOKEN = 3;
-
     /** What ended the answer early, for the page. */
     public private(set) ?NotNow $stopped = null;
+
+    /** The error that ended the answer after its first words. */
+    public private(set) ?Throwable $broke = null;
+
+    /** The browser went away before the answer was done. */
+    private bool $gone = false;
+
+    /** The last step used all the tokens a step may. */
+    private bool $full = false;
 
     /** The change that this answer asked for. It ends there: the person decides. */
     public ?Card $card = null;
@@ -72,11 +72,22 @@ final class StepMeter
         $this->started = now()->getTimestamp();
     }
 
+    /** Why the answer isn't whole: "stopped", "error" or "length". Null when it is. */
+    public function ended(): ?string
+    {
+        return match (true) {
+            $this->gone, $this->stopped !== null => 'stopped',
+            $this->broke !== null => 'error',
+            $this->full => 'length',
+            default => null,
+        };
+    }
+
     /** @param  Closure(PendingStep): StepResult  $next */
     public function handle(PendingStep $step, Closure $next): StepResult
     {
         $this->close('Abandoned'); // Of an attempt that a fallback took over.
-        if ($this->card !== null || connection_aborted() === 1) {
+        if ($this->card !== null || $this->gone()) {
             return StepResult::stop();
         }
         try {
@@ -120,7 +131,7 @@ final class StepMeter
         $this->turn?->renew() !== false || throw new NotNow('long', __('This took longer than expected, so the answer ends here. Ask again.'));
 
         $index = ModelChain::indexOf($step->provider);
-        $in = self::tokensIn($step);
+        $in = TokenEstimate::sent($step);
         try {
             $hold = $this->ledger->hold($conversation, max(1, Credits::of($step->model, $in, $step->options->maxTokens ?? CustomerAgent::maxTokensPerStep())));
         } catch (OutOfCredits $e) {
@@ -133,42 +144,58 @@ final class StepMeter
     /** @return Generator<int, mixed, mixed, StepResponse|null> */
     private function measured(PendingStep $step, StepResult $result): Generator
     {
-        $text = '';
+        [$text, $error] = ['', null];
         try {
             foreach ($result as $event) {
-                $this->came += match (true) {
-                    $event instanceof TextDelta, $event instanceof ReasoningDelta, $event instanceof ToolInputDelta => strlen($event->delta),
-                    $event instanceof ToolCall => strlen(self::json($event->toolCall->arguments)),
-                    default => 0,
-                };
+                $this->came += TokenEstimate::bytes($event);
                 $text .= $event instanceof TextDelta ? $event->delta : '';
                 if ($event instanceof Error) { // Before it is seen: a fallback leaves here.
+                    $error = $event;
                     $this->settle($event->usage->inputTokens ?? $this->open['in'] ?? 0, $event->usage->outputTokens ?? $this->tokensOut(), 'StreamError');
                 }
 
                 $this->turn?->stay();
                 yield $event;
 
-                if (connection_aborted() === 1) {
-                    // Nobody reads on. laravel/ai keeps what came as the answer, and stops.
-                    $usage = new TextUsage($this->open['in'] ?? 0, $this->tokensOut());
+                if ($this->gone()) {
                     $this->close('Stopped');
 
-                    return new StepResponse($text, [], FinishReason::Cancelled, $usage, new Meta($step->provider, $step->model));
+                    return $this->cut($step, $text, FinishReason::Cancelled);
                 }
             }
             $response = $result->response();
+            $this->full = $response?->finishReason === FinishReason::Length;
+            if ($response === null && $text !== '') {
+                $this->broke = new StreamErrorException($error);
+
+                return $this->cut($step, $text, FinishReason::Error);
+            }
             // A provider that says nothing of its use isn't free.
             $response === null || $this->settle($response->usage->inputTokens ?: ($this->open['in'] ?? 0), $response->usage->outputTokens ?: $this->tokensOut());
 
             return $response;
         } catch (Throwable $e) {
             $this->fail($e);
+            if ($text === '') {
+                throw $e;
+            }
+            $this->broke = $e;
 
-            throw $e;
+            return $this->cut($step, $text, FinishReason::Error);
         } finally {
             $this->close('Broken');
         }
+    }
+
+    /** What came until then: laravel/ai keeps it as the answer, and stops. */
+    private function cut(PendingStep $step, string $text, FinishReason $why): StepResponse
+    {
+        return new StepResponse($text, [], $why, new TextUsage, new Meta($step->provider, $step->model));
+    }
+
+    private function gone(): bool
+    {
+        return $this->gone = $this->gone || connection_aborted() === 1;
     }
 
     /** What a provider refused costs nothing. Of any other error nobody knows. */
@@ -187,26 +214,6 @@ final class StepMeter
 
     private function tokensOut(): int
     {
-        return (int) ceil($this->came / self::BYTES_PER_TOKEN);
-    }
-
-    private static function tokensIn(PendingStep $step): int
-    {
-        $sent = (string) $step->instructions;
-        foreach ($step->messages as $message) {
-            $sent .= "\n----------".$message->content;
-            $sent .= $message instanceof AssistantMessage ? self::json($message->toolCalls) : '';
-            $sent .= $message instanceof ToolResultMessage ? self::json($message->toolResults) : '';
-        }
-        foreach ($step->tools as $tool) {
-            $sent .= $tool instanceof Tool ? $tool->description().self::json((new ObjectType($tool->schema(new JsonSchemaTypeFactory)))->toArray()) : '';
-        }
-
-        return (int) ceil(strlen($sent) / self::BYTES_PER_TOKEN);
-    }
-
-    private static function json(mixed $value): string
-    {
-        return (string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+        return TokenEstimate::of($this->came);
     }
 }
