@@ -112,7 +112,7 @@ it('lets Sunrice\'s code_backups put a backed-up template back', function () {
 });
 
 it('backs up code settings: Sunrice when update_settings changes them from the chat, the assistant when Undo puts them back', function () {
-    $result = useTool('update_settings', ['section' => 'code', 'values' => ['head' => '<meta name="aia" content="1">']]);
+    $result = useConfirmedTool('update_settings', ['section' => 'code', 'values' => ['head' => '<meta name="aia" content="1">']]);
 
     expect($result['changed'])->toBeTrue()
         ->and($result['result']['backup'])->toMatch('#/ai-backups/\d{8}-\d{6}-update_settings-[a-z0-9]{6}$#');

@@ -36,8 +36,7 @@ final class WriteTemplate extends FileWriteTool
         ];
     }
 
-    /** @return array<string, mixed> */
-    protected function run(Request $request): array
+    protected function target(Request $request): array
     {
         $files = app(TemplateFiles::class);
         $view = $request->string('view')->toString();
@@ -55,6 +54,6 @@ final class WriteTemplate extends FileWriteTool
         }
         $check = $request->string('check_path')->toString();
 
-        return $this->write($path, $this->content($request), $trusted, $check !== '' ? $check : null, $view !== '' ? $view : $path);
+        return ['path' => $path, 'trusted' => $trusted, 'check' => $check !== '' ? $check : null, 'label' => $view !== '' ? $view : $path];
     }
 }

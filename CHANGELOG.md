@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**After you update:** publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
+
+- Before the assistant puts code on the site that runs for visitors, the admin confirms it on a card that shows all of it: a new value of a Code field in the settings (such as Site code), and a template or stylesheet that gets a `<script>`, an `<iframe>`, an inline event handler or an address outside the site. What the current version already has doesn't count. All other changes still go live at once. An approved change is saved as the card showed it.
+
 ## 0.2.2 (2026-12-25)
 
 **After you update:** there is nothing to migrate. Publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.

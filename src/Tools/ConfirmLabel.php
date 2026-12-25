@@ -7,6 +7,7 @@ namespace Sunrice\AiAssistant\Tools;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Str;
+use Sunrice\Admin\Ai\Tools\GetSettings;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Models\Collection;
@@ -30,6 +31,7 @@ final class ConfirmLabel
         $label = match ($kind) {
             'restore' => $this->restoring($tool, $arguments, $id),
             'publish' => $this->publishing($tool, $arguments, $id),
+            'code' => $this->trashing($id ? 'Pasang kode di situs' : 'Put code on the site', ['', $this->section($arguments['section'] ?? null) ?? (is_string($arguments['path'] ?? null) ? $arguments['path'] : null)], ''),
             default => null,
         } ?? match ($tool) {
             'cms_trash_entry' => $this->trashing($trash, $this->entry($arguments['id'] ?? null), $id ? 'entri' : 'entry'),
@@ -144,6 +146,11 @@ final class ConfirmLabel
         } catch (Throwable) {
             return null;
         }
+    }
+
+    private function section(mixed $key): ?string
+    {
+        return GetSettings::section($key)?->label();
     }
 
     /** @param  array{0: string, 1: ?string}|null  $what  [kind, name] */

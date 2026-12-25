@@ -107,5 +107,5 @@ function useConfirmedTool(string $name, array $arguments): array
     }
     test()->postJson("/admin/ai-assistant/confirmations/{$asked['confirmation']['id']}/approve")->assertOk();
 
-    return useTool($name, $asked['call_after_confirm']);
+    return useTool($name, $asked['call_after_confirm'] ?? $arguments);
 }

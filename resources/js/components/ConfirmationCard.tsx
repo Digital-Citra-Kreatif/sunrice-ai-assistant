@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Badge, Button, toast } from '@imajiner/admin-sdk/ui';
 import { ShieldQuestion } from 'lucide-react';
-import { type Confirmation, request } from '../lib';
+import { type Confirmation, type SiteCode, request } from '../lib';
 
 /**
  * The assistant wants to do something that asks first (cancel an order,
@@ -12,6 +12,13 @@ import { type Confirmation, request } from '../lib';
 export function ConfirmationCard({ confirmation, onAnswer }: { confirmation: Confirmation; onAnswer: (card: Confirmation, approved: boolean) => void }) {
     const [busy, setBusy] = useState(false);
     const pending = confirmation.status === 'pending';
+    const [code, setCode] = useState<SiteCode[]>();
+    const asksCode = pending && confirmation.code === true;
+
+    useEffect(() => {
+        if (!asksCode) return;
+        request<{ code: SiteCode[] }>(adminUrl(`ai-assistant/confirmations/${confirmation.id}/code`)).then((found) => setCode(found.code), (error: Error) => toast.error(error.message));
+    }, [asksCode, confirmation.id]);
 
     const answer = async (approve: boolean) => {
         setBusy(true);
@@ -38,12 +45,32 @@ export function ConfirmationCard({ confirmation, onAnswer }: { confirmation: Con
                 </div>
                 {!pending && <Badge variant="secondary">{status[confirmation.status] ?? confirmation.status}</Badge>}
             </div>
+            {asksCode && (
+                <div className="aia:space-y-3 aia:border-t aia:border-border aia:px-3 aia:py-2 aia:text-sm">
+                    <p>{t('This code runs in the browser of everyone who visits your site. Only confirm it if you know what it does and trust where it comes from.')}</p>
+                    {code?.map((part) => (
+                        <div key={part.name} className="aia:space-y-2" data-code>
+                            {part.new.length > 0 && <Snippet title={t('What is new')} text={part.new.join('\n')} />}
+                            <Snippet title={t('All of :name', { name: part.name })} text={part.code} />
+                        </div>
+                    ))}
+                </div>
+            )}
             {pending && (
                 <div className="aia:flex aia:justify-end aia:gap-2 aia:border-t aia:border-border aia:px-3 aia:py-2">
                     <Button variant="ghost" size="sm" onClick={() => answer(false)} disabled={busy} data-cancel={confirmation.id}>{t('Cancel')}</Button>
-                    <Button size="sm" onClick={() => answer(true)} disabled={busy} data-confirm={confirmation.id}>{t('Confirm')}</Button>
+                    <Button size="sm" onClick={() => answer(true)} disabled={busy || (asksCode && !code)} data-confirm={confirmation.id}>{t('Confirm')}</Button>
                 </div>
             )}
+        </div>
+    );
+}
+
+function Snippet({ title, text }: { title: string; text: string }) {
+    return (
+        <div>
+            <div className="aia:text-xs aia:text-muted-foreground aia:break-words">{title}</div>
+            <pre tabIndex={0} aria-label={title} className="aia:mt-1 aia:max-h-72 aia:overflow-auto aia:rounded-md aia:border aia:border-border aia:bg-muted/50 aia:p-2 aia:font-mono aia:text-xs aia:whitespace-pre-wrap aia:break-all">{text}</pre>
         </div>
     );
 }
