@@ -11,6 +11,8 @@
     "Open link": "Buka tautan",
     "Image": "Gambar",
     "Failed": "Gagal",
+    "You don't have permission to undo this change.": "Anda tidak punya izin untuk membatalkan perubahan ini.",
+    "Undo would delete this for good, because it has no trash. Delete it in the admin instead.": "Undo akan menghapusnya secara permanen, karena data ini tidak bisa masuk sampah. Hapus langsung lewat admin.",
     "AI assistant": "Asisten AI",
     "AI for customers": "AI untuk pelanggan",
     "An assistant that answers customers about their own workspaces.": "Asisten yang menjawab pertanyaan pelanggan seputar workspace mereka sendiri.",

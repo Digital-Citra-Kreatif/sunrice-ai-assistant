@@ -19,8 +19,8 @@ use Sunrice\Cms\Ai\WriteTemplate;
 
 /**
  * Puts back what a tool call changed (a Journal): each model's values as
- * they were, models it created removed (into the trash when they have
- * one; the journal keeps their values), ones it deleted made again,
+ * they were, records it created moved to the trash with all that belongs
+ * to them (one without a trash is refused: UndoPolicy), ones it deleted made again,
  * settings rows and files as they were (a file's current version backed
  * up first). Through the models, so their
  * events (caches, search, the site's page cache) follow. Refused when
@@ -28,6 +28,8 @@ use Sunrice\Cms\Ai\WriteTemplate;
  */
 final class JournalUndo
 {
+    public function __construct(private readonly UndoPolicy $policy) {}
+
     /** @throws UndoFailed */
     public function handle(Journal $journal, ?int $changeId = null): void
     {
@@ -46,6 +48,9 @@ final class JournalUndo
 
         DB::transaction(function () use ($journal): void {
             foreach (array_reverse($journal->models) as $model) {
+                if ($model['op'] === 'created' && $this->policy->stays($journal, $model)) {
+                    continue;
+                }
                 $this->restoreModel($model);
             }
         });
@@ -154,7 +159,7 @@ final class JournalUndo
         if ($entry['op'] === 'created') {
             $model = $query->first();
             if ($model !== null) {
-                // Never for good: a model with a trash goes there.
+                // A record goes to the trash; only a part of one that was there (a menu's link) is taken away.
                 $model->delete();
             }
 

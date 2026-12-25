@@ -13,8 +13,11 @@ use Laravel\Mcp\Server\Tool as McpServerTool;
 use Sunrice\Admin\Activity\Activity;
 use Sunrice\AiAssistant\Changes\ChangeJournal;
 use Sunrice\AiAssistant\Changes\ChangeRecorder;
+use Sunrice\AiAssistant\Changes\Undo;
+use Sunrice\AiAssistant\Changes\UndoPolicy;
 use Sunrice\AiAssistant\Permissions;
 use Sunrice\AiAssistant\Support\AssistantContext;
+use Sunrice\Commerce\Mcp\CommerceTool;
 use Throwable;
 
 /**
@@ -76,6 +79,18 @@ final class McpTool extends AssistantTool
         }
 
         return ! method_exists($this->tool, 'shouldRegister') || (bool) $this->tool->shouldRegister();
+    }
+
+    /**
+     * Whether availableTo() is all it asks before it changes something: a
+     * Commerce tool names the one permission it needs. One that names only
+     * the right to look asks for more per change.
+     */
+    public function checksItself(): bool
+    {
+        $permission = $this->tool instanceof CommerceTool ? (fn (): ?string => $this->permission)->call($this->tool) : null;
+
+        return $permission !== null && ! str_ends_with($permission, '.view');
     }
 
     protected function run(Request $request): mixed
@@ -169,19 +184,21 @@ final class McpTool extends AssistantTool
         $named = is_array($data) ? ($data['title'] ?? $data['name'] ?? $data['label'] ?? null) : null;
         $labels = $labels !== '' ? $labels : (is_string($named) ? Str::limit($named, 80) : '');
         $label = app(ConfirmLabel::class)->done($this->name(), $arguments, $this->policy->asksFirst($this->name(), $arguments), app(AssistantContext::class)->language, $labels);
-        $undoable = ! $this->policy->irreversible($this->name());
+        $undoable = ! $this->policy->irreversible($this->name()) && ! app(UndoPolicy::class)->deletesForGood($journal);
         $url = is_array($data) && is_string($data['url'] ?? null) ? $data['url'] : null;
         // A CMS entry saved as a draft isn't on the site yet.
         $live = is_array($data) && is_bool($data['has_unpublished_changes'] ?? null) ? ! $data['has_unpublished_changes'] && ($data['status'] ?? null) === 'published' : null;
         // Sunrice backs up templates and code settings itself (CodeBackups): the card names the folder.
         $backup = is_array($data) && is_string($data['backup'] ?? null) ? $data['backup'] : null;
         $change = app(ChangeRecorder::class)->journal((string) $this->areaFor($request), $this->name(), $label, $journal, $url, $undoable, $live, $backup);
+        $card = $user instanceof Authenticatable ? app(Undo::class)->card($change, $user) : $change->card();
+        $undoable = $card['after']['undoable'];
 
         return [
             ...($result->ok ? ['result' => $data] : ['error' => $result->error]),
             'changed' => true,
             'change_id' => $change->id,
-            'change' => $change->card(),
+            'change' => $card,
             'note' => $failed ? 'It failed after making this change. '.self::FAILED_NOTE : ($this->policy->trashes($this->name(), $arguments)
                 ? 'Moved to the trash, not deleted: tell the admin it can be restored (Undo on the change card, or from the trash).'
                 : ($undoable ? 'Done. The admin sees this change with an Undo button.' : 'Done. The admin sees this change; it can\'t be undone from the chat.')),

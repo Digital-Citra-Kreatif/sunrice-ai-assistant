@@ -17,6 +17,7 @@ use Laravel\Ai\Vercel\Vercel;
 use Sunrice\AiAssistant\Agent\ModelChain;
 use Sunrice\AiAssistant\Attachments\Attachment;
 use Sunrice\AiAssistant\Attachments\AttachmentStore;
+use Sunrice\AiAssistant\Changes\Undo;
 use Sunrice\AiAssistant\Guard\Redactor;
 use Sunrice\AiAssistant\Limits\UsageLimiter;
 use Sunrice\AiAssistant\Models\AssistantChange;
@@ -147,17 +148,18 @@ final class ConversationController
     }
 
     /** @return array<string, mixed> */
-    private function payload(Conversation $conversation, Authenticatable $user): array
+    private function payload(Conversation $conversation, Authenticatable&Authorizable $user): array
     {
         $messages = ConversationMessage::query()->where('conversation_id', $conversation->id)->orderBy('created_at')->orderBy('id')->get();
         $ui = $this->withFileSizes(Redactor::data(Vercel::toUiMessages($messages)), $user);
+        $undo = app(Undo::class);
         $changes = AssistantChange::query()->where('conversation_id', $conversation->id)->orderBy('id')->get();
 
         return [
             'id' => (string) $conversation->id,
             'title' => (string) $conversation->getAttribute('title'),
             'messages' => $ui,
-            'changes' => $changes->mapWithKeys(fn (AssistantChange $c) => [$c->id => $c->card()])->all(),
+            'changes' => $changes->mapWithKeys(fn (AssistantChange $c) => [$c->id => $undo->card($c, $user)])->all(),
             'confirmations' => $this->confirmations($ui, $user),
         ];
     }

@@ -16,12 +16,43 @@ use Sunrice\Cms\Models\EntryTranslation;
  */
 final class Journal
 {
+    /** Sign-ins and locks of accounts: never kept, and never put back from an older change. */
+    private const SIGN_IN = ['table' => 'sunrice_account_security', 'column' => 'remember_token'];
+
+    /** @var list<array<string, mixed>> */
+    public readonly array $models;
+
     /**
      * @param  list<array<string, mixed>>  $models  class, connection, table, key_name, key, op (created|updated|deleted), before, after
      * @param  list<array{key: string, before: string|null, after: string|null}>  $settings
      * @param  list<array{key: string, path: string, before: string|null, after: string|null}>  $files
      */
-    public function __construct(public readonly array $models = [], public readonly array $settings = [], public readonly array $files = []) {}
+    public function __construct(array $models = [], public readonly array $settings = [], public readonly array $files = [])
+    {
+        $this->models = array_values(array_filter(array_map(self::withoutSignIn(...), $models)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $model
+     * @return array<string, mixed>|null null when nothing else changed
+     */
+    private static function withoutSignIn(array $model): ?array
+    {
+        if ($model['table'] === self::SIGN_IN['table']) {
+            return null;
+        }
+        $column = self::SIGN_IN['column'];
+        if (! array_key_exists($column, (array) $model['before'] + (array) $model['after'])) {
+            return $model;
+        }
+        foreach (['before', 'after'] as $side) {
+            if (is_array($model[$side])) {
+                unset($model[$side][$column]);
+            }
+        }
+
+        return $model['op'] === 'updated' && array_diff(array_keys($model['after']), ['updated_at']) === [] ? null : $model;
+    }
 
     public function isEmpty(): bool
     {

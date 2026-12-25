@@ -6,6 +6,19 @@
 
 - An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, the one way to a tool, a chat that reads, changes that a person confirms on a card, credits per person for the owner of a workspace, and `AssistantIsolation::check()` to test an app's tools. One person or owner can't take all places for answers (`customers.at_once_per_person`, `at_once_per_owner`). All of it is off until staff turn it on, put it in a plan, and the owner of a workspace turns it on there. A store sees nothing of it.
 
+## 0.2.1 (2026-12-25)
+
+There is nothing to migrate or to publish again.
+
+- Undo asks for the right to make the change, and not only for the assistant's own permissions: the permission of the tool that made it, and the right to change each record in it. To undo something new, an admin needs the right to delete it. Settings ask for the permission of their own section, so admins without the super admin role can undo those too.
+- Undo never deletes for good. Something new without a trash (a user, a role, a menu, a language of an entry, a flash sale) has no Undo any more: delete it in the admin. A new entry goes to the trash with its text and versions, so restoring it gives all of it back.
+- A change of another admin is not found (404) for those who may not see the log.
+- The Undo button only shows for admins who can use it.
+- Undoing the trash or restore of a product takes the assistant's permission for products, as the change itself does. It asked for the one for content.
+- Undoing the first publish of a product takes it off the site and keeps its product data, so it can be published again with its price and stock. A product that lost them when 0.2.0 or older undid its first publish can be published again with another SKU.
+- Signing an account out everywhere or locking it has no Undo, also when an older version made the change. Unlock an account in the admin.
+- An admin's own email address can't be put back with Undo. They change it on their own screen, with their password.
+
 ## 0.2.0 (2026-12-25)
 
 **Before you update from 0.1:** if your `composer.json` doesn't name the CMS and Commerce, run `composer require sunrice/cms sunrice/commerce` first. This package no longer brings them, and Composer would remove them. For all other stores, chats, log, usage, files, Undo, permissions and settings stay as they are.

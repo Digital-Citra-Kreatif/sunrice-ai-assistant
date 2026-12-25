@@ -181,7 +181,7 @@ final class ToolPolicy
         if (in_array($name, self::ENTRY_TOOLS, true)) {
             $collections = (array) config('commerce.catalog.collections', ['products']);
             $id = $arguments['id'] ?? null;
-            $entry = is_int($id) || (is_string($id) && ctype_digit($id)) ? Entry::query()->with('collection')->find((int) $id) : null;
+            $entry = is_int($id) || (is_string($id) && ctype_digit($id)) ? Entry::withTrashed()->with('collection')->find((int) $id) : null;
             $collection = $entry !== null ? $entry->collection->handle : (is_string($arguments['collection'] ?? null) ? $arguments['collection'] : null);
             if ($collection !== null && in_array($collection, $collections, true)) {
                 return 'products';
