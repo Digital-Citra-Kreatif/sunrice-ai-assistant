@@ -148,7 +148,7 @@ it('labels the cards in Indonesian too', function () {
     $label = app(ConfirmLabel::class);
 
     expect($label->for('cms_publish_entry', ['id' => $product->entry_id], null, 'id', 'publish'))->toBe('Terbitkan: product “Sofa Oslo”')
-        ->and($label->for('cms_trash_entry', ['id' => $product->entry_id, 'restore' => true], null, 'id', 'restore'))->toBe('Pulihkan dari sampah: product “Sofa Oslo”')
+        ->and($label->for('cms_trash_entry', ['id' => $product->entry_id, 'restore' => true], null, 'id', 'restore'))->toBe('Pulihkan dari tempat sampah: product “Sofa Oslo”')
         ->and($label->for('cms_save_entry', ['collection' => 'products', 'title' => 'Kursi Baru', 'publish' => true], null, 'en', 'publish'))->toBe('Publish: product “Kursi Baru”');
 });
 
@@ -199,8 +199,8 @@ it('titles the change card in plain past tense, never with a tool name', functio
         ->and($label->done('cms_unpublish_entry', ['id' => $id], null))->toBe('Unpublished: product “Sofa Oslo”')
         ->and($label->done('cms_save_entry', ['id' => $id], null))->toBe('Updated: product “Sofa Oslo”')
         ->and($label->done('code_backups', ['action' => 'restore', 'id' => '2026-12-01'], 'restore'))->toBe('Restored backup: “2026-12-01”')
-        ->and($label->done('cms_trash_entry', ['id' => $id, 'restore' => true], 'restore', 'id'))->toBe('Dipulihkan dari sampah: product “Sofa Oslo”')
-        ->and($label->done('cms_trash_entry', ['id' => $id], 'trash', 'id'))->toBe('Dipindahkan ke sampah: product “Sofa Oslo”')
+        ->and($label->done('cms_trash_entry', ['id' => $id, 'restore' => true], 'restore', 'id'))->toBe('Dipulihkan dari tempat sampah: product “Sofa Oslo”')
+        ->and($label->done('cms_trash_entry', ['id' => $id], 'trash', 'id'))->toBe('Dipindahkan ke tempat sampah: product “Sofa Oslo”')
         ->and($label->done('cms_publish_entry', ['id' => $id], 'publish', 'id'))->toBe('Diterbitkan: product “Sofa Oslo”');
 });
 

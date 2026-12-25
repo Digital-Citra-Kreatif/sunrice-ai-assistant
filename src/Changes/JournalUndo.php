@@ -108,22 +108,22 @@ final class JournalUndo
             $row = DB::connection($model['connection'])->table((string) $model['table'])->where((string) $model['key_name'], $model['key'])->first();
             $row = $row === null ? null : (array) $row;
             if ($model['op'] === 'deleted' && $row !== null) {
-                throw new UndoFailed('Something it deleted is back already.');
+                throw new UndoFailed(__('Something it deleted is back already.'));
             }
             if ($model['op'] === 'created' && $row !== null) {
                 foreach ((array) $model['after'] as $column => $value) {
                     if (array_key_exists($column, $row) && ! self::same($row[$column], $value)) {
-                        throw new UndoFailed('It was changed again after this (“'.$column.'”). Undo the newer change first, or change it by hand.');
+                        throw new UndoFailed(__('It was changed again after this (“:field”). Undo the newer change first, or change it by hand.', ['field' => $column]));
                     }
                 }
             }
             if ($model['op'] === 'updated') {
                 if ($row === null) {
-                    throw new UndoFailed('What it changed is gone.');
+                    throw new UndoFailed(__('What it changed is gone.'));
                 }
                 foreach ((array) $model['after'] as $column => $value) {
                     if (array_key_exists($column, $row) && ! self::same($row[$column], $value)) {
-                        throw new UndoFailed('It was changed again after this (“'.$column.'”). Undo the newer change first, or change it by hand.');
+                        throw new UndoFailed(__('It was changed again after this (“:field”). Undo the newer change first, or change it by hand.', ['field' => $column]));
                     }
                 }
             }
@@ -131,13 +131,13 @@ final class JournalUndo
         $rows = $journal->settings === [] ? [] : DB::table(SettingsStore::TABLE)->pluck('values', 'key')->all();
         foreach ($journal->settings as $setting) {
             if (! self::same($rows[$setting['key']] ?? null, $setting['after'])) {
-                throw new UndoFailed('The settings were changed again after this. Undo the newer change first.');
+                throw new UndoFailed(__('The settings were changed again after this. Undo the newer change first.'));
             }
         }
         foreach ($journal->files as $file) {
             $now = is_file($file['path']) ? (string) file_get_contents($file['path']) : null;
             if ($now !== $file['after']) {
-                throw new UndoFailed('The file was changed again after this. Undo the newer change first.');
+                throw new UndoFailed(__('The file was changed again after this. Undo the newer change first.'));
             }
         }
     }
@@ -173,7 +173,7 @@ final class JournalUndo
 
             return;
         }
-        $model = $query->first() ?? throw new UndoFailed('What it changed is gone.');
+        $model = $query->first() ?? throw new UndoFailed(__('What it changed is gone.'));
         $model->setRawAttributes([...$model->getAttributes(), ...(array) $entry['before']]);
         $model->save();
     }
@@ -219,7 +219,7 @@ final class JournalUndo
                 ? ['path' => substr($file['key'], 4), 'delete' => true]
                 : ['path' => substr($file['key'], 4), 'content' => $file['before']], asAssistant: false);
             if (! $result->ok) {
-                throw new UndoFailed('Couldn\'t undo: '.$result->error);
+                throw new UndoFailed(__('Couldn\'t undo: :reason', ['reason' => $result->error]));
             }
 
             return;

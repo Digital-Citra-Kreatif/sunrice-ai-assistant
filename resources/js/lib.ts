@@ -64,8 +64,11 @@ export async function request<T>(url: string, init: RequestInit = {}): Promise<T
     return data as T;
 }
 
+/** The language of the panel, for numbers and dates. */
+export const locale = () => document.documentElement.lang || undefined;
+
 export function compact(value: number): string {
-    return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(value);
+    return new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 }
 
 export function when(iso: string | null): string {
@@ -73,10 +76,10 @@ export function when(iso: string | null): string {
     const date = new Date(iso);
     const days = (Date.now() - date.getTime()) / 86_400_000;
     if (days < 1 && date.getDate() === new Date().getDate()) {
-        return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+        return date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
     }
-    if (days < 6) return date.toLocaleDateString(undefined, { weekday: 'short' });
-    return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    if (days < 6) return date.toLocaleDateString(locale(), { weekday: 'short' });
+    return date.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 }
 
 /** A tool's name as a person reads it: "update_product" → "Update product". */

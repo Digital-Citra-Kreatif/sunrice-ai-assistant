@@ -38,23 +38,23 @@ final class Undo
     public function refusal(AssistantChange $change, Authenticatable&Authorizable $user): ?string
     {
         if ($change->reverted_at !== null) {
-            return 'This change was already undone.';
+            return __('This change was already undone.');
         }
         if (! $change->visibleTo($user) || ! $user->can(Permissions::USE) || ! $user->can(Permissions::forArea($change->area))) {
             return __('You don\'t have permission to undo this change.');
         }
         if (($change->after['undoable'] ?? true) === false) {
-            return 'This kind of change can\'t be undone from the chat.';
+            return __('This kind of change can\'t be undone from the chat.');
         }
         if ($change->kind !== 'journal') {
             $newer = AssistantChange::query()->where('subject', $change->subject)->where('kind', $change->kind)->whereKeyNot($change->id)
                 ->where('id', '>', $change->id)->whereNull('reverted_at')->exists();
 
-            return $newer ? 'The assistant changed this again later. Undo the newer change first.' : null;
+            return $newer ? __('The assistant changed this again later. Undo the newer change first.') : null;
         }
         $journal = Journal::fromArray($change->snapshotData() ?? []);
         if ($journal->isEmpty()) {
-            return 'This kind of change can\'t be undone from the chat.';
+            return __('This kind of change can\'t be undone from the chat.');
         }
         if ($this->policy->deletesForGood($journal)) {
             return __('Undo would delete this for good, because it has no trash. Delete it in the admin instead.');
@@ -77,7 +77,7 @@ final class Undo
         if ($refusal !== null) {
             throw new UndoFailed($refusal);
         }
-        $snapshot = $change->snapshotData() ?? throw new UndoFailed('There\'s nothing kept to put back.');
+        $snapshot = $change->snapshotData() ?? throw new UndoFailed(__('There\'s nothing kept to put back.'));
 
         try {
             match ($change->kind) {
@@ -86,12 +86,12 @@ final class Undo
                 'menu' => $this->bridged(app(McpBridge::class)->call(CmsSaveMenu::class, ['handle' => $snapshot['handle'], 'items' => $snapshot['items']], asAssistant: false)),
                 'settings' => $this->bridged(app(McpBridge::class)->call(UpdateStoreSettingsTool::class, ['section' => $snapshot['section'], 'values' => $snapshot['values']], asAssistant: false)),
                 TemplateFiles::TEMPLATE, TemplateFiles::STYLESHEET => $this->file($change, $snapshot),
-                default => throw new UndoFailed('This kind of change can\'t be undone.'),
+                default => throw new UndoFailed(__('This kind of change can\'t be undone.')),
             };
         } catch (ValidationException $e) {
-            throw new UndoFailed('Couldn\'t undo: '.collect($e->errors())->flatten()->implode(' '));
+            throw new UndoFailed(__('Couldn\'t undo: :reason', ['reason' => collect($e->errors())->flatten()->implode(' ')]));
         } catch (ToolRefusal $e) {
-            throw new UndoFailed('Couldn\'t undo: '.$e->getMessage());
+            throw new UndoFailed(__('Couldn\'t undo: :reason', ['reason' => $e->getMessage()]));
         }
 
         $change->forceFill(['reverted_at' => now(), 'reverted_by' => $user->getAuthIdentifier()])->save();
@@ -102,20 +102,20 @@ final class Undo
     private function entry(array $snapshot, Authorizable $user): void
     {
         $translation = EntryTranslation::query()->where('entry_id', $snapshot['entry_id'])->where('locale', $snapshot['locale'])->first()
-            ?? throw new UndoFailed('The entry is gone.');
+            ?? throw new UndoFailed(__('The entry is gone.'));
         $entry = $translation->entry;
         if (! Access::entries($user, 'update', $entry->collection, $entry, $translation->locale)) {
-            throw new UndoFailed('You don\'t have permission to edit this entry.');
+            throw new UndoFailed(__('You don\'t have permission to edit this entry.'));
         }
         $live = $snapshot['live'];
         $isLive = $translation->isPublished();
         $mayPublish = Access::entries($user, 'publish', $entry->collection);
         if (is_array($live) && (! $isLive || $translation->title !== $live['title'] || $translation->slug !== $live['slug'] || ($translation->data ?? []) != $live['data'])) {
-            $mayPublish || throw new UndoFailed('You don\'t have permission to publish this entry.');
+            $mayPublish || throw new UndoFailed(__('You don\'t have permission to publish this entry.'));
             $translation = app(SaveDraft::class)->handle($translation, ['title' => $live['title'], 'slug' => $live['slug'], 'data' => $live['data']]);
             $translation = app(PublishEntry::class)->handle($translation->fresh());
         } elseif ($live === null && $isLive) {
-            $mayPublish || throw new UndoFailed('You don\'t have permission to unpublish this entry.');
+            $mayPublish || throw new UndoFailed(__('You don\'t have permission to unpublish this entry.'));
             $translation = app(UnpublishEntry::class)->handle($translation);
         }
         $draft = $snapshot['draft'];
@@ -147,7 +147,7 @@ final class Undo
     private function bridged(BridgeResult $result): void
     {
         if (! $result->ok) {
-            throw new UndoFailed('Couldn\'t undo: '.$result->error);
+            throw new UndoFailed(__('Couldn\'t undo: :reason', ['reason' => $result->error]));
         }
     }
 }

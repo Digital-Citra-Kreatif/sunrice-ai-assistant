@@ -11,6 +11,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Models\AssistantRequest;
+use Sunrice\AiAssistant\Support\PanelTime;
 
 /** Administration → AI assistant log: every chat request, newest first. */
 final class LogController
@@ -29,8 +30,8 @@ final class LogController
             ->when($filters['status'] ?? null, fn (Builder $q, string $status) => $q->where('status', $status))
             ->when($filters['user'] ?? null, fn (Builder $q, int $user) => $q->where('user_id', $user))
             ->when($filters['model'] ?? null, fn (Builder $q, string $model) => $q->where('model', $model))
-            ->when($filters['from'] ?? null, fn (Builder $q, string $from) => $q->where('created_at', '>=', $from.' 00:00:00'))
-            ->when($filters['to'] ?? null, fn (Builder $q, string $to) => $q->where('created_at', '<=', $to.' 23:59:59'))
+            ->when($filters['from'] ?? null, fn (Builder $q, string $from) => $q->where('created_at', '>=', PanelTime::stored(PanelTime::day($from))))
+            ->when($filters['to'] ?? null, fn (Builder $q, string $to) => $q->where('created_at', '<', PanelTime::stored(PanelTime::day($to)->addDay())))
             ->when($filters['search'] ?? null, function (Builder $q, string $search) {
                 $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
                 $q->where(fn (Builder $w) => $w->where('prompt', 'like', $like)->orWhere('response', 'like', $like)->orWhere('ip_address', 'like', $like)->orWhere('user_name', 'like', $like));

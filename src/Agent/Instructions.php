@@ -6,6 +6,7 @@ namespace Sunrice\AiAssistant\Agent;
 
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Sunrice\AiAssistant\Permissions;
+use Sunrice\AiAssistant\Support\PanelTime;
 use Sunrice\AiAssistant\Tools\AssistantTool;
 use Sunrice\AiAssistant\Tools\McpRegistry;
 use Sunrice\Commerce\Settings\StoreSettings;
@@ -31,7 +32,7 @@ class Instructions
         $areas = collect(Permissions::AREAS)->filter(fn (string $permission) => $user->can($permission))->keys()->all();
         $canChange = $areas === [] ? 'nothing: you may only read and answer' : implode(', ', $areas);
         $language = ($locale ?? app()->getLocale()) === 'id' ? 'Indonesian (Bahasa Indonesia)' : 'English';
-        $today = now()->toDateString();
+        $today = PanelTime::now()->toDateString();
 
         return <<<PROMPT
         You are the store assistant in the admin of "{$store}" (Sunrice Commerce), acting as {$name} with their permissions. Today is {$today}. They may let you change: {$canChange}.

@@ -24,6 +24,6 @@ final class ChangeController
             return response()->json(['message' => $e->getMessage(), 'change' => $undo->card($model->refresh(), $user)], 422);
         }
 
-        return response()->json(['message' => 'Undone.', 'change' => $undo->card($model->refresh(), $user)]);
+        return response()->json(['message' => __('Undone.'), 'change' => $undo->card($model->refresh(), $user)]);
     }
 }

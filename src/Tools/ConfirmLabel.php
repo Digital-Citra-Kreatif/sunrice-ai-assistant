@@ -26,7 +26,7 @@ final class ConfirmLabel
     public function for(string $tool, array $arguments, ?string $error = null, string $language = 'en', ?string $kind = null): string
     {
         $id = $language === 'id';
-        $trash = $id ? 'Pindahkan ke sampah' : 'Move to trash';
+        $trash = $id ? 'Pindahkan ke tempat sampah' : 'Move to trash';
 
         $label = match ($kind) {
             'restore' => $this->restoring($tool, $arguments, $id),
@@ -59,10 +59,10 @@ final class ConfirmLabel
         $action = is_string($arguments['action'] ?? null) ? strtolower($arguments['action']) : '';
         $verb = match (true) {
             $kind === 'restore' && $tool === 'code_backups' => $id ? 'Cadangan dipulihkan' : 'Restored backup',
-            $kind === 'restore' => $id ? 'Dipulihkan dari sampah' : 'Restored from trash',
-            $kind === 'trash' => $id ? 'Dipindahkan ke sampah' : 'Moved to trash',
+            $kind === 'restore' => $id ? 'Dipulihkan dari tempat sampah' : 'Restored from trash',
+            $kind === 'trash' => $id ? 'Dipindahkan ke tempat sampah' : 'Moved to trash',
             $kind === 'publish' => $id ? 'Diterbitkan' : 'Published',
-            preg_match('/unpublish/', strtolower($tool).' '.$action) === 1 => $id ? 'Tidak lagi diterbitkan' : 'Unpublished',
+            preg_match('/unpublish/', strtolower($tool).' '.$action) === 1 => $id ? 'Batal terbit' : 'Unpublished',
             preg_match('/(^|_)(save|update|edit|set|write|rename|reorder)(_|$)/', $tool) === 1 => $id ? 'Diperbarui' : 'Updated',
             default => $id ? 'Diubah' : 'Changed',
         };
@@ -94,7 +94,7 @@ final class ConfirmLabel
             return $this->trashing($id ? 'Pulihkan cadangan' : 'Restore backup', ['', is_string($arguments['id'] ?? null) ? $arguments['id'] : null], '');
         }
 
-        return $this->trashing($id ? 'Pulihkan dari sampah' : 'Restore from trash', $this->what($tool, $arguments), $id ? 'data' : 'item');
+        return $this->trashing($id ? 'Pulihkan dari tempat sampah' : 'Restore from trash', $this->what($tool, $arguments), $id ? 'data' : 'item');
     }
 
     /**

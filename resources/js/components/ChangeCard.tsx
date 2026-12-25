@@ -37,9 +37,9 @@ export function ChangeCard({ change, onChange, compact = false }: { change: Chan
     return (
         <div className={`aia:rounded-lg aia:border aia:bg-card aia:shadow-card aia:overflow-hidden ${change.reverted ? 'aia:border-dashed aia:opacity-80' : 'aia:border-border'}`}
             data-change={change.id}>
-            <div className="aia:flex aia:items-center aia:gap-2 aia:px-3 aia:py-2 aia:border-b aia:border-border aia:bg-muted/40">
+            <div className="aia:flex aia:flex-wrap aia:items-center aia:gap-2 aia:px-3 aia:py-2 aia:border-b aia:border-border aia:bg-muted/40">
                 <Icon className="aia:size-4 aia:shrink-0 aia:text-muted-foreground" aria-hidden />
-                <div className="aia:min-w-0 aia:flex-1">
+                <div className="aia:min-w-0 aia:flex-1 aia:basis-40">
                     <div className="aia:truncate aia:text-sm aia:font-medium">{change.label}</div>
                     <div className="aia:text-xs aia:text-muted-foreground">
                         {change.reverted ? t('Undone :when', { when: when(change.reverted_at) }) : draft ? t('Saved :when as a draft · not on the site yet', { when: when(change.created_at) }) : t('Applied :when · live now', { when: when(change.created_at) })}
