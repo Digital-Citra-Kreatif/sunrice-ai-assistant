@@ -92,6 +92,7 @@ final class AiAssistantPlugin extends BasePlugin
                 Route::get('conversations/{conversation}', [ConversationController::class, 'show'])->name('conversations.show')->where('conversation', '[0-9a-fA-F-]{36}');
                 Route::patch('conversations/{conversation}', [ConversationController::class, 'rename'])->name('conversations.rename')->where('conversation', '[0-9a-fA-F-]{36}');
                 Route::post('changes/{change}/undo', [ChangeController::class, 'undo'])->name('changes.undo')->whereNumber('change');
+                Route::get('confirmations/{confirmation}/code', [ConfirmationController::class, 'code'])->name('confirmations.code')->where('confirmation', '[0-9a-f]{40}');
                 Route::post('confirmations/{confirmation}/approve', [ConfirmationController::class, 'approve'])->name('confirmations.approve')->where('confirmation', '[0-9a-f]{40}');
                 Route::post('confirmations/{confirmation}/cancel', [ConfirmationController::class, 'cancel'])->name('confirmations.cancel')->where('confirmation', '[0-9a-f]{40}');
             });

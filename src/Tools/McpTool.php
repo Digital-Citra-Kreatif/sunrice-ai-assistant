@@ -29,8 +29,6 @@ use Throwable;
  */
 final class McpTool extends AssistantTool
 {
-    private const FAILED_NOTE = 'Their Confirm is used up and nothing runs again by itself. Tell the admin that it failed and what the state is now. If they ask for it again, call this tool again: they get a new card.';
-
     public function __construct(private readonly McpServerTool $tool, private readonly ToolPolicy $policy) {}
 
     public function name(): string
@@ -107,8 +105,10 @@ final class McpTool extends AssistantTool
         $user = app(AssistantContext::class)->user ?? auth()->user();
         $gate = app(ConfirmationGate::class);
         $approved = null;
-        if ($asks === 'restore' || $asks === 'publish') {
-            // Out of the trash, or public, only after the admin's own Confirm on the card for exactly this call.
+        if ($user instanceof Authenticatable && ($approved = $gate->consumeCode($user, $this->name())) !== null) {
+            $arguments = $approved['arguments'];
+        } elseif (in_array($asks, ['restore', 'publish', 'code'], true)) {
+            // Out of the trash, public, or code for visitors, only after the admin's own Confirm on the card for exactly this call.
             unset($arguments['confirm']);
             if (! $user instanceof Authenticatable) {
                 throw new ToolRefusal('This needs the admin\'s Confirm in the chat; nothing was changed.');
@@ -118,7 +118,7 @@ final class McpTool extends AssistantTool
                 $this->repeatConfirmed($gate, $user, $arguments);
                 $title = $this->confirmTitle($arguments);
 
-                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $title, $title), $arguments);
+                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $title, $title, $asks === 'code' ? $this->policy->siteCode($this->name(), $arguments) : null), $arguments);
             }
             // What runs is the call the admin confirmed; a tool's own "ask first" (publishing over editor changes) is answered too.
             $arguments = [...$approved['arguments'], 'confirm' => true];
@@ -220,24 +220,6 @@ final class McpTool extends AssistantTool
             throw new ToolRefusal('Not done: the admin confirmed a different call. Call '.$this->name().' again with exactly these arguments, nothing added or changed: '
                 .json_encode([...$confirmed, 'confirm' => true], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         }
-    }
-
-    /**
-     * @param  array{id: string, tool: string, what: string, title?: string, status: string}  $card
-     * @param  array<string, mixed>  $arguments
-     * @return array<string, mixed>
-     */
-    private function askToConfirm(array $card, array $arguments): array
-    {
-        unset($arguments['confirm']);
-
-        return [
-            'needs_confirmation' => true,
-            // The card is for exactly these arguments: one added after Confirm (even a default) makes it another call.
-            'call_after_confirm' => [...$arguments, 'confirm' => true],
-            'note' => 'Nothing done yet. The admin already sees a Confirm/Cancel card for this call: don\'t ask again or explain; reply with nothing (or one short line, no question) and stop. After their Confirm message, call this tool again with exactly call_after_confirm.',
-            'confirmation' => $card,
-        ];
     }
 
     /** @param  array<string, mixed>  $arguments */

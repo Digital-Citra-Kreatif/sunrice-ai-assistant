@@ -7,6 +7,12 @@
 - An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, the one way to a tool, a chat that reads, changes that a person confirms on a card, credits per person for the owner of a workspace, and `AssistantIsolation::check()` to test an app's tools. One person or owner can't take all places for answers (`customers.at_once_per_person`, `at_once_per_owner`). All of it is off until staff turn it on, put it in a plan, and the owner of a workspace turns it on there. A store sees nothing of it.
 - A customer keeps the question and the words of an answer that broke halfway, and one line says why an answer isn't whole.
 
+## 0.2.3 (2026-12-25)
+
+**After you update:** there is nothing to migrate. Publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
+
+- Before the assistant puts code on the site that runs for visitors, the admin confirms it on a card that shows all of it: a new value of a Code field in the settings (such as Site code), and a template or stylesheet that gets a `<script>`, an `<iframe>`, an inline event handler or an address outside the site. What the current version already has doesn't count. All other changes still go live at once. An approved change is saved as the card showed it.
+
 ## 0.2.2 (2026-12-25)
 
 **After you update:** there is nothing to migrate. Publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.

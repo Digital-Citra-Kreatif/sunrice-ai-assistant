@@ -24,6 +24,12 @@ final class ConfirmationController
         return $this->answer($request, $gate, $confirmation, false);
     }
 
+    /** What the card asks about, whole: the admin reads it before they confirm. */
+    public function code(Request $request, ConfirmationGate $gate, string $confirmation): JsonResponse
+    {
+        return response()->json(['code' => $gate->code($request->user(), $confirmation) ?? abort(404, __('This request has expired. Ask the assistant again.'))]);
+    }
+
     private function answer(Request $request, ConfirmationGate $gate, string $id, bool $approve): JsonResponse
     {
         $card = $gate->answer($request->user(), $id, $approve) ?? abort(404, __('This request has expired. Ask the assistant again.'));
