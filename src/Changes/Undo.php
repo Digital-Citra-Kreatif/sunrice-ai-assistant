@@ -53,6 +53,9 @@ final class Undo
             return $newer ? 'The assistant changed this again later. Undo the newer change first.' : null;
         }
         $journal = Journal::fromArray($change->snapshotData() ?? []);
+        if ($journal->isEmpty()) {
+            return 'This kind of change can\'t be undone from the chat.';
+        }
         if ($this->policy->deletesForGood($journal)) {
             return __('Undo would delete this for good, because it has no trash. Delete it in the admin instead.');
         }

@@ -25,12 +25,14 @@ use Sunrice\Cms\Models\Fieldset;
 use Sunrice\Cms\Models\GlobalValue;
 use Sunrice\Cms\Models\Menu;
 use Sunrice\Cms\Models\MenuItem;
+use Sunrice\Cms\Models\Redirect;
 use Sunrice\Cms\Models\Revision;
 use Sunrice\Cms\Models\Taxonomy;
 use Sunrice\Cms\Models\TaxonomyListing;
 use Sunrice\Cms\Models\Term;
 use Sunrice\Cms\Models\TermTranslation;
 use Sunrice\Cms\Support\Access;
+use Sunrice\Commerce\Catalog\Models\Product;
 use Sunrice\Commerce\Catalog\Models\StockMovement;
 use Sunrice\Commerce\Mcp\Tools\GetStoreSettingsTool;
 use Sunrice\Commerce\Promotions\FlashSales\FlashSaleItem;
@@ -71,7 +73,7 @@ final class UndoPolicy
         }
         $checked = false;
         foreach ($journal->models as $row) {
-            if ($row['op'] === 'created' && $this->staysInTrash($journal, $row)) {
+            if (($row['op'] === 'created' && $this->stays($journal, $row)) || self::movedAlong($journal, $row)) {
                 continue;
             }
             $allowed = $this->mayRestore($row, $toolName, $user);
@@ -104,19 +106,32 @@ final class UndoPolicy
     }
 
     /**
-     * Whether this created row stays with the new record it belongs to, which goes to the trash: restored, it is whole.
+     * Whether this created row stays: with the new record it belongs to, which goes to the trash and is whole when
+     * restored, or with a product that this publish made, which Commerce keeps while its entry is off the site.
      *
      * @param  array<string, mixed>  $row
      */
-    public function staysInTrash(Journal $journal, array $row): bool
+    public function stays(Journal $journal, array $row): bool
     {
-        return self::newTable($journal) !== null && ! $this->isRecord($journal, $row);
+        return (self::newTable($journal) !== null && ! $this->isRecord($journal, $row))
+            || (str_starts_with((string) $row['class'], 'Sunrice\\Commerce\\Catalog\\')
+                && array_any($journal->models, fn (array $m): bool => $m['op'] === 'created' && $m['class'] === Product::class));
     }
 
     /** @param  array<string, mixed>  $row */
     private function isRecord(Journal $journal, array $row): bool
     {
-        return $row['table'] === self::newTable($journal) || $this->resources((string) $row['table']) !== [];
+        return $row['table'] === self::newTable($journal) || ($this->resources((string) $row['table']) !== [] && ! self::movedAlong($journal, $row));
+    }
+
+    /**
+     * Whether this row is a redirect that came or went with an entry's address.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private static function movedAlong(Journal $journal, array $row): bool
+    {
+        return $row['table'] === (new Redirect)->getTable() && in_array((new EntryTranslation)->getTable(), array_column($journal->models, 'table'), true);
     }
 
     /** The table of the record this change made: that of the first row, unless it changed something that was there. */
@@ -161,6 +176,8 @@ final class UndoPolicy
             (new Fieldset)->getTable() => $user->can('cms.fieldsets.update'),
             (new Media)->getTable() => $user->can('sunrice.media.'.$ability),
             (new MediaFolder)->getTable() => $user->can('sunrice.media.update'),
+            // What an account's screen saves beside the user.
+            (new Profile)->getTable() => $this->mayRestoreRecord(['table' => (new ($this->panel->getUserModel()))->getTable(), 'key' => self::value($row, 'user_id', Profile::class)] + $row, 'update', $user),
             default => $this->mayRestoreRecord($row, $ability, $user),
         };
     }
@@ -204,6 +221,10 @@ final class UndoPolicy
                 continue;
             }
             $record = $resource->class::query()->withoutGlobalScope(SoftDeletingScope::class)->whereKey($row['key'])->first();
+            // Their own email address takes their password, on the screen.
+            if ($record instanceof Model && $user instanceof Model && $record->is($user) && array_key_exists('email', (array) $row['before'] + (array) $row['after'])) {
+                return false;
+            }
             if ($record instanceof Model && $resource->allows($user, $ability, $record)) {
                 return true;
             }

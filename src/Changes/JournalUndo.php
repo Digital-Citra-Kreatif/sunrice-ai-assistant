@@ -48,7 +48,7 @@ final class JournalUndo
 
         DB::transaction(function () use ($journal): void {
             foreach (array_reverse($journal->models) as $model) {
-                if ($model['op'] === 'created' && $this->policy->staysInTrash($journal, $model)) {
+                if ($model['op'] === 'created' && $this->policy->stays($journal, $model)) {
                     continue;
                 }
                 $this->restoreModel($model);
