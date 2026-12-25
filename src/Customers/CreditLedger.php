@@ -148,12 +148,13 @@ final class CreditLedger
     /**
      * In a statement of its own, before the transaction that locks them: made
      * inside it, requests at the same time would wait for each other in a circle.
+     * They still can here, when several make the first rows of a month: tried again.
      */
     private function makeRows(int $owner, string $month): void
     {
         $rows = array_map(fn (int $owner): array => ['owner_id' => $owner, 'month' => $month], [$owner, self::APP]);
         if (DB::table(self::USAGE)->where('month', $month)->whereIn('owner_id', [$owner, self::APP])->count() < 2) {
-            DB::table(self::USAGE)->insertOrIgnore($rows);
+            DB::transaction(fn () => DB::table(self::USAGE)->insertOrIgnore($rows), 5);
         }
     }
 
