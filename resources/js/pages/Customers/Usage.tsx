@@ -39,7 +39,7 @@ export default function Usage({ month, months, currency, ceiling, used, held, to
                 <SelectContent>{months.map((option) => <SelectItem key={option} value={option}>{monthName(option)}</SelectItem>)}</SelectContent>
             </Select>
 
-            <div className="aia:grid aia:gap-4 aia:sm:grid-cols-3">
+            <div className="aia:grid aia:gap-4 aia:lg:grid-cols-3">
                 <Figure label={t('Credits used')} value={number(used)}
                     help={[ceiling !== null && t('of :limit for all customers', { limit: number(ceiling) }), held > 0 && t(':count held for answers that are running', { count: number(held) })]} />
                 <Figure label={t('Cost')} value={money(totals.cost)} help={[totals.unpriced > 0 && t(':count steps have no known cost', { count: number(totals.unpriced) })]} />

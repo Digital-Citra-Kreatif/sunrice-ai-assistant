@@ -1,0 +1,13 @@
+function s(){const s=globalThis.Sunrice;if(!s)throw new Error("[sunrice] This script runs outside the Sunrice admin panel (window.Sunrice is missing).");return s}function i(i,t={}){return s().t(i,t)}function t(i=""){return s().adminUrl(i)}!function(i){const t=s();if(3!==t.version)throw new Error(`[sunrice] This plugin was built for admin runtime 3, but the panel runs ${t.version}. Rebuild it with a matching @imajiner/admin-sdk.`);for(const[s,e]of Object.entries(i.pages??{}))t.registerPage(s,e);for(const[s,e]of Object.entries(i.lazyPages??{}))t.registerPageLoader(s,e)}({lazyPages:{"AiAssistant/Chat":()=>(__sunricePreload(["./ui-CuxGDbl5.js","./react-BTxj7L55.js","./mermaid-SBLELC7C-B7GhvrNv.js","./createLucideIcon-CxmBT8UH.js","./ChangeCard-Wea9wSmN.js","./lib-CqT9Uuag.js"]), import("./Chat-B2-Fkxet.js")),"AiAssistant/Logs":()=>(__sunricePreload(["./ui-CuxGDbl5.js","./react-BTxj7L55.js","./createLucideIcon-CxmBT8UH.js","./ChangeCard-Wea9wSmN.js","./lib-CqT9Uuag.js"]), import("./Logs-BzFsUY9V.js")),"AiAssistant/Private":()=>(__sunricePreload(["./ui-CuxGDbl5.js","./createLucideIcon-CxmBT8UH.js"]), import("./Private-uuZU00BC.js")),"AiAssistant/Usage":()=>(__sunricePreload(["./ui-CuxGDbl5.js","./lib-CqT9Uuag.js"]), import("./Usage-Bx9r-nG7.js")),"AiCustomers/Chat":()=>(__sunricePreload(["./ui-CuxGDbl5.js","./react-BTxj7L55.js","./mermaid-SBLELC7C-B7GhvrNv.js","./createLucideIcon-CxmBT8UH.js","./form-CB8-eVvo.js","./lib-CqT9Uuag.js"]), import("./Chat-DRtEtDlV.js")),"AiCustomers/People":()=>(__sunricePreload(["./ui-CuxGDbl5.js","./react-BTxj7L55.js","./lib-CqT9Uuag.js"]), import("./People-C7L9abjs.js")),"AiCustomers/Private":()=>(__sunricePreload(["./ui-CuxGDbl5.js","./createLucideIcon-CxmBT8UH.js"]), import("./Private-uuZU00BC.js")),"AiCustomers/Settings":()=>(__sunricePreload(["./ui-CuxGDbl5.js","./react-BTxj7L55.js","./lib-CqT9Uuag.js","./form-CB8-eVvo.js","./createLucideIcon-CxmBT8UH.js"]), import("./Settings-BXHR2YCc.js")),"AiCustomers/Usage":()=>(__sunricePreload(["./ui-CuxGDbl5.js","./react-BTxj7L55.js","./lib-CqT9Uuag.js"]), import("./Usage-CzgWNMsU.js")),"AiCustomers/Workspaces":()=>(__sunricePreload(["./ui-CuxGDbl5.js","./createLucideIcon-CxmBT8UH.js","./react-BTxj7L55.js","./form-CB8-eVvo.js"]), import("./Workspaces-9-S2zugf.js"))}});export{t as a,i as t};
+
+function __sunricePreload(files) {
+    if (typeof document === 'undefined') return;
+    for (const file of files) {
+        const href = new URL(file, import.meta.url).href;
+        if (document.querySelector('link[rel="modulepreload"][href="' + CSS.escape(href) + '"]')) continue;
+        const link = document.createElement('link');
+        link.rel = 'modulepreload';
+        link.href = href;
+        document.head.appendChild(link);
+    }
+}
