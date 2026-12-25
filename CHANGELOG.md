@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+**After you update:** there is nothing to migrate. Publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
+
+- The whole assistant for staff is in Indonesian when the panel is: the chat, the cards, Undo, the log, the usage page, the menu and the permissions. Dates and numbers follow the language of the panel too.
+- "Today" is the day in the time zone of the panel (`sunrice-admin.timezone`), for the assistant, the daily and monthly token limits, the usage page, the dates in the log and `ai-assistant:reset-usage`. It was the day in the app's time zone.
+- On a phone the log is a list that shows the question, the status and the tokens, and the usage page and the change cards fit the screen. The pages have the same space under their title as the rest of the panel.
+- The README says how to update from 0.1 without losing Commerce, how to remove the package, and that `--force` replaces your `config/ai-assistant.php`.
+
 ## 0.2.3 (2026-12-25)
 
 **After you update:** there is nothing to migrate. Publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.

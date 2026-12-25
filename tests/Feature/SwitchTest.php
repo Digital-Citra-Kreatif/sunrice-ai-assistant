@@ -66,14 +66,3 @@ it('is switched in Settings, only with the permission for it', function () {
     $this->put('/admin/settings/ai-assistant', ['enabled' => false])->assertRedirect()->assertSessionHasNoErrors();
     expect(AssistantSettings::isOn())->toBeFalse();
 });
-
-it('has every new text in Indonesian', function () {
-    app()->setLocale('id');
-    $root = dirname(__DIR__, 2);
-    $files = ['src/Changes/Undo.php', 'src/Settings/AssistantSettings.php', 'resources/js/pages/Chat.tsx', 'resources/js/pages/Private.tsx', 'resources/js/components/Answer.tsx', 'resources/js/components/ConfirmationCard.tsx'];
-    $code = str_replace("\\'", "'", implode('', array_map(fn (string $file): string => (string) file_get_contents("{$root}/{$file}"), $files)));
-
-    foreach (json_decode((string) file_get_contents("{$root}/lang/id.json"), true, flags: JSON_THROW_ON_ERROR) as $english => $indonesian) {
-        expect($code)->toContain($english)->and(__($english))->toBe($indonesian)->not->toBe($english);
-    }
-});

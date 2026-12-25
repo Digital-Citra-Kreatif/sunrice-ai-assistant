@@ -90,7 +90,7 @@ export default function Chat(props: Props) {
     ];
 
     return (
-        <div>
+        <div className="aia:flex aia:flex-col aia:gap-6">
             <PageHeader title={t('AI assistant')} description={t('Ask about sales, stock and orders, or have it edit products, pages, menus and the theme. Every change shows here with an Undo button.')}
                 menu={menu.length ? menu : undefined} />
             <div className="aia-chat aia:flex aia:gap-4">

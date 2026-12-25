@@ -297,7 +297,7 @@ The same chat as staff have: same components, look, dark mode. What changes:
 - Above the messages: `Acme · 2 sites`. A tap shows the list. "New chat" asks for the workspace, and "All" or chosen things. With one workspace it isn't asked.
 - On a phone: the list of chats is a drawer, the field stays above the keyboard, cards are as wide as the screen with two large buttons.
 - Routes come from the panel. Two places have fixed names of the default panel today (`ConversationController.php:58`, `src/Attachments/Attachment.php:77`).
-- All text goes through translation. This package has no language file yet; it gets `lang/id.json`.
+- All text goes through translation. The Indonesian texts are in `lang/id.json`.
 
 | English | Indonesian |
 |---|---|

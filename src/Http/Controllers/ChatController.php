@@ -128,7 +128,7 @@ final class ChatController
         $steps = $chain->chain($choice);
         if ($steps === []) {
             $reply = $language === 'id'
-                ? 'Belum ada penyedia AI yang disiapkan. Pemilik toko perlu mengisi OPENROUTER_API_KEY (atau penyedia lain) di .env.'
+                ? 'Layanan AI belum disiapkan. Pemilik toko perlu mengisi OPENROUTER_API_KEY (atau kunci penyedia lain) di .env.'
                 : 'No AI provider is set up yet. The store owner needs to set OPENROUTER_API_KEY (or another provider\'s key) in .env.';
             $log->update(['status' => AssistantRequest::BLOCKED, 'error' => 'No provider with a key', 'response' => $reply]);
 
