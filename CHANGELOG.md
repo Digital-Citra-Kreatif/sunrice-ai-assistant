@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-25)
+
+There is nothing to migrate. Publish the assets again after the update: `php artisan vendor:publish --tag=ai-assistant-assets --force`.
 
 - Undo asks for the right to make the change, and not only for the assistant's own permissions: the permission of the tool that made it, and the right to change each record in it. To undo something new, an admin needs the right to delete it. Settings ask for the permission of their own section, so admins without the super admin role can undo those too.
 - Undo never deletes for good. Something new without a trash (a user, a role, a menu, a language of an entry, a flash sale) has no Undo any more: delete it in the admin. A new entry goes to the trash with its text and versions, so restoring it gives all of it back.
