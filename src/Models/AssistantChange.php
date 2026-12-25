@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Sunrice\AiAssistant\Models;
 
+use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Sunrice\AiAssistant\Permissions;
 
 /**
  * A change the assistant made, with what undo puts back.
@@ -42,6 +45,12 @@ class AssistantChange extends Model
     public function request(): BelongsTo
     {
         return $this->belongsTo(AssistantRequest::class, 'request_id');
+    }
+
+    /** Their own change, or anyone's for those who may see the log. */
+    public function visibleTo(Authenticatable&Authorizable $user): bool
+    {
+        return ($this->user_id !== null && (string) $this->user_id === (string) $user->getAuthIdentifier()) || $user->can(Permissions::LOGS);
     }
 
     /** @return array<string, mixed> What the chat's change card shows. */
