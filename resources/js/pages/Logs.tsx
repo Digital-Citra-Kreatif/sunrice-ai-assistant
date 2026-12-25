@@ -26,6 +26,7 @@ type Props = {
 const STATUS: Record<string, { label: string; variant: string }> = {
     ok: { label: 'Answered', variant: 'secondary' },
     error: { label: 'Error', variant: 'destructive' },
+    stopped: { label: 'Stopped', variant: 'outline' },
     refused: { label: 'Refused', variant: 'outline' },
     blocked: { label: 'Blocked', variant: 'outline' },
     pending: { label: 'Pending', variant: 'outline' },

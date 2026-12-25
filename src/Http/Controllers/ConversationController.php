@@ -7,10 +7,12 @@ namespace Sunrice\AiAssistant\Http\Controllers;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Vercel\Vercel;
@@ -153,15 +155,48 @@ final class ConversationController
         $messages = ConversationMessage::query()->where('conversation_id', $conversation->id)->orderBy('created_at')->orderBy('id')->get();
         $ui = $this->withFileSizes(Redactor::data(Vercel::toUiMessages($messages)), $user);
         $undo = app(Undo::class);
-        $changes = AssistantChange::query()->where('conversation_id', $conversation->id)->orderBy('id')->get();
+        $held = $this->cardIds($ui, 'change');
+        $changes = AssistantChange::query()->where('conversation_id', $conversation->id)
+            ->orWhere(fn (Builder $of) => $of->whereNull('conversation_id')->whereKey($held)->where('user_id', $user->getAuthIdentifier()))->orderBy('id')->get();
+        $cards = $changes->mapWithKeys(fn (AssistantChange $c) => [$c->id => $undo->card($c, $user)])->all();
+        $ui = $this->withLoose($ui, $messages, $changes->except($held), $cards);
 
         return [
             'id' => (string) $conversation->id,
             'title' => (string) $conversation->getAttribute('title'),
             'messages' => $ui,
-            'changes' => $changes->mapWithKeys(fn (AssistantChange $c) => [$c->id => $undo->card($c, $user)])->all(),
+            'changes' => $cards,
             'confirmations' => $this->confirmations($ui, $user),
         ];
+    }
+
+    /**
+     * Past messages with how their answer ended, and with the changes that
+     * no message holds (the answer broke off before it was kept), each
+     * after what was said before it.
+     *
+     * @param  Collection<int, ConversationMessage>  $messages
+     * @param  Collection<int, AssistantChange>  $loose
+     * @param  array<int, array<string, mixed>>  $cards
+     */
+    private function withLoose(mixed $ui, Collection $messages, Collection $loose, array $cards): mixed
+    {
+        if (! is_array($ui)) {
+            return $ui;
+        }
+        $drawn = fn (AssistantChange $change): array => ['id' => "change-{$change->id}", 'role' => 'assistant', 'parts' => [
+            ['type' => "tool-{$change->tool}", 'toolCallId' => "change-{$change->id}", 'state' => 'output-available', 'input' => [], 'output' => ['change' => $cards[$change->id]]],
+        ]];
+        $all = [];
+        foreach ($messages->values() as $index => $message) {
+            while ($loose->isNotEmpty() && $loose->first()->created_at < $message->getAttribute('created_at')) {
+                $all[] = $drawn($loose->shift());
+            }
+            $ended = $message->getAttribute('meta')['ended'] ?? ($message->status === MessageStatus::Failed ? 'error' : null);
+            $all[] = $ui[$index] + ($ended === null ? [] : ['metadata' => ['ended' => $ended]]);
+        }
+
+        return [...$all, ...$loose->toBase()->map($drawn)->values()];
     }
 
     /**
@@ -172,25 +207,32 @@ final class ConversationController
      */
     private function confirmations(mixed $ui, Authenticatable $user): array
     {
-        $ids = [];
-        $this->collectConfirmationIds($ui, $ids);
         $gate = app(ConfirmationGate::class);
         $statuses = [];
-        foreach (array_unique($ids) as $id) {
+        foreach ($this->cardIds($ui, 'confirmation') as $id) {
             $statuses[$id] = $gate->find($user, $id)['status'] ?? 'expired';
         }
 
         return $statuses;
     }
 
-    /** @param  list<string>  $ids */
-    private function collectConfirmationIds(mixed $node, array &$ids): void
+    /** @return ($card is 'change' ? list<int> : list<string>) the ids of the cards of this kind that the tools in the chat gave */
+    private function cardIds(mixed $ui, string $card): array
+    {
+        $ids = [];
+        $this->collectCardIds($ui, $card, $ids);
+
+        return array_values(array_unique($ids));
+    }
+
+    /** @param  array<int, int|string>  $ids */
+    private function collectCardIds(mixed $node, string $card, array &$ids): void
     {
         if (is_string($node)) {
-            if (str_contains($node, '"confirmation"')) {
+            if (str_contains($node, "\"{$card}\"")) {
                 $decoded = json_decode($node, true);
                 if (is_array($decoded)) {
-                    $this->collectConfirmationIds($decoded, $ids);
+                    $this->collectCardIds($decoded, $card, $ids);
                 }
             }
 
@@ -199,12 +241,12 @@ final class ConversationController
         if (! is_array($node)) {
             return;
         }
-        $id = $node['confirmation']['id'] ?? null;
-        if (is_string($id) && preg_match('/^[0-9a-f]{40}$/', $id) === 1) {
+        $id = is_array($node[$card] ?? null) ? $node[$card]['id'] ?? null : null;
+        if ($card === 'change' ? is_int($id) : is_string($id) && preg_match('/^[0-9a-f]{40}$/', $id) === 1) {
             $ids[] = $id;
         }
         foreach ($node as $value) {
-            $this->collectConfirmationIds($value, $ids);
+            $this->collectCardIds($value, $card, $ids);
         }
     }
 }

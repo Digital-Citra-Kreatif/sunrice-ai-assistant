@@ -15,7 +15,9 @@ import {
     type Area, type Change, type Confirmation, type ConversationSummary, type Tier, type Usage, compact, parseOutput, request, when, xsrfToken,
 } from '../lib';
 
-type Metadata = { conversationId?: string | null; requestId?: number; refused?: string; blocked?: boolean };
+type Metadata = { conversationId?: string | null; requestId?: number; refused?: string; blocked?: boolean; ended?: Ended | null };
+/** Why an answer isn't whole. */
+type Ended = 'stopped' | 'error' | 'length';
 type Message = UIMessage<Metadata>;
 
 type Props = {
@@ -166,16 +168,17 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
         }),
     }), [urls.chat]);
 
-    const { messages, sendMessage, status, stop, error } = useChat<Message>({
+    const { messages, setMessages, sendMessage, status, stop, error } = useChat<Message>({
         id: conversation?.id ?? undefined,
         messages: conversation?.messages ?? [],
         transport,
-        onFinish: ({ message }) => {
+        onFinish: ({ message, isAbort }) => {
             const id = message.metadata?.conversationId;
             if (id && !idRef.current) {
                 idRef.current = id;
                 window.history.replaceState(window.history.state, '', `${urls.base}/c/${id}`);
             }
+            if (isAbort) setMessages((all) => all.map((m) => (m.id === message.id && m.role === 'assistant' ? { ...m, metadata: { ...m.metadata, ended: 'stopped' } } : m)));
             onSaved();
         },
         onError: (e) => {
@@ -185,6 +188,7 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
     });
 
     const busy = status === 'submitted' || status === 'streaming';
+    const last = messages[messages.length - 1];
 
     useEffect(() => {
         bottom.current?.scrollIntoView({ block: 'end', behavior: status === 'streaming' ? 'auto' : 'smooth' });
@@ -271,8 +275,9 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
                     {messages.length === 0 && <Welcome areas={areas} onPick={(text) => { setInput(text); textarea.current?.focus(); }} />}
                     {messages.map((message) => (
                         <MessageView key={message.id} message={message} changes={changes} onChange={updateChange} confirmations={confirmations} onAnswer={answered}
-                            showToolCalls={showToolCalls} streaming={busy && message === messages[messages.length - 1]} />
+                            showToolCalls={showToolCalls} streaming={busy && message === last} failed={status === 'error' && message === last} />
                     ))}
+                    {last?.role === 'user' && !busy && status !== 'error' && <AnswerEnd />}
                     {status === 'submitted' && (
                         <div className="aia:flex aia:items-center aia:gap-2 aia:text-sm aia:text-muted-foreground">
                             <Avatar /> <span className="aia:animate-pulse">{t('Thinking…')}</span>
@@ -439,9 +444,9 @@ function Avatar() {
     );
 }
 
-function MessageView({ message, changes, onChange, confirmations, onAnswer, showToolCalls, streaming }: {
+function MessageView({ message, changes, onChange, confirmations, onAnswer, showToolCalls, streaming, failed }: {
     message: Message; changes: Record<number, Change>; onChange: (c: Change) => void;
-    confirmations: Record<string, string>; onAnswer: (card: Confirmation, approved: boolean) => void; showToolCalls: boolean; streaming: boolean;
+    confirmations: Record<string, string>; onAnswer: (card: Confirmation, approved: boolean) => void; showToolCalls: boolean; streaming: boolean; failed: boolean;
 }) {
     if (message.role === 'user') {
         const text = message.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n');
@@ -490,16 +495,28 @@ function MessageView({ message, changes, onChange, confirmations, onAnswer, show
         return null;
     }).filter(Boolean);
 
-    if (rendered.length === 0 && !streaming) return null;
+    // A failure that happens now has its own message below.
+    const end = !streaming && !failed && <AnswerEnd empty={rendered.length === 0} ended={message.metadata?.ended} />;
+    if (rendered.length === 0 && !streaming) return end || null;
 
     return (
         <div className="aia-message-in aia:flex aia:gap-3">
             <Avatar />
             <div className="aia:min-w-0 aia:flex-1 aia:space-y-3 aia:pt-0.5">
                 {rendered.length > 0 ? rendered : <span className="aia:text-sm aia:text-muted-foreground aia:animate-pulse">{t('Thinking…')}</span>}
+                {end}
             </div>
         </div>
     );
+}
+
+/** One line under an answer that isn't whole, or in its place when nothing came. */
+function AnswerEnd({ empty = true, ended }: { empty?: boolean; ended?: Ended | null }) {
+    const text = ended === 'stopped' ? t('This answer was stopped.')
+        : empty ? t('No answer came. Try again, or ask it in smaller parts.')
+            : ended === 'length' ? t('This answer was cut off because it got too long. Ask for the rest.')
+                : ended === 'error' ? t('Something went wrong, so this answer isn\'t complete.') : null;
+    return text && <p className="aia:text-xs aia:text-muted-foreground">{text}</p>;
 }
 
 const SUGGESTIONS: { text: string; area?: Area }[] = [

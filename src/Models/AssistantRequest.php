@@ -38,6 +38,8 @@ class AssistantRequest extends Model
 
     public const ERROR = 'error';
 
+    public const STOPPED = 'stopped';   // by the admin, or their page was closed
+
     public const REFUSED = 'refused';   // off-topic or a question about the code, server or secrets
 
     public const BLOCKED = 'blocked';   // switched off, or over a limit
