@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Laravel\Ai\Models\Conversation as LaravelConversation;
+use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Mcp\Request;
 use LogicException;
 use Sunrice\Admin\Activity\ActivityLog;
@@ -43,6 +45,12 @@ use Throwable;
 final class ScopedCall
 {
     private const PLATFORM = ['Sunrice\\Saas\\', 'Sunrice\\Account\\', 'Sunrice\\Admin\\', 'Sunrice\\AiAssistant\\', 'Laravel\\Ai\\', 'Spatie\\Permission\\', 'Illuminate\\Notifications\\'];
+
+    /** What the tables of our packages begin with. */
+    private const PREFIXES = ['saas_', 'sunrice_', 'ai_customer_', 'ai_assistant_'];
+
+    /** Those of sunrice/account, as an app can well have an "account_entries" of its own, and those of Laravel that no config names. */
+    private const TABLES = ['account_profiles', 'account_social_accounts', 'account_login_codes', 'notifications', 'personal_access_tokens'];
 
     public function __construct(private readonly EightQuestions $questions) {}
 
@@ -93,6 +101,8 @@ final class ScopedCall
             $connection = (new ($resource::model()))->getConnection();
             $connection->beginTransaction();
             $level = $connection->transactionLevel();
+            $mark = 'describe_'.Str::lower(Str::random(16));
+            $connection->getPdo()->exec($connection->getQueryGrammar()->compileSavepoint($mark));
             try {
                 $change = $instance->describe(new Request($arguments));
             } catch (ModelNotFoundException) {
@@ -104,13 +114,13 @@ final class ScopedCall
             } catch (ActionFailed $e) {
                 return BridgeResult::failed($e->getMessage());
             } finally {
-                self::undo($connection, $level, $instance);
+                self::undo($connection, $level, $mark, $instance);
             }
             $record = $change->record;
             if ($record !== null && (! $record instanceof ($resource::model()) || ! $record->exists)) {
                 throw new LogicException("The tool {$instance->name()} describes a change of something that isn't of its resource.");
             }
-            if ($record !== null && ! self::isWithCards($record)) {
+            if (! self::isWithCards($record ?? new ($resource::model()))) {
                 throw new LogicException("The tool {$instance->name()} describes a change on another database connection than the cards.");
             }
             $user = Auth::user();
@@ -128,19 +138,39 @@ final class ScopedCall
     }
 
     /**
-     * Undoes what a tool wrote while it described. One that ended the
-     * transaction has saved it, so its description counts for nothing.
+     * Undoes what a tool wrote while it described. The mark is a savepoint
+     * with a name that nobody knows. It is gone when the tool ended the
+     * transaction, also when it began another one since. Then what it wrote
+     * is saved, and its description counts for nothing.
      */
-    private static function undo(Connection $connection, int $level, CustomerTool $tool): void
+    private static function undo(Connection $connection, int $level, string $mark, CustomerTool $tool): void
     {
-        $isOpen = $connection->getPdo()->inTransaction();
-        $isIntact = $isOpen && $connection->transactionLevel() === $level;
-        $isOpen || $connection->setPdo($connection->getPdo()); // Ended behind Laravel's back, which counts from here again.
+        $isThere = self::rollBackTo($connection, $mark);
+        $isIntact = $isThere && $connection->transactionLevel() === $level;
+        if (! $isThere && ($level === 1 || ! self::rollBackTo($connection, "trans{$level}"))) {
+            // Nothing is left of the ones around it either. Whatever is open now is the tool's.
+            try {
+                $pdo = $connection->getPdo();
+                $pdo->inTransaction() && $pdo->rollBack();
+                $connection->setPdo($pdo); // Laravel counts from here again.
+            } catch (Throwable) {
+                $connection->disconnect();
+            }
+        }
         while ($connection->transactionLevel() < $level) { // For whoever began the ones around it, to end them.
             $connection->beginTransaction();
         }
         $connection->rollBack($level - 1);
         $isIntact || throw new LogicException("The tool {$tool->name()} ended the transaction in which it describes its change, so what it wrote can't be undone. Leave out commit() and changes of tables.");
+    }
+
+    private static function rollBackTo(Connection $connection, string $savepoint): bool
+    {
+        try {
+            return $connection->getPdo()->exec($connection->getQueryGrammar()->compileSavepointRollBack($savepoint)) !== false;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /** Whether the assistant gets it. */
@@ -166,15 +196,27 @@ final class ScopedCall
 
     /**
      * Whoever can sign in, and what the packages below an app keep of people,
-     * money, chats and the log, also when the app extends their model. What
-     * an app or another package has for its customers isn't.
+     * money, chats and the log, also when the app extends their model or has
+     * one of its own on their table. What an app or another package has for
+     * its customers isn't.
      */
     private static function isOfThePlatform(Model $model): bool
     {
-        $user = new (app(Panel::class)->getUserModel());
+        if ($model instanceof Authenticatable || array_any([$model::class, ...class_parents($model)], fn (string $class): bool => Str::startsWith($class, self::PLATFORM))) {
+            return true;
+        }
+        $table = self::tableOf($model); // Once: getTable() is code of the app.
 
-        return $model instanceof Authenticatable || $model->getTable() === $user->getTable()
-            || array_any([$model::class, ...class_parents($model)], fn (string $class): bool => Str::startsWith($class, self::PLATFORM));
+        return Str::startsWith($table, self::PREFIXES) || in_array($table, [
+            self::tableOf(new (app(Panel::class)->getUserModel())), self::tableOf(new LaravelConversation), self::tableOf(new ConversationMessage), ...self::TABLES,
+            ...array_values((array) config('permission.table_names')), config('session.table'), ...array_column((array) config('auth.passwords'), 'table'),
+        ], true);
+    }
+
+    /** Its bare name, however it is written: without a schema, an alias, quotes or capitals. */
+    private static function tableOf(Model $model): string
+    {
+        return trim(Str::afterLast(Str::before(Str::lower(trim($model->getTable())).' ', ' '), '.'), '"`[]');
     }
 
     /** Only what is on the connection of the cards is saved together with them. */

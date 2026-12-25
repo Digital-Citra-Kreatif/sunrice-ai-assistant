@@ -10,11 +10,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation as LaravelConversation;
 use Laravel\Ai\Models\ConversationMessage;
+use Sunrice\AiAssistant\Customers\AiCustomers;
 use Sunrice\AiAssistant\Customers\Changes\Card;
 use Sunrice\AiAssistant\Customers\Conversation;
 use Sunrice\AiAssistant\Customers\CustomerSettings;
 use Sunrice\AiAssistant\Customers\EightQuestions;
 use Sunrice\AiAssistant\Guard\Redactor;
+use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Workspaces\Workspace;
 
 /** The chats of a customer: only their own, and only while they still reach all that a chat is about. */
@@ -26,7 +28,7 @@ final readonly class Chats
 
     public function __construct(private EightQuestions $questions) {}
 
-    /** Whether the menu has it: for who could use it, can turn it on, or has something to read. */
+    /** Whether the menu has it: for who can use it, can turn it on, or has something to read. */
     public function concern(Authenticatable $user): bool
     {
         $mine = Workspace::query()->accessibleTo($user);
@@ -34,8 +36,10 @@ final readonly class Chats
             return true;
         }
 
-        return CustomerSettings::isOn() && $mine->where(fn (Builder $either) => $either->where('owner_id', $user->getAuthIdentifier())
-            ->orWhereIn('id', DB::table('ai_customer_workspaces')->select('workspace_id')->where('others', true)->whereColumn('enabled_by', 'saas_workspaces.owner_id')))->exists();
+        // The plan is the owner's, so each of them is asked once.
+        return CustomerSettings::isOn() && $mine->whereNull('inactive_reason')->where(fn (Builder $either) => $either->where('owner_id', $user->getAuthIdentifier())
+            ->orWhereIn('id', DB::table('ai_customer_workspaces')->select('workspace_id')->where('others', true)->whereColumn('enabled_by', 'saas_workspaces.owner_id')))
+            ->with('owner')->get()->unique('owner_id')->contains(fn (Workspace $workspace): bool => Saas::for($workspace->owner)->allows(AiCustomers::FEATURE));
     }
 
     /** To read. Null for anyone else's, as for one that never was. */

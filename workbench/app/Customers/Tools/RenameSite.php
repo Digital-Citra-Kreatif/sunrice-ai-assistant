@@ -59,9 +59,9 @@ final class RenameSite extends CustomerTool implements DescribesChange
     {
         $site = $this->find($request->get('id'));
         $site->update($this->values($request));
-        self::$then === null || (self::$then)($site);
+        $more = self::$then === null ? null : (self::$then)($site);
 
-        return $this->json(['name' => $site->name]);
+        return $this->json(['name' => $site->name, ...is_array($more) ? $more : []]);
     }
 
     /** @return array{name: string} */

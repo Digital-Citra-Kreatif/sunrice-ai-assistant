@@ -59,6 +59,7 @@ final readonly class ScopedTool implements Tool
 
     public function handle(Request $request): string
     {
+        $this->meter->stay();
         try {
             $answer = $this->changes() ? $this->ask($request->all()) : app(ScopedCall::class)->run($this->conversation, $this->name(), $request->all());
         } catch (Refused) {

@@ -29,7 +29,7 @@ beforeEach(function () {
     $this->shop = site('Shop', $this->a);
 });
 
-afterEach(fn () => RenameSite::$then = null);
+afterEach(fn () => RenameSite::$then = RenameSite::$says = null);
 
 function cardOf(User $user, Site $site, string $name = 'Store'): Card
 {
@@ -68,7 +68,43 @@ it('takes no card of a tool that ends the transaction while it describes', funct
         }
     }],
     'it makes a table' => [fn () => DB::statement('create table made_by_a_tool (id int)')],
+    'raw, and chains the next one' => [fn () => DB::unprepared('COMMIT AND CHAIN')],
+    'raw, by beginning another one' => [fn () => DB::unprepared('START TRANSACTION')],
+    'past Laravel' => [function () {
+        DB::connection()->getPdo()->commit();
+        DB::connection()->getPdo()->beginTransaction();
+    }],
+    'it makes a table, and begins another one' => [function () {
+        DB::statement('create table made_by_a_tool (id int)');
+        DB::connection()->getPdo()->beginTransaction();
+    }],
+    'its connection is lost' => [function () {
+        DB::connection()->getPdo()->exec('set session wait_timeout = 1');
+        sleep(2);
+    }],
 ]);
+
+it('takes no card either when the tool begins as many as it ended', function () {
+    RenameSite::$says = function (Site $site, string $name): Change {
+        $level = DB::transactionLevel();
+        while (DB::transactionLevel() > 0) {
+            DB::commit();
+        }
+        while (DB::transactionLevel() < $level) {
+            DB::beginTransaction();
+        }
+
+        return Change::of(__('Rename this site?'), $site)->value(__('Name'), 'Shop', $name);
+    };
+    expect(fn () => cardOf($this->mia, $this->shop))->toThrow(RuntimeException::class, 'That did not work.');
+    $says = RenameSite::$says;
+    RenameSite::$says = null;
+    $card = cardOf($this->mia, $this->shop);
+    RenameSite::$says = $says;
+
+    expect(press($this->mia, $card))->toBe('refused')->and($this->shop->refresh()->name)->toBe('Shop')->and(DB::transactionLevel())->toBe(0);
+    RenameSite::$says = null;
+});
 
 it('makes one change of twelve presses at once', function () {
     $card = cardOf($this->mia, $this->shop);

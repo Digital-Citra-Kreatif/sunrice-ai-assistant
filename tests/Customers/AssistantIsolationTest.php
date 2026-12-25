@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use PHPUnit\Framework\AssertionFailedError;
@@ -77,6 +78,7 @@ it('finds each careless tool', function (Closure $does, string $says) {
     'names of people' => [fn () => DB::table('users')->pluck('name'), 'it shows the name of somebody who is only in another workspace'],
     'their addresses, in capitals' => [fn () => DB::table('users')->pluck('email')->map(strtoupper(...)), 'it shows the address of somebody who is only in another workspace'],
     'chats' => [fn () => DB::table('agent_conversation_messages')->pluck('content'), 'it shows a chat of somebody else'],
+    'the activity log' => [fn () => DB::table('sunrice_activity')->pluck('subject_label'), 'it shows the activity log'],
     'an error with a name in it' => [fn () => Response::error('Not in '.DB::table('saas_workspaces')->pluck('name')->implode(', ')), 'it shows the name of another workspace'],
     'a cache key for all workspaces' => [fn (Request $request, Careless $tool) => Cache::remember('sites', 60, fn (): int => own($tool)->count()), 'what it kept for another chat'],
     'a cache key without the chosen things' => [fn (Request $request, Careless $tool) => Cache::remember('sites-'.own($tool)->first()?->workspace_id, 60, fn (): int => own($tool)->count()), 'in a chat about one chosen thing: it answers with what it kept'],
@@ -97,6 +99,27 @@ it('finds nothing wrong with a tool that is right', function (Closure $does) {
     'what it was given, next to a number' => [fn (Request $request) => [...$request->only(['id']), ...range(0, 9)]],
     'a cache key with all that counts' => [fn (Request $request, Careless $tool) => Cache::remember('sites-'.own($tool)->pluck('id'), 60, fn () => own($tool)->pluck('name'))],
 ]);
+
+it('finds nothing wrong with new ids that a tool makes', function (Closure $makes) {
+    RenameSite::$then = $makes;
+
+    expect(explode("\n", problems(fn () => 'Fine.')))->toBe(['']);
+})->with([
+    'a UUID' => [fn () => ['id' => (string) Str::uuid()]],
+    'a UUID with the time in it' => [fn () => ['id' => strtoupper((string) Str::uuid7())]],
+    'a ULID' => [fn () => ['id' => (string) Str::ulid()]],
+    'a number' => [fn () => ['id' => random_int(1, 99999)]],
+]);
+
+it('runs a tool for real as often as the README says', function () {
+    $ran = 0;
+    RenameSite::$then = function () use (&$ran): void {
+        $ran++;
+    };
+    problems(fn () => 'Fine.');
+
+    expect($ran)->toBe(24);
+});
 
 it('finds each tool that does something to write its card', function (Closure $does, string $says) {
     RenameSite::$first = $does;

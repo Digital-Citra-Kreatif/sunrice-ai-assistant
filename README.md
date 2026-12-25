@@ -256,23 +256,158 @@ php artisan vendor:publish --tag=ai-assistant-config
 php artisan vendor:publish --tag=ai-assistant-assets --force   # after each update too
 ```
 
-**2. The two panels.** Add it to the ones that SaaS has you make:
+**2. Tools.** Without them it can only talk. Each is a `CustomerTool`, as in the README of SaaS, and [What a tool has to do](#what-a-tool-has-to-do) says what matters. These two are for the sites that SaaS has you make. One reads:
 
 ```php
-use Sunrice\AiAssistant\Customers\AiCustomers;
-use Sunrice\AiAssistant\Customers\CustomerAssistantPlugin;
+<?php
+// app/Ai/ListSites.php
 
-// The panel of staff, app/Providers/AdminPanelProvider.php
-return AiCustomers::staff(Saas::staff($panel)->path('admin'));
+namespace App\Ai;
 
-// The panel of customers, in configure() of your CustomerPanelProvider
-$panel->aiAccess()->tools(ListSites::class, RenameSite::class)
-    ->plugin(CustomerAssistantPlugin::make()->about('their websites and domains')->except('list_invoices'));
+use App\Customer\SiteResource;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Sunrice\Saas\CustomerTool;
+use Sunrice\Saas\Workspaces\EntityAbility;
+
+#[IsReadOnly]
+#[Description('List the sites.')]
+final class ListSites extends CustomerTool
+{
+    protected string $name = 'list_sites';
+
+    public static function resource(): string
+    {
+        return SiteResource::class;
+    }
+
+    public static function ability(): EntityAbility
+    {
+        return EntityAbility::View;
+    }
+
+    protected function run(Request $request): Response
+    {
+        return $this->json(['sites' => $this->records()->map->only('id', 'name')->all()]);
+    }
+}
 ```
 
-`about()` tells the model what your app is for. `except()` names tools of the panel that the assistant doesn't get. A panel with tools needs `aiAccess()`. That also lets customers connect AI programs of their own, which keep the tools that you leave out here.
+The other one changes something, so it also says what it would change. This replaces the `RenameSite` of SaaS, if you made that:
 
-**3. Tools, and their test.** Without tools it can only talk. See [What a tool has to do](#what-a-tool-has-to-do) and [Test your tools](#test-your-tools).
+```php
+<?php
+// app/Ai/RenameSite.php
+
+namespace App\Ai;
+
+use App\Customer\SiteResource;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
+use Laravel\Mcp\Server\Attributes\Description;
+use Sunrice\AiAssistant\Customers\Changes\Change;
+use Sunrice\AiAssistant\Customers\Changes\DescribesChange;
+use Sunrice\Saas\CustomerTool;
+use Sunrice\Saas\Workspaces\EntityAbility;
+
+#[Description('Rename a site.')]
+final class RenameSite extends CustomerTool implements DescribesChange
+{
+    private const RULES = ['name' => ['required', 'string', 'max:255']];
+
+    protected string $name = 'rename_site';
+
+    public static function resource(): string
+    {
+        return SiteResource::class;
+    }
+
+    public static function ability(): EntityAbility
+    {
+        return EntityAbility::Update;
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return ['id' => $schema->integer()->required(), 'name' => $schema->string()->required()];
+    }
+
+    public function describe(Request $request): Change
+    {
+        $site = $this->find($request->get('id'));
+
+        return Change::of(__('Rename this site?'), $site)->value(__('Name'), $site->name, $request->validate(self::RULES)['name']);
+    }
+
+    protected function run(Request $request): Response
+    {
+        $site = $this->find($request->get('id'));
+        $site->update($request->validate(self::RULES));
+
+        return $this->json(['name' => $site->name]);
+    }
+}
+```
+
+**3. The two panels.** Add the assistant to the ones that SaaS has you make. That of staff:
+
+```php
+<?php
+// app/Providers/AdminPanelProvider.php
+
+namespace App\Providers;
+
+use Sunrice\Account\AccountPlugin;
+use Sunrice\Account\Admin\AccountUserResource;
+use Sunrice\Admin\Panel;
+use Sunrice\Admin\PanelProvider;
+use Sunrice\AiAssistant\Customers\AiCustomers;
+use Sunrice\Saas\Facades\Saas;
+
+final class AdminPanelProvider extends PanelProvider
+{
+    public function panel(Panel $panel): Panel
+    {
+        return AiCustomers::staff(Saas::staff($panel))
+            ->path('admin')
+            ->brand('Acme')
+            ->userResource(AccountUserResource::class)
+            ->plugin(AccountPlugin::make());
+    }
+}
+```
+
+And that of customers:
+
+```php
+<?php
+// app/Providers/CustomerPanelProvider.php
+
+namespace App\Providers;
+
+use App\Ai\ListSites;
+use App\Ai\RenameSite;
+use App\Customer\SiteResource;
+use Sunrice\Admin\Panel;
+use Sunrice\AiAssistant\Customers\CustomerAssistantPlugin;
+
+final class CustomerPanelProvider extends \Sunrice\Saas\CustomerPanelProvider
+{
+    protected function configure(Panel $panel): void
+    {
+        $panel->path('app')->brand('Acme')->resources(SiteResource::class)
+            ->aiAccess()->tools(ListSites::class, RenameSite::class)
+            ->plugin(CustomerAssistantPlugin::make()->about('their websites and domains'));
+    }
+}
+```
+
+`about()` tells the model what your app is for. A panel with tools needs `aiAccess()`, which also lets customers connect AI programs of their own. To keep one of these tools from the assistant only, add `->except('rename_site')` after `about()`. It takes the names of tools that the panel has, and stops the app at any other name.
+
+Now add the [test of your tools](#test-your-tools).
 
 **4. A model and its key.** Put the key in `.env` and name the model in `tiers` of `config/ai-assistant.php`. Use a paid one: free models may keep what they get, and the one that is there by default is free. Think of `fallbacks` too, as those companies also get the messages. A provider can say with `company` which company is behind it. Look at `customers` in the same file: how many answers at once your server can bear, what a credit is, and your prices, to see costs.
 
@@ -288,62 +423,70 @@ Try it with a customer of your own before you put it in a plan that others have.
 
 ### What a tool has to do
 
-It is a `CustomerTool` of SaaS, whose README shows a whole one. **It is your code, and the boundary between customers holds only when it finds its records with `records()` and `find()`.** One that asks the database with `DB::table()`, `count()` or `pluck()` can read everything, and nothing stops it. A record from outside that it loads with Eloquent does end the call. When it caches something, the workspace and the ids it may see have to be in the key.
+It is a `CustomerTool` of SaaS, as the two in [Set it up](#set-it-up). **It is your code, and the boundary between customers holds only when it finds its records with `records()` and `find()`.** One that asks the database with `DB::table()`, `count()` or `pluck()` can read everything, and nothing stops it. A record from outside that it loads with Eloquent does end the call. When it caches something, the workspace and the ids it may see have to be in the key.
 
-One that only reads is marked `#[IsReadOnly]`. One that changes something also says what it would change:
+One that only reads is marked `#[IsReadOnly]`. One that changes something implements `DescribesChange`: `describe()` returns what the person sees on the card, and nothing runs until they press Confirm. For something new there is `Change::new(__('Add this site?'))->with(__('Name'), $name)`.
 
-```php
-final class RenameSite extends CustomerTool implements DescribesChange
-{
-    public function describe(Request $request): Change
-    {
-        $site = $this->find($request->get('id'));
-
-        return Change::of(__('Rename this site?'), $site)->value(__('Name'), $site->name, $request->validate(self::RULES)['name']);
-    }
-
-    // name, resource(), ability(), schema() and run() as for any CustomerTool
-}
-```
-
-For something new there is `Change::new(__('Add this site?'))->with(__('Name'), $name)`. The person sees this on a card, and nothing runs until they press Confirm.
-
-- **`describe()` runs before anybody has confirmed anything, and more than once:** whenever the model asks, and again at the press. It says everything that `run()` would do with the same arguments, refuses what `run()` would refuse, and does nothing: no mail, no job, no call to another server. What it writes on the connection of its model is undone. If it ends that transaction, with a `commit()` or a change of a table, there is no card and nothing runs.
+- **`describe()` runs before anybody has confirmed anything, and more than once:** whenever the model asks, and again at the press. It says everything that `run()` would do with the same arguments, refuses what `run()` would refuse, and does nothing: no mail, no job, no call to another server. What it writes on the connection of its model is undone. If it ends that transaction, with a `commit()` or a change of a table, there is no card and nothing runs, also when it begins another one after it. What it wrote until then stays. At the press only a transaction that is really ended counts: a `DB::commit()` with a `DB::beginTransaction()` after it ends nothing there, as the one of the card is around it.
 - **`run()` sends only after the commit.** It runs once, in one transaction with its card. Put mail, jobs and calls to other servers in `DB::afterCommit()`: only then is it certain that the change was saved.
 
 Some tools are never offered, and the log says once a day which and why:
 
-- one about accounts, members, plans, invoices, payments, chats or the activity log, also to read: any model of `sunrice/saas`, `sunrice/account`, `sunrice/admin`, this package, `laravel/ai` or `spatie/laravel-permission`, a model that extends one, and whoever can sign in. Models of your app and of other packages are offered;
+- one about accounts, members, plans, invoices, payments, chats or the activity log, also to read: any model of `sunrice/saas`, `sunrice/account`, `sunrice/admin`, this package, `laravel/ai` or `spatie/laravel-permission`, a model that extends one, and whoever can sign in. Nor a model of your own on one of their tables, on the table of sessions or on that of password resets. Other models of your app and of other packages are offered. If yours reads one of those tables in another way, such as through a view or a relation, nothing here can tell;
 - one that changes something without `DescribesChange`, or that does more than create, update or put in the trash;
 - one that changes something on another database connection than the table `ai_customer_confirmations`: the change and its card couldn't be saved together.
 
 ### Test your tools
 
-In a multi-tenant test of your app:
+Add this test, with `<env name="SUNRICE_MULTI_TENANT" value="true"/>` in `phpunit.xml`:
 
 ```php
-AssistantIsolation::check([
-    'sites' => fn (Workspace $workspace, string $name) => Site::query()->forceCreate(['workspace_id' => $workspace->id, 'name' => $name]),
-]);
+<?php
+// tests/Feature/AssistantTest.php
+
+namespace Tests\Feature;
+
+use App\Models\Site;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Sunrice\AiAssistant\Testing\AssistantIsolation;
+use Sunrice\Saas\Workspaces\Workspace;
+use Tests\TestCase;
+
+class AssistantTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_no_tool_tells_of_another_workspace(): void
+    {
+        Http::fake(); // The tools run for real here.
+
+        AssistantIsolation::check([
+            'sites' => fn (Workspace $workspace, string $name) => Site::query()->forceCreate(['workspace_id' => $workspace->id, 'name' => $name]),
+        ]);
+    }
+}
 ```
+
+**It runs `run()` of every tool for real, and often:** 24 times for `RenameSite`, more with more arguments. Only the database is undone. So fake whatever else your tools reach, as `Http::fake()` does here, above all what costs money. What waits in `DB::afterCommit()` doesn't run. Two tools take about 2 seconds.
 
 `Isolation::panel()` of SaaS tries strangers; this tries the same person in two workspaces, with a chat in one. Give each entity type something that makes one with that name. Keep `Isolation::panel()` too, with `covered: ['assistant.*']`, as the routes of the assistant are tested here.
 
 It fails when a tool
 
 - shows, changes or counts anything of the other workspace, or answers differently for an id of it than for one that never was;
-- shows the name of the other workspace, the name or address of somebody who is only there, or a chat of somebody else;
+- shows the name of the other workspace, the name or address of somebody who is only there, a chat of somebody else, or a line of the activity log;
 - answers in one workspace with what it kept in the default cache for the other, or for other chosen things;
 - leaves a text it was given off its card, changes another record than the one on it, or refuses what the card offered;
 - sends a mail or a notification, queues a job, calls another server with Laravel's `Http`, or writes on another connection while it describes.
 
-A tool with an argument it can't fill is named, for the second parameter.
+A tool with an argument it can't fill is named, for the second parameter. Numbers, UUIDs and ULIDs in the answer of a tool that changes something may differ each time, as those of a new record do. Any other random text in it, such as a code, makes the test fail.
 
 **What it can't see:** a name that comes back shortened or changed; other data of people or workspaces than what is listed here, such as a phone number, a role or an invoice; tables of your app that aren't an entity type; a number or a yes or no that the card leaves out; what a tool keeps in a file, in another cache store or, unless it is a name, in the process; a call with cURL or a client of its own, a job after the response, and what `run()` sends; what a tool does only for a value that the test doesn't give; and how long an answer takes. Read your tools for these.
 
 ### What customers and staff get
 
-- **AI assistant** in the panel of customers. Above the chat always stands which workspace and which things it can see; before the first message a person can choose them, and from then on they stay. They read which companies get their messages, and again when one is added. The menu has it for who can use it, can turn it on, or has chats to read.
+- **AI assistant** in the panel of customers. Above the chat always stands which workspace and which things it can see; before the first message a person can choose them, and from then on they stay. They read which companies get their messages, and again when one is added. The menu has it for who can use it, for the owner whose plan has it and who can turn it on, and for who has chats to read.
 - A chat is there only for who had it, and only while they still reach all it is about. At each call of a tool it is asked again who the person is, their role, the plan, the switches and the chosen things.
 - A change needs a card with the workspace, the record, and the old and new value. Only its person can confirm it, for 30 minutes, once. At that moment all of this is asked again, and if the record isn't the same any more, nothing runs. The activity log has it with "AI assistant". When its process dies halfway, the card says that nobody knows what came of it, and it doesn't run again.
 - The owner sees how many credits each person used, never what they asked.
@@ -352,9 +495,11 @@ A tool with an argument it can't fill is named, for the second parameter.
 
 ### Answers at once
 
-Each answer keeps a PHP worker busy, so there are `customers.at_once` (5) places in the whole app. One person has at most 2 of them (`at_once_per_person`), and all workspaces of one owner together 3 (`at_once_per_owner`). Both stay below `at_once`, whatever you set. So one customer can't keep the others out, but several together can still fill it. With `at_once` 1 there is one answer at a time for everybody, whoever comes first: enough to try it, not for real use.
+Each answer keeps a PHP worker busy, so there are `customers.at_once` (5) places in the whole app. One person has at most 2 of them (`at_once_per_person`), and all workspaces of one owner together 3 (`at_once_per_owner`). Both stay below `at_once`, whatever you set. So one customer can't keep the others out, but several together can still fill it: **with these numbers two accounts are enough**, and one person can have both. Don't put AI credits in a plan that is free for everybody without raising `at_once`, and the workers of PHP with it. With `at_once` 2 or 3 one member can also take all the places of their owner. With `at_once` 1 there is one answer at a time for everybody, whoever comes first: enough to try it, not for real use.
 
 Whoever has to wait reads why, and it costs them no credits, no place and none of their messages a minute (`per_minute`, 10). For each message a minute the server looks at six tries, so 60; after that it refuses before it reads anything of the chat. Such a request still costs what any small page of the panel does, so keep the limit for requests that your web server has.
+
+An answer that ends gives its places back at once. When its process is killed, by a restart or a deploy, they are free again after the `timeout` of the config plus a minute: 150 seconds. A long answer renews them before each step and while words come in. If one tool takes longer than that, the answer ends after it, and says so. This works with the cache stores of Laravel, such as `database`, `redis` and `memcached`. With a store of your own whose locks can't be renewed, a killed answer keeps its places for 750 seconds.
 
 ### Credits
 
