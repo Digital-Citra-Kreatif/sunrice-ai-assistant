@@ -5,6 +5,11 @@
 **After you update:** run `php artisan migrate` (five tables that stay empty in a store) and publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
 
 - An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, the one way to a tool, a chat that reads, changes that a person confirms on a card, credits per person for the owner of a workspace, and `AssistantIsolation::check()` to test an app's tools. One person or owner can't take all places for answers (`customers.at_once_per_person`, `at_once_per_owner`). All of it is off until staff turn it on, put it in a plan, and the owner of a workspace turns it on there. A store sees nothing of it.
+- Undo asks for the right to make the change, and not only for the assistant's own permissions: the permission of the tool that made it, and the right to change each record in it. To undo something new, an admin needs the right to delete it. Settings ask for the permission of their own section, so admins without the super admin role can undo those too.
+- Undo never deletes for good. Something new without a trash (a user, a role, a menu, a language of an entry, a flash sale) has no Undo any more: delete it in the admin. A new entry goes to the trash with its text and versions, so restoring it gives all of it back.
+- A change of another admin is not found (404) for those who may not see the log.
+- The Undo button only shows for admins who can use it.
+- Undoing the trash or restore of a product takes the assistant's permission for products, as the change itself does. It asked for the one for content.
 
 ## 0.2.0 (2026-12-25)
 
