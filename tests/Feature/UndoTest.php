@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Ai\Models\Conversation;
+use Sunrice\Account\Profiles\Models\Profile;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaFolder;
 use Sunrice\AiAssistant\Agent\StoreAssistant;
@@ -19,6 +20,7 @@ use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\Cms\Models\GlobalSet;
 use Sunrice\Cms\Models\Menu;
 use Sunrice\Cms\Models\MenuItem;
+use Sunrice\Cms\Models\Redirect;
 use Sunrice\Cms\Models\Revision;
 use Sunrice\Cms\Models\Taxonomy;
 use Sunrice\Cms\Models\Term;
@@ -343,6 +345,8 @@ it('says nothing about someone else\'s change, chat, file or card', function () 
         $this->postJson("/admin/ai-assistant/confirmations/{$card}/approve"),
         $this->postJson("/admin/ai-assistant/confirmations/{$card}/cancel"),
     ];
+    // The same answer as for a change that isn't there.
+    expect($answers[0]->json('message'))->toBe($answers[1]->json('message'));
     foreach ($answers as $answer) {
         $answer->assertNotFound();
         expect($answer->getContent())->not->toContain('private@example.com')->not->toContain('Warna');
@@ -374,4 +378,95 @@ it('shows Undo in the chat only when it would work', function () {
     expect($shown())->toBeTrue()->and(count(DB::getQueryLog()))->toBeLessThan(20 * 7 + 20);
     $person->revokePermissionTo('sunrice.users.update');
     expect($shown())->toBeFalse();
+});
+
+it('undoes a new address of a published entry, with its redirects', function () {
+    superAdmin();
+    $id = product()->entry_id;
+    $move = fn (string $slug) => changeWith('cms_save_entry', ['id' => $id, 'slug' => $slug, 'publish' => true]);
+    $slug = fn () => EntryTranslation::query()->where('entry_id', $id)->value('slug');
+    // Who may publish it, without a right for redirects.
+    $editor = fn () => admin('ai-assistant.use', 'ai-assistant.logs.view', 'ai-assistant.edit.products', 'cms.entries.view', 'cms.entries.update', 'cms.entries.publish');
+
+    $there = $move('kursi');
+    $redirects = Redirect::query()->pluck('to_url', 'from_path')->all();
+    $editor();
+    undoOf($there)->assertOk();
+    expect($redirects)->not->toBe([])->and($slug())->toBe('sofa-oslo')->and(Redirect::query()->count())->toBe(0);
+
+    // Back to the old address: the redirects from it go, and come back.
+    superAdmin();
+    $move('kursi');
+    $back = $move('sofa-oslo');
+    $editor();
+    undoOf($back)->assertOk();
+    expect($slug())->toBe('kursi')->and(Redirect::query()->pluck('to_url', 'from_path')->all())->toBe($redirects);
+});
+
+it('undoes what an account\'s screen saves beside the user', function (string $tool, array $arguments) {
+    superAdmin();
+    $user = plainUser();
+    Profile::forUser($user)->forceFill(['phone' => '0811', 'deletion_requested_at' => now()])->save();
+    $change = changeWith($tool, ['resource' => 'accounts', ...$arguments, ...($tool === 'run_action' ? ['ids' => [(string) $user->id]] : ['id' => (string) $user->id])]);
+
+    admin('ai-assistant.use', 'ai-assistant.logs.view', 'ai-assistant.edit.other', 'sunrice.users.view', 'sunrice.users.update');
+    undoOf($change)->assertStatus(422);
+    admin('ai-assistant.use', 'ai-assistant.logs.view', 'ai-assistant.edit.other', 'account.accounts.view', 'account.accounts.update');
+    undoOf($change)->assertOk();
+    $profile = Profile::query()->where('user_id', $user->id)->sole();
+    expect($profile->phone)->toBe('0811')->and($profile->deletion_requested_at)->not->toBeNull();
+})->with([
+    'a phone' => ['save_record', ['values' => ['phone' => '0822']]],
+    'a dismissed request' => ['run_action', ['action' => 'dismiss-deletion']],
+]);
+
+it('keeps a product whose first publish is undone, so it can be published again', function () {
+    superAdmin();
+    product();
+    useTool('cms_save_entry', ['collection' => 'products', 'title' => 'Bangku', 'data' => ['product' => ['variants' => [['id' => 'v2', 'sku' => 'BANGKU', 'price' => 1000, 'track_stock' => true, 'initial_stock' => 7]]]]]);
+    $id = Entry::query()->max('id');
+    $change = changeWith('cms_publish_entry', ['id' => $id]);
+
+    undoOf($change)->assertOk();
+    expect(EntryTranslation::query()->where('entry_id', $id)->sole()->isPublished())->toBeFalse();
+
+    useConfirmedTool('cms_publish_entry', ['id' => $id]);
+    $variant = Variant::query()->where('sku', 'BANGKU')->sole();
+    expect($variant->price)->toBe(1000)->and($variant->stock_quantity)->toBe(7)
+        ->and(Product::query()->where('entry_id', $id)->sole()->id)->toBe($variant->product_id);
+});
+
+it('keeps nothing of a sign-out or a lock, and puts nothing back from an older change', function () {
+    superAdmin();
+    $user = plainUser();
+    $user->forceFill(['remember_token' => 'before'])->save();
+    $act = fn (string $action) => useTool('run_action', ['resource' => 'users', 'action' => $action, 'ids' => [(string) $user->id]]);
+    expect($act('sign-out')['changed'])->toBeFalse()->and($act('lock')['changed'])->toBeFalse()->and(AssistantChange::query()->count())->toBe(0);
+
+    $row = fn (string $table, array $before, array $after) => ['class' => null, 'connection' => null, 'table' => $table, 'key_name' => 'id', 'key' => $user->id, 'op' => 'updated', 'before' => $before, 'after' => $after];
+    $user->forceFill(['name' => 'Baru', 'remember_token' => 'now'])->save();
+    $older = fn (array ...$rows) => AssistantChange::query()->create(['area' => 'other', 'kind' => 'journal', 'tool' => 'run_action', 'label' => 'Older', 'after' => [], 'snapshot' => json_encode(['models' => $rows])]);
+    undoOf($older($row('users', ['remember_token' => 'before'], ['remember_token' => 'now']), $row('sunrice_account_security', ['signed_out_at' => null], ['signed_out_at' => 'x'])))
+        ->assertStatus(422)->assertJsonPath('message', 'This kind of change can\'t be undone from the chat.');
+    undoOf($older($row('users', ['name' => 'Budi', 'remember_token' => 'before'], ['name' => 'Baru', 'remember_token' => 'now'])))->assertOk();
+    expect($user->fresh())->name->toBe('Budi')->remember_token->toBe('now');
+});
+
+it('puts back an admin\'s own name, and not their own email address', function () {
+    $person = admin('ai-assistant.use', 'ai-assistant.logs.view', 'ai-assistant.edit.other', 'sunrice.users.view', 'sunrice.users.update');
+    $change = function (array $values) use ($person): AssistantChange {
+        superAdmin();
+
+        return changeWith('save_record', ['resource' => 'users', 'id' => (string) $person->id, 'values' => $values]);
+    };
+
+    $name = $change(['name' => 'Baru']);
+    test()->actingAs($person->fresh(), 'web');
+    undoOf($name)->assertOk();
+    $email = $change(['email' => 'new@example.com']);
+    test()->actingAs($person->fresh(), 'web');
+    undoOf($email)->assertStatus(422);
+    expect($person->fresh())->name->toBe('Rina')->email->toBe('new@example.com');
+    superAdmin();
+    undoOf($email)->assertOk();
 });

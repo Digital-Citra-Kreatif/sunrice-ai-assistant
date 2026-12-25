@@ -16,8 +16,8 @@ final class ChangeController
     public function undo(Request $request, int $change, Undo $undo): JsonResponse
     {
         $user = $request->user();
-        $model = AssistantChange::query()->findOrFail($change);
-        abort_unless($model->visibleTo($user), 404);
+        $model = AssistantChange::query()->find($change);
+        abort_unless($model?->visibleTo($user) === true, 404);
         try {
             $undo->handle($model, $user);
         } catch (UndoFailed $e) {

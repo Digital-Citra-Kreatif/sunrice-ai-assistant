@@ -137,9 +137,9 @@ Every change:
 
 - runs only if the admin has both the area's assistant permission (`ai-assistant.edit.<area>`) and the underlying Sunrice permission;
 - asks the admin to confirm in chat first via a **Confirmation card** whenever the MCP tool requires `confirm: true` (refunds, payment approvals, order cancellations, switching modules, bulk pricing rules, flash sales). Each Confirm is good for one run. If that run fails, the chat says so, and nothing runs again until the admin asks again and confirms a new card;
-- is recorded with its before and after, and shown in the chat as a card with an **Undo** button. Links between records are not: a change of only a user's roles, a role's permissions or an entry's terms is in the activity log, but has no card and no Undo;
+- is recorded with its before and after, and shown in the chat as a card with an **Undo** button. Links between records are not: a change of only a user's roles, a role's permissions or an entry's terms is in the activity log, but has no card and no Undo. Nor has signing an account out or locking it;
 - is written to the Sunrice activity log with source *AI assistant*, on behalf of the admin who asked;
-- can be undone by an admin who has the right to make it: the assistant's permission for the area, the tool's own permission, and the right to change each record in it (to undo something new, the right to delete it). The button is only there when that is so, and never for a tool in `tools.irreversible`. When a newer change on the same record is still applied, undo it first.
+- can be undone by an admin who has the right to make it: the assistant's permission for the area, the tool's own permission, and the right to change each record in it (to undo something new, the right to delete it). The button is only there when that is so, and never for a tool in `tools.irreversible`. When a newer change on the same record is still applied, undo it first. On a screen of your own, Undo asks for the right to change the record (`update`, or `delete` for its trash), also when an action or a field there asks for another right.
 
 There are **no delete tools**. Any MCP tool that deletes is filtered out automatically, and delete flags in arguments are refused.
 

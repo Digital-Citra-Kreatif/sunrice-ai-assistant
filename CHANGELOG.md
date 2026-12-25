@@ -7,6 +7,9 @@
 - A change of another admin is not found (404) for those who may not see the log.
 - The Undo button only shows for admins who can use it.
 - Undoing the trash or restore of a product takes the assistant's permission for products, as the change itself does. It asked for the one for content.
+- Undoing the first publish of a product takes it off the site and keeps its product data, so it can be published again with its price and stock. A product that lost them when 0.2.0 or older undid its first publish can be published again with another SKU.
+- Signing an account out everywhere or locking it has no Undo, also when an older version made the change. Unlock an account in the admin.
+- An admin's own email address can't be put back with Undo. They change it on their own screen, with their password.
 
 ## 0.2.0 (2026-12-25)
 
