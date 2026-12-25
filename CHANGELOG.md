@@ -2,9 +2,15 @@
 
 ## Unreleased
 
+**After you update:** run `php artisan migrate` (five tables that stay empty in a store) and publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
+
+- An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, the one way to a tool, a chat that reads, changes that a person confirms on a card, credits per person for the owner of a workspace, and `AssistantIsolation::check()` to test an app's tools. One person or owner can't take all places for answers (`customers.at_once_per_person`, `at_once_per_owner`). All of it is off until staff turn it on, put it in a plan, and the owner of a workspace turns it on there. A store sees nothing of it.
+
+## 0.2.0 (2026-12-25)
+
 **Before you update from 0.1:** if your `composer.json` doesn't name the CMS and Commerce, run `composer require sunrice/cms sunrice/commerce` first. This package no longer brings them, and Composer would remove them. For all other stores, chats, log, usage, files, Undo, permissions and settings stay as they are.
 
-**After you update:** run `php artisan migrate` (one small table that is needed before a confirmed action can run, and five that stay empty in a store) and publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`. A card that was waiting for a Confirm during the update asks once more.
+**After you update:** run `php artisan migrate` (one new, small table, needed before a confirmed action can run) and publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`. A card that was waiting for a Confirm during the update asks once more.
 
 - The CMS and Commerce are no longer required, so an app without a store can install the package. `AiAssistantPlugin` still needs both, and says which one is missing and how to install it.
 - **Settings → AI assistant** switches the assistant on and off for staff. It is on by default, and has a permission of its own. `AI_ASSISTANT_ENABLED=false` still wins.
@@ -14,7 +20,7 @@
 - Links in answers show their full address and ask before they open, except links to the panel itself. Images are drawn only from the site itself; others become a link.
 - Chats and their files are kept unless you set the new `chats.keep_days` (`AI_ASSISTANT_CHAT_DAYS`). Files in chats now follow that setting instead of the log's, so they are no longer deleted after 90 days by default. `ai-assistant:prune --days` is about the log only.
 - Each Confirm runs its action once, with any cache store. When a confirmed action fails, the chat says so, and asking again shows a new card.
-- An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, the one way to a tool, a chat that reads, changes that a person confirms on a card, credits per person for the owner of a workspace, and `AssistantIsolation::check()` to test an app's tools. One person or owner can't take all places for answers (`customers.at_once_per_person`, `at_once_per_owner`). All of it is off until staff turn it on, put it in a plan, and the owner of a workspace turns it on there. A store sees nothing of it.
+- [SPEC.md](SPEC.md) and [PLAN.md](PLAN.md) describe an assistant for the customers of a multi-tenant app. It isn't built yet.
 
 ## 0.1.0 (2026-12-19)
 
