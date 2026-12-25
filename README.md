@@ -10,6 +10,8 @@ An AI assistant inside the Sunrice admin for the staff of a Sunrice Commerce sto
 
 - [Requirements](#requirements)
 - [Install](#install)
+- [Updating from 0.1](#updating-from-01)
+- [Removing it](#removing-it)
 - [.env keys](#env-keys)
 - [Configuration](#configuration)
 - [Switching it off](#switching-it-off)
@@ -45,7 +47,7 @@ php artisan vendor:publish --tag=ai-assistant-config           # config/ai-assis
 php artisan vendor:publish --tag=ai-assistant-assets --force   # the admin page's JS/CSS (also published with laravel-assets)
 ```
 
-`config/ai-assistant.php` is where the providers, model tiers, fallbacks, limits and editable folders are set as plain PHP arrays. Keys belong in `.env` only. Publish it again with `--force` after an update to get new settings, keeping your edits.
+`config/ai-assistant.php` is where the providers, model tiers, fallbacks, limits and editable folders are set as plain PHP arrays. Keys belong in `.env` only. After an update, new settings work with their defaults without publishing it again. `--force` replaces the file, and your edits with it.
 
 Then add the plugin to the admin panel next to the CMS and Commerce (`sunrice:install` doesn't do it, since not every app has a store):
 
@@ -59,6 +61,24 @@ $panel->plugin(AiAssistantPlugin::make());
 Give admins the permissions they need (see [Permissions](#permissions)) and set a provider key in `.env`. **AI assistant** then shows in the admin's navigation with **Chat**, **Log** and **Usage** grouped beneath it (each item behind its own permission; the parent shows only when the admin can see at least one child).
 
 `ai-assistant:prune` runs daily from the scheduler, so `schedule:run` must be in cron.
+
+## Updating from 0.1
+
+Since 0.2 this package no longer requires the CMS and Commerce. If your `composer.json` doesn't name them, Composer removes them, and the whole site stops working until they are back. So require them in the same command:
+
+```bash
+composer require sunrice/cms sunrice/commerce sunrice/ai-assistant:^0.2 -W
+php artisan migrate
+php artisan vendor:publish --tag=ai-assistant-assets --force
+```
+
+## Removing it
+
+1. Make sure `composer.json` names `sunrice/cms` and `sunrice/commerce`, if the store stays.
+2. Take `AiAssistantPlugin` out of `app/Providers/AdminPanelProvider.php`. While a provider names it, no page and no `artisan` command works without the package.
+3. Run `composer remove sunrice/ai-assistant`.
+
+The tables stay, with the chats, the log and what Undo needs: `ai_assistant_requests`, `ai_assistant_changes`, `ai_assistant_attachments`, `ai_assistant_confirmations`, `agent_conversations` and `agent_conversation_messages` (the last two belong to `laravel/ai`). So do `config/ai-assistant.php`, `public/vendor/ai-assistant` and the attached files. Delete them yourself if you don't want them back.
 
 ## .env keys
 
@@ -187,6 +207,8 @@ Set in `limits`:
 - requests per minute per admin;
 - tokens per admin per day;
 - tokens for the whole store per month.
+
+The day and the month begin at midnight in the time zone of the panel (`SUNRICE_TIMEZONE`, else `COMMERCE_TIMEZONE`, else the app's). The assistant's "today", the usage page and the dates in the log use the same zone.
 
 A paid topic check counts toward both token limits. If it exhausts either budget, the assistant skips the main model call. Limits use recorded usage: each step of an answer is recorded as soon as it ends, however the answer ends. A step that was cut off counts with an estimate, as the provider doesn't say what it used. In-flight replies and simultaneous requests can still exceed a cap.
 
@@ -522,3 +544,5 @@ npm run build       # the admin bundle in dist/ (committed)
 ```
 
 Tests use `laravel/ai`'s fakes, never a real provider.
+
+Every text on a screen needs an Indonesian one in `lang/id.json`; a test names the missing ones. Write what a good Indonesian product would say there, not the English word by word: short, active, "Anda" only where needed. One word for one thing: Undo = Urungkan, trash = tempat sampah, draft = draf, live = tayang, published = terbit, log = log, usage = pemakaian, limit = batas, on/off = aktif/nonaktif, AI provider = layanan AI.

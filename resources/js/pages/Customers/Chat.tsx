@@ -9,7 +9,7 @@ import { AnswerEnd, AnswerRow, AnswerText, type Ended, FIELD, OwnText, PANE, Sta
 import { Warning } from '../../components/form';
 import { type Card, CustomerCard } from '../../components/customer-card';
 import { type Choice, type Scope, ScopeBar, ScopeDialog } from '../../components/scope';
-import { locale, number, request, when, xsrfToken } from '../../lib';
+import { number, request, when, xsrfToken } from '../../lib';
 
 type Row = { id: string; title: string; workspace: string; at: string | null };
 type Stopped = { why: string; message: string };
@@ -72,7 +72,7 @@ function Chats({ chats, open, credits, workspaces }: Props & { open?: string }) 
                             <span className="aia:block aia:truncate">{chat.title || t('Chat without a title')}</span>
                             <span className="aia:block aia:truncate aia:text-xs aia:font-normal aia:text-muted-foreground">{chat.workspace}</span>
                         </span>
-                        <span className="aia:shrink-0 aia:text-[11px] aia:text-muted-foreground">{when(chat.at, locale())}</span>
+                        <span className="aia:shrink-0 aia:text-[11px] aia:text-muted-foreground">{when(chat.at)}</span>
                     </Link>
                 ))}
             </nav>

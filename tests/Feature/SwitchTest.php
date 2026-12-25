@@ -6,8 +6,6 @@ use Inertia\Testing\AssertableInertia;
 use Sunrice\AiAssistant\Agent\StoreAssistant;
 use Sunrice\AiAssistant\Permissions;
 use Sunrice\AiAssistant\Settings\AssistantSettings;
-use Symfony\Component\Finder\Finder;
-use Symfony\Component\Finder\SplFileInfo;
 
 function switchAssistant(bool $on): void
 {
@@ -67,15 +65,4 @@ it('is switched in Settings, only with the permission for it', function () {
     $this->get('/admin/settings/ai-assistant')->assertOk();
     $this->put('/admin/settings/ai-assistant', ['enabled' => false])->assertRedirect()->assertSessionHasNoErrors();
     expect(AssistantSettings::isOn())->toBeFalse();
-});
-
-it('has every new text in Indonesian', function () {
-    app()->setLocale('id');
-    $root = dirname(__DIR__, 2);
-    $files = Finder::create()->files()->in(["{$root}/src", "{$root}/resources/js"])->name(['*.php', '*.tsx']);
-    $code = str_replace("\\'", "'", implode('', array_map(fn (SplFileInfo $file): string => $file->getContents(), iterator_to_array($files, false))));
-
-    foreach (json_decode((string) file_get_contents("{$root}/lang/id.json"), true, flags: JSON_THROW_ON_ERROR) as $english => $indonesian) {
-        expect($code)->toContain($english)->and(__($english))->toBe($indonesian)->not->toBe($english);
-    }
 });

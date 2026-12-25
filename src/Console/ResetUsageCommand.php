@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
 use Sunrice\Admin\Panel;
 use Sunrice\AiAssistant\Models\AssistantRequest;
+use Sunrice\AiAssistant\Support\PanelTime;
 
 /**
  * Lets an admin start again today (or this month): their requests stay in
@@ -30,10 +31,10 @@ final class ResetUsageCommand extends Command
 
             return self::FAILURE;
         }
-        $since = $this->option('month') ? now()->startOfMonth() : now()->startOfDay();
+        $since = $this->option('month') ? PanelTime::startOfMonth() : PanelTime::startOfDay();
         $count = AssistantRequest::query()->where('user_id', $user->getKey())->where('created_at', '>=', $since)
             ->where('counts_toward_limits', true)->update(['counts_toward_limits' => false]);
-        $this->info("{$count} request(s) since {$since->toDateString()} no longer count against the limits for ".(string) ($user->getAttribute('email') ?? $user->getKey()).'.');
+        $this->info("{$count} request(s) since ".PanelTime::of($since)->toDateString().' no longer count against the limits for '.(string) ($user->getAttribute('email') ?? $user->getKey()).'.');
 
         return self::SUCCESS;
     }

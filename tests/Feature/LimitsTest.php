@@ -67,7 +67,7 @@ it('stops the whole store at the monthly token cap', function () {
     admin('ai-assistant.use');
 
     expect(streamedText($this->post('/admin/ai-assistant/chat', chatBody('Halo, berapa pesanan hari ini?'))->streamedContent()))
-        ->toBe('Batas token bulanan toko untuk asisten AI sudah habis. Hubungi pemilik toko.');
+        ->toBe('Jatah token toko untuk asisten AI bulan ini sudah habis. Hubungi pemilik toko.');
 });
 
 it('caps the tokens of each reply', function () {

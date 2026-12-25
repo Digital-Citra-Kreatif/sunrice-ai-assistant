@@ -260,10 +260,10 @@ class AssistantProtocol extends VercelDataProtocol
     {
         $id = $this->language === 'id';
         $text = match (true) {
-            $this->exception instanceof RateLimitedException => $id ? 'Penyedia AI sedang membatasi permintaan. Coba lagi sebentar lagi.' : 'The AI provider is rate limiting requests. Try again in a moment.',
-            $this->exception instanceof InsufficientCreditsException => $id ? 'Saldo penyedia AI habis. Hubungi pemilik toko.' : 'The AI provider account is out of credit. Ask the store owner.',
-            $this->exception instanceof ProviderOverloadedException => $id ? 'Penyedia AI sedang sibuk. Coba lagi atau pilih model lain.' : 'The AI provider is overloaded. Try again or pick another model.',
-            default => $id ? 'Asisten tidak dapat menjawab sekarang. Coba lagi atau pilih model lain.' : 'The assistant couldn\'t answer just now. Try again or pick another model.',
+            $this->exception instanceof RateLimitedException => $id ? 'Layanan AI sedang membatasi permintaan. Coba lagi sebentar lagi.' : 'The AI provider is rate limiting requests. Try again in a moment.',
+            $this->exception instanceof InsufficientCreditsException => $id ? 'Saldo layanan AI habis. Hubungi pemilik toko.' : 'The AI provider account is out of credit. Ask the store owner.',
+            $this->exception instanceof ProviderOverloadedException => $id ? 'Layanan AI sedang sibuk. Coba lagi atau pilih model lain.' : 'The AI provider is overloaded. Try again or pick another model.',
+            default => $id ? 'Asisten belum bisa menjawab saat ini. Coba lagi atau pilih model lain.' : 'The assistant couldn\'t answer just now. Try again or pick another model.',
         };
 
         yield from $this->yieldPart(['type' => 'error', 'errorText' => $text]);

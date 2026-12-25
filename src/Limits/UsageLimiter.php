@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\RateLimiter;
 use Sunrice\AiAssistant\Models\AssistantRequest;
 use Sunrice\AiAssistant\Settings\AssistantSettings;
+use Sunrice\AiAssistant\Support\PanelTime;
 
 /**
  * The switch and the usage limits: requests per minute per admin,
@@ -22,7 +23,7 @@ final class UsageLimiter
     {
         $id = $language === 'id';
         if (! AssistantSettings::isOn()) {
-            return $id ? 'Asisten AI sedang dimatikan oleh pemilik toko.' : 'The AI assistant is switched off for this store.';
+            return $id ? 'Asisten AI sedang nonaktif.' : 'The AI assistant is switched off for this store.';
         }
         $perMinute = (int) config('ai-assistant.limits.per_minute', 10);
         if ($perMinute > 0 && RateLimiter::tooManyAttempts($this->key($user), $perMinute)) {
@@ -41,10 +42,10 @@ final class UsageLimiter
         $usage = $this->usage($user);
         $limits = $usage['limits'];
         if ($limits['user_daily_tokens'] !== null && $usage['today']['tokens'] >= $limits['user_daily_tokens']) {
-            return $id ? 'Batas token harian Anda untuk asisten AI sudah habis. Coba lagi besok.' : 'You\'ve reached your daily token limit for the AI assistant. Try again tomorrow.';
+            return $id ? 'Jatah token harian Anda untuk asisten AI sudah habis. Coba lagi besok.' : 'You\'ve reached your daily token limit for the AI assistant. Try again tomorrow.';
         }
         if ($limits['monthly_tokens'] !== null && $usage['month']['tokens'] >= $limits['monthly_tokens']) {
-            return $id ? 'Batas token bulanan toko untuk asisten AI sudah habis. Hubungi pemilik toko.' : 'The store\'s monthly token limit for the AI assistant has been reached. Ask the store owner.';
+            return $id ? 'Jatah token toko untuk asisten AI bulan ini sudah habis. Hubungi pemilik toko.' : 'The store\'s monthly token limit for the AI assistant has been reached. Ask the store owner.';
         }
 
         return null;
@@ -64,8 +65,8 @@ final class UsageLimiter
     public function usage(Authenticatable $user): array
     {
         // Requests set aside with ai-assistant:reset-usage stay in the log but don't count.
-        $today = AssistantRequest::query()->where('user_id', $user->getAuthIdentifier())->where('created_at', '>=', now()->startOfDay())->where('counts_toward_limits', true);
-        $month = AssistantRequest::query()->where('created_at', '>=', now()->startOfMonth())->where('counts_toward_limits', true);
+        $today = AssistantRequest::query()->where('user_id', $user->getAuthIdentifier())->where('created_at', '>=', PanelTime::startOfDay())->where('counts_toward_limits', true);
+        $month = AssistantRequest::query()->where('created_at', '>=', PanelTime::startOfMonth())->where('counts_toward_limits', true);
 
         return [
             'today' => $this->sum($today),

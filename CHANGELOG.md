@@ -6,6 +6,10 @@
 
 - An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, the one way to a tool, a chat that reads, changes that a person confirms on a card, credits per person for the owner of a workspace, and `AssistantIsolation::check()` to test an app's tools. One person or owner can't take all places for answers (`customers.at_once_per_person`, `at_once_per_owner`). All of it is off until staff turn it on, put it in a plan, and the owner of a workspace turns it on there. A store sees nothing of it.
 - A customer keeps the question and the words of an answer that broke halfway, and one line says why an answer isn't whole.
+- The whole assistant for staff is in Indonesian when the panel is: the chat, the cards, Undo, the log, the usage page, the menu and the permissions. Dates and numbers follow the language of the panel too.
+- "Today" is the day in the time zone of the panel (`sunrice-admin.timezone`), for the assistant, the daily and monthly token limits, the usage page, the dates in the log and `ai-assistant:reset-usage`. It was the day in the app's time zone.
+- On a phone the log is a list that shows the question, the status and the tokens, and the usage page and the change cards fit the screen. The pages have the same space under their title as the rest of the panel.
+- The README says how to update from 0.1 without losing Commerce, how to remove the package, and that `--force` replaces your `config/ai-assistant.php`.
 
 ## 0.2.3 (2026-12-25)
 

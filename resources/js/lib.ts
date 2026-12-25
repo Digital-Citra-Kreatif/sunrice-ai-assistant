@@ -65,7 +65,7 @@ export async function request<T>(url: string, init: RequestInit = {}): Promise<T
 }
 
 export function compact(value: number): string {
-    return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(value);
+    return new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 }
 
 /** The language of the panel, for numbers and dates. */
@@ -74,15 +74,15 @@ export const number = (value: number) => value.toLocaleString(locale());
 /** "2026-12" → "December 2026" */
 export const monthName = (month: string) => new Date(`${month}-01T12:00:00`).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
 
-export function when(iso: string | null, language?: string): string {
+export function when(iso: string | null): string {
     if (!iso) return '';
     const date = new Date(iso);
     const days = (Date.now() - date.getTime()) / 86_400_000;
     if (days < 1 && date.getDate() === new Date().getDate()) {
-        return date.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' });
+        return date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
     }
-    if (days < 6) return date.toLocaleDateString(language, { weekday: 'short' });
-    return date.toLocaleDateString(language, { day: 'numeric', month: 'short' });
+    if (days < 6) return date.toLocaleDateString(locale(), { weekday: 'short' });
+    return date.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 }
 
 /** A tool's name as a person reads it: "update_product" → "Update product". */
