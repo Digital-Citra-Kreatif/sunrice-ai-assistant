@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (2026-12-25)
 
-**After you update:** publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
+**After you update:** there is nothing to migrate. Publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
 
 - A chat and its question are kept before the answer starts. After Stop, a closed page or an error, the chat goes on: what was written, the changes with their Undo and the files are still there after a reload. Changes that were missing from older chats show again.
 - Stopped and failed answers count toward the token limits: each step as soon as it ends, and one that was cut off with an estimate. The log has a new status for them, **Stopped**, and they no longer stay on Pending.
