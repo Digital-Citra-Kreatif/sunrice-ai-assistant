@@ -48,7 +48,7 @@
 
 /* The chat fills the content area under the header instead of growing the page. */
 .aia-chat {
-    height: calc(100dvh - 13rem);
+    height: calc(100dvh - 14.5rem);
     min-height: 28rem;
 }
 .aia-chat-customers {

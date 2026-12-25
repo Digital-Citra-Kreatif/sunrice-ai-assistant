@@ -10,6 +10,8 @@ An AI assistant inside the Sunrice admin for the staff of a Sunrice Commerce sto
 
 - [Requirements](#requirements)
 - [Install](#install)
+- [Updating from 0.1](#updating-from-01)
+- [Removing it](#removing-it)
 - [.env keys](#env-keys)
 - [Configuration](#configuration)
 - [Switching it off](#switching-it-off)
@@ -45,7 +47,7 @@ php artisan vendor:publish --tag=ai-assistant-config           # config/ai-assis
 php artisan vendor:publish --tag=ai-assistant-assets --force   # the admin page's JS/CSS (also published with laravel-assets)
 ```
 
-`config/ai-assistant.php` is where the providers, model tiers, fallbacks, limits and editable folders are set as plain PHP arrays. Keys belong in `.env` only. Publish it again with `--force` after an update to get new settings, keeping your edits.
+`config/ai-assistant.php` is where the providers, model tiers, fallbacks, limits and editable folders are set as plain PHP arrays. Keys belong in `.env` only. After an update, new settings work with their defaults without publishing it again. `--force` replaces the file, and your edits with it.
 
 Then add the plugin to the admin panel next to the CMS and Commerce (`sunrice:install` doesn't do it, since not every app has a store):
 
@@ -59,6 +61,24 @@ $panel->plugin(AiAssistantPlugin::make());
 Give admins the permissions they need (see [Permissions](#permissions)) and set a provider key in `.env`. **AI assistant** then shows in the admin's navigation with **Chat**, **Log** and **Usage** grouped beneath it (each item behind its own permission; the parent shows only when the admin can see at least one child).
 
 `ai-assistant:prune` runs daily from the scheduler, so `schedule:run` must be in cron.
+
+## Updating from 0.1
+
+Since 0.2 this package no longer requires the CMS and Commerce. If your `composer.json` doesn't name them, Composer removes them, and the whole site stops working until they are back. So require them in the same command:
+
+```bash
+composer require sunrice/cms sunrice/commerce sunrice/ai-assistant:^0.2 -W
+php artisan migrate
+php artisan vendor:publish --tag=ai-assistant-assets --force
+```
+
+## Removing it
+
+1. Make sure `composer.json` names `sunrice/cms` and `sunrice/commerce`, if the store stays.
+2. Take `AiAssistantPlugin` out of `app/Providers/AdminPanelProvider.php`, and `AiCustomers::staff()` and `CustomerAssistantPlugin` out of the panels if you have them. While a provider names it, no page and no `artisan` command works without the package.
+3. Run `composer remove sunrice/ai-assistant`.
+
+The tables stay, with the chats, the log and what Undo needs: `ai_assistant_requests`, `ai_assistant_changes`, `ai_assistant_attachments`, `ai_assistant_confirmations`, `agent_conversations` and `agent_conversation_messages` (the last two belong to `laravel/ai`), and those that begin with `ai_customer_`. So do `config/ai-assistant.php`, `public/vendor/ai-assistant` and the attached files. Delete them yourself if you don't want them back.
 
 ## .env keys
 
@@ -98,7 +118,7 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `guard` | The cheap topic check before each request: on/off, and its provider and model. |
 | `templates`, `styles` | The folders the assistant may edit. See [Templates and stylesheets](#templates-and-stylesheets). |
 | `chats` | `keep_days` (`AI_ASSISTANT_CHAT_DAYS`): days to keep a chat after its last message. `null` by default: chats are kept. See [Chats](#chats). |
-| `customers` | For [customers](#for-customers-not-ready-yet): `per_minute` (10), messages of one person; `at_once` (5), answers at the same time in the whole app, of which `at_once_per_person` (2) and `at_once_per_owner` (3); `max_steps` (12) and `max_tokens_per_step` (2000) of one answer; `keep_numbers_months` (24), how long the numbers of what they used are kept; `weights`, the credits for 1,000 tokens in and out by model (1 and 4); `prices`, what 1,000,000 tokens cost you by model, shown to staff only. |
+| `customers` | For [customers](#for-customers-not-ready-yet): `per_minute` (10), messages of one person; `at_once` (5), answers at the same time in the whole app, of which `at_once_per_person` (2) and `at_once_per_owner` (3); `max_steps` (12) and `max_tokens_per_step` (2000) of one answer; `keep_numbers_months` (24), how long the numbers of what they used are kept; `weights`, the credits for 1,000 tokens in and out by model (1 and 4); `prices`, what 1,000,000 tokens cost you by model, and `currency` (`USD`), of those prices; both shown to staff only. |
 | `log` | `keep_days` (retention of the log for the prune command) and `max_chars` (prompt and reply length kept). |
 
 ## Chats
@@ -187,6 +207,8 @@ Set in `limits`:
 - requests per minute per admin;
 - tokens per admin per day;
 - tokens for the whole store per month.
+
+The day and the month begin at midnight in the time zone of the panel (`SUNRICE_TIMEZONE`, else `COMMERCE_TIMEZONE`, else the app's). The assistant's "today", the usage page and the dates in the log use the same zone.
 
 A paid topic check counts toward both token limits. If it exhausts either budget, the assistant skips the main model call. Limits use recorded usage: each step of an answer is recorded as soon as it ends, however the answer ends. A step that was cut off counts with an estimate, as the provider doesn't say what it used. In-flight replies and simultaneous requests can still exceed a cap.
 
@@ -418,7 +440,7 @@ Now add the [test of your tools](#test-your-tools).
 
 **6. Staff turn it on.** In **Settings → AI for customers** choose the model and the most credits a month for all customers together, then turn it on. It can't be turned on without both. The permission is `ai-customers-staff.settings`, which only the super admin has until somebody gives it. AI agents of staff can't read or change this page. Set a limit at the provider as well: see [Credits](#credits).
 
-**7. Put it in a plan**, or give it to one customer in SaaS: the feature **AI assistant** and the amount **AI credits** a month. Both are needed, and nobody has them until you say so. SaaS takes at most 1,000,000 a month, or unlimited; the limit of step 6 holds for everyone.
+**7. Put it in a plan**, or give it to one customer in SaaS: the feature **AI assistant** and the amount **AI credits** a month. Both are needed, and nobody has them until you say so. SaaS takes at most 1,000,000 a month, or unlimited; the limit of step 6 holds for everyone. **Give at least what one answer needs**: 9 credits with the default config, and more with many tools or long chats. The settings page of step 6 names the number for your model, and staff are told when they save a plan, or an amount for one customer, with less. The customer then reads that their plan has too few.
 
 **8. The owner of a workspace turns it on** there, under **AI assistant** in their panel, for themselves or for its members too. After a transfer it is off until the new owner turns it on.
 
@@ -493,7 +515,7 @@ A tool with an argument it can't fill is named, for the second parameter. Number
 - A chat is there only for who had it, and only while they still reach all it is about. At each call of a tool it is asked again who the person is, their role, the plan, the switches and the chosen things.
 - A change needs a card with the workspace, the record, and the old and new value. Only its person can confirm it, for 30 minutes, once. At that moment all of this is asked again, and if the record isn't the same any more, nothing runs. The activity log has it with "AI assistant". When its process dies halfway, the card says that nobody knows what came of it, and it doesn't run again.
 - The owner sees how many credits each person used, never what they asked.
-- **Customer AI usage** for staff, behind the permission `ai-customers-staff.usage`: credits and cost for each month, customer and step. It shows no text of customers.
+- **Customer AI usage** for staff, behind the permission `ai-customers-staff.usage`: credits and cost, in the `currency` of your prices, for each month, customer and step. It isn't there until `php artisan migrate` has run. It shows no text of customers.
 - `ai-assistant:prune` deletes what customers wrote when its time has come, in single tenant too: after the days that staff set without a message (90, or empty to keep them), and 30 days after someone lost the workspace or a chosen thing, or since the row of their account or workspace is missing. So a cleanup in the middle of a restore deletes nothing that you still need. Of an account that is anonymized, or deleted through its model, it goes at once.
 
 ### Answers at once
@@ -522,3 +544,5 @@ npm run build       # the admin bundle in dist/ (committed)
 ```
 
 Tests use `laravel/ai`'s fakes, never a real provider.
+
+Every text on a screen needs an Indonesian one in `lang/id.json`; a test names the missing ones. Write what a good Indonesian product would say there, not the English word by word: short, active, "Anda" only where needed. One word for one thing: Undo = Urungkan, trash = tempat sampah, draft = draf, live = tayang, published = terbit, log = log, usage = pemakaian, limit = batas, on/off = aktif/nonaktif, AI provider = layanan AI.

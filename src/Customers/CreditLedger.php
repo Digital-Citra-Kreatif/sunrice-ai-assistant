@@ -9,6 +9,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use stdClass;
+use Sunrice\AiAssistant\Support\PanelTime;
 use Sunrice\Saas\Facades\Saas;
 use Sunrice\Saas\Workspaces\Workspace;
 
@@ -62,11 +63,11 @@ final class CreditLedger
             [$own, $all] = [$this->lock($owner, $month), $this->lock(self::APP, $month)];
             $limit = Saas::for($workspace->owner)->limit(self::AMOUNT); // Null is unlimited.
             if ($limit !== null && $own->used + $own->held + $credits > $limit) {
-                throw new OutOfCredits(ofTheApp: false);
+                throw new OutOfCredits(ofTheApp: false, always: $credits > $limit);
             }
             $ceiling = app(CustomerSettings::class)->ceiling ?? 0;
             if ($all->used + $all->held + $credits > $ceiling) {
-                throw new OutOfCredits(ofTheApp: true);
+                throw new OutOfCredits(ofTheApp: true, always: $credits > $ceiling);
             }
             DB::table(self::USAGE)->whereIn('id', [$own->id, $all->id])->increment('held', $credits);
 
@@ -112,20 +113,13 @@ final class CreditLedger
     /** The calendar month where the business is, as sunrice/saas counts it. */
     public static function month(CarbonInterface $moment): string
     {
-        return self::there($moment)->format('Y-m');
+        return PanelTime::of($moment)->format('Y-m');
     }
 
     /** The day the next month begins there. */
     public static function renews(): CarbonImmutable
     {
-        return self::there(now())->startOfMonth()->addMonth();
-    }
-
-    private static function there(CarbonInterface $moment): CarbonImmutable
-    {
-        $zone = config('sunrice-admin.timezone');
-
-        return CarbonImmutable::instance($moment)->setTimezone(is_string($zone) && $zone !== '' ? $zone : now()->getTimezone());
+        return PanelTime::now()->startOfMonth()->addMonth();
     }
 
     /** @param  array<string, mixed>  $values */

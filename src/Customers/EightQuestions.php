@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\AiAssistant\Customers;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Sunrice\Admin\Users\Impersonation;
 use Sunrice\AiAssistant\Settings\AssistantSettings;
@@ -30,14 +31,9 @@ final class EightQuestions
         if (! $user instanceof Model || $conversation->user_id !== $user->getKey()) {
             return Refusal::NotFound;
         }
-        if (app(Impersonation::class)->active()) {
-            return Refusal::Impersonated;
-        }
-        if (! AssistantSettings::isAllowed()) {
-            return Refusal::Setup;
-        }
-        if (! CustomerSettings::isOn()) {
-            return Refusal::App;
+        $closed = $this->closed();
+        if ($closed !== null) {
+            return $closed;
         }
         $workspace = Workspace::query()->find($conversation->workspace_id);
         $role = $workspace?->roleOf($user);
@@ -56,6 +52,42 @@ final class EightQuestions
         }
 
         return $role === Role::Owner || $switch->others ? null : Refusal::Others;
+    }
+
+    /**
+     * Those of these workspaces where they can start a chat about all of it:
+     * where ask() has no no, asked for all of them at once.
+     *
+     * @param  EloquentCollection<int, Workspace>  $workspaces  read just now, with accessibleTo() this person: so they have a role in each
+     * @return EloquentCollection<int, Workspace>
+     */
+    public function open(Model $user, EloquentCollection $workspaces): EloquentCollection
+    {
+        CustomerSettings::refresh();
+        if ($this->closed() !== null) {
+            return new EloquentCollection;
+        }
+        $switches = WorkspaceSwitch::query()->findMany($workspaces->modelKeys());
+        $plans = []; // The plan is the owner's, so each of them is asked once.
+
+        return $workspaces->load('owner')->filter(function (Workspace $workspace) use ($user, $switches, &$plans): bool {
+            $switch = $switches->find($workspace->id);
+
+            return $workspace->isActive() && $switch !== null && $switch->isOnFor($workspace)
+                && ($workspace->owner_id === $user->getKey() || $switch->others)
+                && ($plans[$workspace->owner_id] ??= Saas::for($workspace->owner)->allows(AiCustomers::FEATURE));
+        });
+    }
+
+    /** Whether nobody can use it now, whatever it is about. */
+    private function closed(): ?Refusal
+    {
+        return match (true) {
+            app(Impersonation::class)->active() => Refusal::Impersonated,
+            ! AssistantSettings::isAllowed() => Refusal::Setup,
+            ! CustomerSettings::isOn() => Refusal::App,
+            default => null,
+        };
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\AiAssistant\Customers\Http;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -112,10 +113,9 @@ final readonly class ChatsController
     {
         $on = DB::table('ai_customer_workspaces')->join('saas_workspaces', 'saas_workspaces.id', '=', 'ai_customer_workspaces.workspace_id')
             ->whereColumn('saas_workspaces.owner_id', 'ai_customer_workspaces.enabled_by')->select('saas_workspaces.id');
-        $found = Workspace::query()->accessibleTo($user)->whereIn('id', $on)->orderBy('name')->orderBy('id')->limit(100)->get()
-            ->filter(fn (Workspace $workspace): bool => $this->questions->ask($user, new Conversation(['user_id' => $user->getAuthIdentifier(), 'workspace_id' => $workspace->id, 'things' => null])) === null);
+        $found = Workspace::query()->accessibleTo($user)->whereIn('id', $on)->orderBy('name')->orderBy('id')->limit(100)->get();
 
-        return array_values($found->map(fn (Workspace $workspace): array => ['id' => $workspace->id, 'name' => $workspace->name])->all());
+        return ! $user instanceof Model ? [] : array_values($this->questions->open($user, $found)->toBase()->map(fn (Workspace $workspace): array => ['id' => $workspace->id, 'name' => $workspace->name])->all());
     }
 
     /**

@@ -2,9 +2,10 @@ import type { ChangeEvent, FormEvent } from 'react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SettingsLayout, useBreadcrumbs, useUnsavedChanges, type SettingsNavEntry } from '@imajiner/admin-sdk/ui';
 import { useForm } from '@inertiajs/react';
+import { number } from '../../lib';
 import { Choice, Field, Problem, Warning } from '../../components/form';
 
-type Tier = { key: string; label: string; available: boolean; companies: string[]; free: boolean };
+type Tier = { key: string; label: string; available: boolean; companies: string[]; free: boolean; /** Credits a month has to have at least for one answer. */ answer: number | null };
 type Props = {
     values: { enabled: boolean; tier: string | null; ceiling: number | null; keepDays: number | null };
     tiers: Tier[];
@@ -57,7 +58,7 @@ export default function Settings({ values, tiers, allowed, on, settingsNav }: Pr
                 <Card>
                     <CardHeader>
                         <CardTitle>{t('Limits')}</CardTitle>
-                        <CardDescription>{t('How many credits one customer gets is part of their plan.')}</CardDescription>
+                        <CardDescription>{t('How many credits one customer gets is part of their plan.')}{tier?.answer != null && ` ${t('With this model, one answer needs :count or more.', { count: number(tier.answer) })}`}</CardDescription>
                     </CardHeader>
                     <CardContent className="aia:grid aia:gap-5 aia:sm:grid-cols-2">
                         <Field id="ceiling" label={t('Credits a month for all customers together')} error={errors.ceiling} help={t('Once they are used up, the assistant stops for everyone until the next month.')}>
@@ -66,6 +67,7 @@ export default function Settings({ values, tiers, allowed, on, settingsNav }: Pr
                         <Field id="keepDays" label={t('Delete chats after this many days without a message')} error={errors.keepDays} help={t('This can\'t be undone. Leave it empty to keep them until the customer deletes them.')}>
                             <Input id="keepDays" type="number" min={1} max={3650} step={1} inputMode="numeric" value={data.keepDays} aria-invalid={errors.keepDays !== undefined} onChange={(event: ChangeEvent<HTMLInputElement>) => form.setData('keepDays', event.target.value)} />
                         </Field>
+                        {tier?.answer != null && data.ceiling !== '' && Number(data.ceiling) < tier.answer && <div className="aia:sm:col-span-2"><Warning>{t('With so few AI credits a month the assistant can\'t answer. One answer needs :count or more.', { count: number(tier.answer) })}</Warning></div>}
                     </CardContent>
                 </Card>
 

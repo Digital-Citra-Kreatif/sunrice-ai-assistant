@@ -214,9 +214,10 @@ The routes of the chat have tests in this package. Until saas knows that, the ap
 - An amount `ai_credits`: so many credits a month, with `Saas::amount('ai_credits', 'AI credits', used: …)`, since saas 0.4.3. An amount that nobody set is 0. "Unlimited" has to be chosen, and the ceiling of the app holds for it too.
 - **saas only shows and compares an amount.** It keeps what somebody may have, asks this package how much is used, and refuses nothing. So this package writes the owner down with each step, and refuses what is too much under its own lock (7.2).
 - "Used" is what was used plus what is held, so what saas shows as left is what a next step can have.
+- A month has to have at least what one step can cost, or no answer ever starts: `Credits::forAnAnswer()`, 9 with the default config. A plan with less can be saved, and staff are told at once; the customer reads that the plan has too few, not to wait for the next month.
 - A form of saas takes at most 1,000,000 a month. Whoever needs more chooses "unlimited", or gives a credit more weight in the config.
 
-**A credit** is a fixed weight of tokens for each model, set in the config (`customers.weights`): by default 1 credit for 1,000 tokens in, and 4 for 1,000 out, rounded up for each step. A customer never sees tokens. The costs in money are for staff only, from a price per model in the config (`customers.prices`). Without a price the cost isn't known, and the page of staff says for how many steps that is so.
+**A credit** is a fixed weight of tokens for each model, set in the config (`customers.weights`): by default 1 credit for 1,000 tokens in, and 4 for 1,000 out, rounded up for each step. A customer never sees tokens. The costs in money are for staff only, from a price per model in the config (`customers.prices`, in `customers.currency`). Without a price the cost isn't known, and the page of staff says for how many steps that is so.
 
 **A month** is a calendar month in the time zone of the business, as saas counts it. A step belongs to the month of its hold, also when it ends in the next one. It is charged to who owns the workspace when a step starts. After a transfer the new owner pays for new use, and what was used stays with the old one. When a plan gets smaller, the new amount counts at once, and what was used stays used.
 
@@ -398,6 +399,7 @@ The same chat as staff have: same components, look, dark mode. What changes:
 | The connection was lost. Checking whether this was saved… | Koneksi terputus. Mengecek apakah perubahan tersimpan… |
 | That did not arrive. | Permintaan belum terkirim. |
 | There are not enough AI credits left this month. New ones come on 1 January. | Kredit AI bulan ini tidak cukup lagi. Kredit baru tersedia 1 Januari. |
+| This answer needs more AI credits than the plan of this workspace has in a month. | Jawaban ini butuh lebih banyak kredit AI daripada jatah sebulan di paket workspace ini. |
 | Your answers in other chats are still being written. Wait until one is done. | Jawaban di chat Anda yang lain masih ditulis. Tunggu sampai salah satunya selesai. |
 | Others on the plan of this workspace are getting answers right now. Try again in a minute. | Pengguna lain di paket workspace ini sedang menerima jawaban. Coba lagi sebentar lagi. |
 | It is busy right now. Try again in a minute. | Asisten sedang ramai dipakai. Coba lagi sebentar lagi. |

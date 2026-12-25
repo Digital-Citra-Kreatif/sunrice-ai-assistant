@@ -11,6 +11,8 @@ type Props = {
     months: string[];
     /** The limit for all customers together; null for a month that is over. */
     ceiling: number | null;
+    /** Of the prices in the config, such as USD. */
+    currency: string | null;
     used: number;
     held: number;
     totals: Numbers & { expired: number; failed: number; over: number };
@@ -18,25 +20,26 @@ type Props = {
     log: { data: Step[]; current_page: number; last_page: number };
 };
 
-const money = (cost: number | null) => (cost === null ? '—' : cost.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 }));
 const right = 'aia:text-right aia:tabular-nums';
 const name = 'aia:whitespace-normal aia:[overflow-wrap:anywhere]';
 const wide = 'aia:hidden aia:sm:table-cell';
+const wider = 'aia:hidden aia:lg:table-cell';
 
-export default function Usage({ month, months, ceiling, used, held, totals, owners, log }: Props) {
+export default function Usage({ month, months, currency, ceiling, used, held, totals, owners, log }: Props) {
     useBreadcrumbs([{ label: t('Customer AI usage') }]);
     const visit = (query: { month?: string; page?: number }) => router.get(adminUrl('ai-customers'), { month, ...query }, { preserveScroll: true });
+    const money = (cost: number | null) => (cost === null ? '—' : `${currency ? `${currency}\u00a0` : ''}${cost.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`);
     const status: Record<Status, string> = { held: t('In progress'), settled: t('Done'), failed: t('Failed'), expired: t('Cut off') };
 
     return (
-        <div className="aia:flex aia:flex-col aia:gap-4">
+        <div className="aia:flex aia:flex-col aia:gap-6">
             <PageHeader title={t('Customer AI usage')} description={t('Credits and costs per customer. What customers write is not shown anywhere.')} />
             <Select value={month} onValueChange={(chosen: string) => visit({ month: chosen, page: 1 })}>
                 <SelectTrigger className="aia:w-56" aria-label={t('Month')}><SelectValue /></SelectTrigger>
                 <SelectContent>{months.map((option) => <SelectItem key={option} value={option}>{monthName(option)}</SelectItem>)}</SelectContent>
             </Select>
 
-            <div className="aia:grid aia:gap-4 aia:sm:grid-cols-3">
+            <div className="aia:grid aia:gap-4 aia:lg:grid-cols-3">
                 <Figure label={t('Credits used')} value={number(used)}
                     help={[ceiling !== null && t('of :limit for all customers', { limit: number(ceiling) }), held > 0 && t(':count held for answers that are running', { count: number(held) })]} />
                 <Figure label={t('Cost')} value={money(totals.cost)} help={[totals.unpriced > 0 && t(':count steps have no known cost', { count: number(totals.unpriced) })]} />
@@ -75,7 +78,7 @@ export default function Usage({ month, months, ceiling, used, held, totals, owne
                 <CardContent>
                     <Table>
                         <TableHeader>
-                            <TableRow><TableHead>{t('When')}</TableHead><TableHead>{t('Customer')}</TableHead><TableHead className={wide}>{t('AI model')}</TableHead><TableHead className={right}>{t('Credits')}</TableHead><TableHead className={`${right} ${wide}`}>{t('Cost')}</TableHead><TableHead className={wide}>{t('Status')}</TableHead></TableRow>
+                            <TableRow><TableHead>{t('When')}</TableHead><TableHead>{t('Customer')}</TableHead><TableHead className={wider}>{t('AI model')}</TableHead><TableHead className={right}>{t('Credits')}</TableHead><TableHead className={`${right} ${wide}`}>{t('Cost')}</TableHead><TableHead className={wider}>{t('Status')}</TableHead></TableRow>
                         </TableHeader>
                         <TableBody>
                             {log.data.length === 0 && <Empty columns={6} />}
@@ -85,12 +88,12 @@ export default function Usage({ month, months, ceiling, used, held, totals, owne
                                     <TableCell className={name}>
                                         {step.owner}
                                         <div className="aia:text-xs aia:text-muted-foreground">{step.workspace}</div>
-                                        {step.status !== 'settled' && <Badge variant="outline" className="aia:mt-1 aia:sm:hidden">{status[step.status]}</Badge>}
+                                        {step.status !== 'settled' && <Badge variant="outline" className="aia:mt-1 aia:lg:hidden">{status[step.status]}</Badge>}
                                     </TableCell>
-                                    <TableCell className={`${name} ${wide}`}>{step.model ?? '—'}</TableCell>
+                                    <TableCell className={`${name} ${wider}`}>{step.model ?? '—'}</TableCell>
                                     <TableCell className={right}>{number(step.credits)}</TableCell>
                                     <TableCell className={`${right} ${wide}`}>{money(step.cost)}</TableCell>
-                                    <TableCell className={wide}><Badge variant={step.status === 'settled' ? 'secondary' : 'outline'}>{status[step.status]}</Badge></TableCell>
+                                    <TableCell className={wider}><Badge variant={step.status === 'settled' ? 'secondary' : 'outline'}>{status[step.status]}</Badge></TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>

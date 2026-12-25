@@ -437,3 +437,13 @@ it('is in the menu of who can use it, turn it on or read a chat', function () {
     openForCustomers(['enabled' => false]);
     expect($menu($this->mia))->toBeTrue()->and($menu($this->olga))->toBeFalse();
 });
+
+it('tells the model which day it is where the business is', function () {
+    config(['app.timezone' => 'UTC', 'sunrice-admin.timezone' => 'Asia/Jakarta']);
+    $this->travelTo('2026-12-31 20:00:00'); // 03:00 on 1 January in Jakarta.
+    CustomerAgent::fake(['Hi.']);
+
+    ask(($this->chat)());
+
+    CustomerAgent::assertPrompted(fn ($prompt): bool => str_contains((string) $prompt->agent->instructions(), 'Today is Friday, 1 January 2027.'));
+});

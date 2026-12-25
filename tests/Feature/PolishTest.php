@@ -73,7 +73,7 @@ describe('the Confirm card', function () {
         $draft = product('Meja');
         $draft->forceFill(['title' => null, 'draft_title' => 'QA AI assistant test'])->save();
         expect(app(ConfirmLabel::class)->for('cms_trash_entry', ['id' => $draft->entry_id]))->toBe('Move to trash: product “QA AI assistant test”');
-        expect(app(ConfirmLabel::class)->for('cms_trash_entry', ['id' => product('Kursi')->entry_id], null, 'id'))->toStartWith('Pindahkan ke sampah: ');
+        expect(app(ConfirmLabel::class)->for('cms_trash_entry', ['id' => product('Kursi')->entry_id], null, 'id'))->toStartWith('Pindahkan ke tempat sampah: ');
     });
 
     it('takes a store tool\'s own sentence, and never shows a tool name', function () {

@@ -13,6 +13,7 @@ use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Promptable;
 use Sunrice\AiAssistant\Customers\Conversation;
+use Sunrice\AiAssistant\Support\PanelTime;
 
 /** The assistant of customers, in one conversation. It looks things up, and asks for a change with a card. */
 #[RepairToolCalls]
@@ -45,7 +46,7 @@ final class CustomerAgent implements Agent, Conversational, HasMiddleware, HasTo
     {
         $app = config()->string('app.name');
         $changes = array_any($this->tools(), fn (ScopedTool $tool): bool => $tool->changes()) ? self::CHANGES : self::NO_CHANGES;
-        $today = now()->isoFormat('dddd, D MMMM YYYY');
+        $today = PanelTime::now()->isoFormat('dddd, D MMMM YYYY');
 
         return <<<TEXT
             You are the assistant in the customer panel of {$app}. You help one customer with {$this->about}, and with nothing else.

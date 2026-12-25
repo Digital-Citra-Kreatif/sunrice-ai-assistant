@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Sunrice\Admin\Panel;
 use Sunrice\AiAssistant\Customers\CreditLedger;
 use Sunrice\AiAssistant\Customers\CustomerAssistantStaffPlugin;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -26,7 +29,7 @@ it('shows staff credits, cost and how it ended', function () {
     $this->actingAs(staffMember(CustomerAssistantStaffPlugin::USAGE));
     $page = ($this->props)();
 
-    expect($page)->used->toBe(25)->held->toBe(8)->ceiling->toBe(5000)
+    expect($page)->currency->toBe('USD')->used->toBe(25)->held->toBe(8)->ceiling->toBe(5000)
         ->totals->toBe(['steps' => 4, 'credits' => 25, 'cost' => 0.05, 'unpriced' => 1, 'expired' => 0, 'failed' => 1, 'over' => 1])
         ->and($page['owners'])->toBe([['id' => $this->acme->owner_id, 'name' => 'Olga', 'steps' => 4, 'credits' => 25, 'cost' => 0.05, 'unpriced' => 1]])
         ->and(array_map(fn (array $row): array => [$row['owner'], $row['workspace'], $row['model'], $row['credits'], $row['status']], $page['log']['data']))->toBe([
@@ -42,6 +45,28 @@ it('shows staff credits, cost and how it ended', function () {
 it('is only for staff with its permission', function () {
     $this->actingAs(staffMember(CustomerAssistantStaffPlugin::SETTINGS));
     $this->get('/admin/ai-customers')->assertForbidden();
+});
+
+it('is not there, nor in the menu, until its tables are', function () {
+    $this->actingAs($staff = staffMember(CustomerAssistantStaffPlugin::USAGE));
+    $menu = fn (): bool => str_contains((string) json_encode(app(Panel::class)->navigationFor($staff)), 'ai-customers');
+    expect($menu())->toBeTrue();
+    Schema::partialMock()->shouldReceive('hasTable')->andReturnUsing(fn (string $table): bool => ! str_starts_with($table, 'ai_customer'));
+
+    expect($menu())->toBeFalse();
+    $this->get('/admin/ai-customers')->assertNotFound();
+});
+
+it('finds a month by an index, and works without it', function () {
+    $this->actingAs(staffMember(CustomerAssistantStaffPlugin::USAGE));
+    $before = ($this->props)();
+    $plan = fn (): string => (string) json_encode(DB::select('explain query plan select * from ai_customer_requests where month = ? order by id desc limit 50', ['2027-01']));
+    $indexed = fn (): bool => str_contains($plan(), 'ai_customer_requests_month_id_index');
+    DB::getDriverName() !== 'sqlite' || expect($indexed())->toBeTrue();
+
+    $migration = require dirname(__DIR__, 2).'/database/migrations/2026_12_25_000003_add_month_index_to_ai_customer_requests.php';
+    DB::getDriverName() !== 'sqlite' || $migration->down(); // MariaDB would end the transaction of the test.
+    expect(($this->props)())->toEqual($before);
 });
 
 it('shows no text of a customer on any page of staff about them', function () {

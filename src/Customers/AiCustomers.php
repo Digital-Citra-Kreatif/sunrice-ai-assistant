@@ -6,11 +6,14 @@ namespace Sunrice\AiAssistant\Customers;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Sunrice\Account\Events\Anonymized;
 use Sunrice\Admin\Assets\PluginBundle;
 use Sunrice\Admin\Exceptions\PanelMisconfigured;
 use Sunrice\Admin\Panel;
 use Sunrice\Saas\Facades\Saas;
+use Sunrice\Saas\Limits\Override;
+use Sunrice\Saas\Plans\Product;
 
 /**
  * The assistant for the customers of a multi-tenant app. The staff side is
@@ -37,6 +40,12 @@ final class AiCustomers
         return class_exists(Saas::class) && Saas::multiTenant();
     }
 
+    /** Whether `migrate` has made what the page with their use reads. Until then it isn't there. */
+    public static function hasTables(): bool
+    {
+        return Schema::hasTable('ai_customer_usage') && Schema::hasTable('ai_customer_requests');
+    }
+
     /** @internal */
     public static function requireSaas(string $plugin): void
     {
@@ -59,6 +68,8 @@ final class AiCustomers
         app()->instance(self::class, new self);
         Saas::feature(self::FEATURE, 'AI assistant');
         Saas::amount(CreditLedger::AMOUNT, 'AI credits', fn (int $owner, CarbonImmutable $since): int => app(CreditLedger::class)->used($owner, $since));
+        Event::listen('eloquent.saved: '.Product::class, fn (Product $product) => TooFewCredits::inPlan($product));
+        Event::listen('eloquent.saved: '.Override::class, fn (Override $own) => TooFewCredits::forOne($own));
         Event::listen('eloquent.retrieved: *', fn (string $event, array $payload) => ScopeGuard::look($payload[0]));
         Event::listen(Anonymized::class, fn (Anonymized $event) => app(Cleanup::class)->forget((int) $event->profile->user_id));
         // Of any model, as an app can extend the one of the panel. One that is only put in the trash still exists.

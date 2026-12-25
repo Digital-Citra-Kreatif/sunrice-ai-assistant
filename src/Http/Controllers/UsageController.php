@@ -5,25 +5,26 @@ declare(strict_types=1);
 namespace Sunrice\AiAssistant\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 use Sunrice\AiAssistant\Limits\UsageLimiter;
 use Sunrice\AiAssistant\Models\AssistantRequest;
+use Sunrice\AiAssistant\Support\PanelTime;
 
 /** Administration → AI usage: tokens and requests this month, per day, per admin and per model, against the limits. */
 final class UsageController
 {
     public function __invoke(Request $request, UsageLimiter $limiter): Response
     {
-        $start = now()->startOfMonth();
+        $today = PanelTime::now()->startOfDay();
+        $start = PanelTime::startOfMonth();
         $counted = fn () => AssistantRequest::query()->where('counts_toward_limits', true);
-        $daily = $counted()->where('created_at', '>=', now()->subDays(29)->startOfDay())
+        $daily = $counted()->where('created_at', '>=', PanelTime::stored($today->subDays(29)))
             ->get(['created_at', 'tokens_in', 'tokens_out', 'status'])
-            ->groupBy(fn (AssistantRequest $r) => $r->created_at->toDateString());
+            ->groupBy(fn (AssistantRequest $r) => PanelTime::of($r->created_at)->toDateString());
         $days = [];
         for ($i = 29; $i >= 0; $i--) {
-            $date = now()->subDays($i)->toDateString();
+            $date = $today->subDays($i)->toDateString();
             $rows = $daily->get($date, collect());
             $days[] = ['date' => $date, 'requests' => $rows->count(), 'tokens' => (int) $rows->sum(fn ($r) => $r->tokens_in + $r->tokens_out)];
         }
@@ -35,7 +36,7 @@ final class UsageController
         $excluded = AssistantRequest::query()->where('created_at', '>=', $start)->where('counts_toward_limits', false)->count();
 
         return Inertia::render('AiAssistant/Usage', [
-            'month' => Carbon::now()->format('F Y'),
+            'month' => $today->translatedFormat('F Y'),
             'usage' => $limiter->usage($request->user()),
             'days' => $days,
             'byUser' => $group('user_name'),

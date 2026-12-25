@@ -126,7 +126,7 @@ namespace {
         [$text, $parts] = ask($this->chat);
 
         expect($text)->toBe('')->and(stopped($parts))->toBe('credits')->and(ledger())->toHaveCount(1)
-            ->and(collect($parts)->firstWhere('type', 'data-stopped')['data']['message'])->toContain('1 ')
+            ->and(collect($parts)->firstWhere('type', 'data-stopped')['data']['message'])->toBe('This answer needs more AI credits than the plan of this workspace has in a month.')
             ->and(array_column(Chats::messages($this->chat->id), 'role'))->toBe(['user']);
         CustomerAgent::assertPromptedTimes(1);
     });

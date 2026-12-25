@@ -32,9 +32,12 @@ final class NotNow extends RuntimeException
     {
         $date = CreditLedger::renews()->locale(app()->getLocale())->translatedFormat('j F');
 
-        return new self('credits', $credits->ofTheApp
-            ? __('The assistant has done all it can this month. It is back on :date.', ['date' => $date])
-            : __('There are not enough AI credits left this month. New ones come on :date.', ['date' => $date]));
+        return new self('credits', match (true) {
+            $credits->ofTheApp && $credits->always => __('The assistant can\'t answer this for now.'),
+            $credits->ofTheApp => __('The assistant has done all it can this month. It is back on :date.', ['date' => $date]),
+            $credits->always => __('This answer needs more AI credits than the plan of this workspace has in a month.'),
+            default => __('There are not enough AI credits left this month. New ones come on :date.', ['date' => $date]),
+        });
     }
 
     /** It is an answer and no error, so no log has it. */
