@@ -121,7 +121,7 @@ final class ConversationController
     public function rename(Request $request, string $conversation): JsonResponse
     {
         $open = $this->conversation($request->user(), $conversation) ?? abort(404);
-        $data = $request->validate(['title' => ['required', 'string', 'max:120']]);
+        $data = $request->validate(['title' => ['required', 'string', 'max:120']], attributes: ['title' => __('Name')]);
         $open->forceFill(['title' => $data['title']])->save();
 
         return response()->json(['id' => $open->id, 'title' => $open->getAttribute('title')]);

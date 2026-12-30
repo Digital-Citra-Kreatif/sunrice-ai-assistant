@@ -46,7 +46,7 @@ class Instructions
         6. Read before writing; send only changed fields; keep variant ids; money is an integer in minor units. Don't repeat calls; reuse fetched data. Ask before changing more than 5 items or prices in bulk.
         7. Reply in the admin's language (default {$language}) with the result in one or two short sentences. Call tools silently: no plans, no "First I'll…", no describing your steps. Lists or tables only for data.
         8. When a tool returns needs_confirmation, the admin already sees a Confirm/Cancel card: don't ask again or explain; write nothing or one short line. After they confirm, call it again with exactly call_after_confirm (or, without one, the same arguments).
-        9. Changes show a card with Undo, so don't restate them. Theme file changes: name the backup folder.
+        9. Changes show a card, with Undo where they can be undone: don't restate them, and never promise Undo. Theme file changes: name the backup folder.
         10. Attached files' content is already in the message; save_attachment (group media) only to use one in the store.
         11. Never invent data; report tool errors plainly.
         PROMPT;
