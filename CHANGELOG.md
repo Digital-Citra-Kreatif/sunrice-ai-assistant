@@ -6,6 +6,11 @@
 
 - An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, the one way to a tool, a chat that reads, changes that a person confirms on a card, credits per person for the owner of a workspace, and `AssistantIsolation::check()` to test an app's tools. The model knows which day it is in the time zone of the panel, and costs are shown in the currency of your prices (`customers.currency`). Staff are told when a plan has too few credits for one answer, and so is the customer. The page of the assistant asks for all workspaces at once, and the usage page finds a month by an index. One person or owner can't take all places for answers (`customers.at_once_per_person`, `at_once_per_owner`). All of it is off until staff turn it on, put it in a plan, and the owner of a workspace turns it on there. A store sees nothing of it.
 - A customer keeps the question and the words of an answer that broke halfway, and one line says why an answer isn't whole.
+
+## 0.2.5 (2026-12-30)
+
+**After you update:** there is nothing to migrate. Publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
+
 - On a phone, staff reach their earlier chats, the search and a new chat with **Your chats** and **New chat** above the chat, and the field to write in is on the screen at once.
 - The assistant no longer says that every change can be undone. The card that asks before a change that can't be (a tool in `tools.irreversible`, such as a refund) says so above **Confirm**.
 - A question that got no answer has a **Try again** button, also after a reload.
