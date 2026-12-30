@@ -102,7 +102,7 @@ export default function Logs({ filters, requests, users, models, keepDays }: Pro
                                 {requests.data.map((r, index) => {
                                     const dt = new Date(r.created_at);
                                     return (
-                                        <TableRow key={r.id} className="sunrice-row-in aia:cursor-pointer" style={{ '--i': index } as CSSProperties} onClick={() => show(r.id)}>
+                                        <TableRow key={r.id} className="sunrice-row-in" style={{ '--i': index } as CSSProperties}>
                                             <TableCell className="aia:text-xs aia:text-muted-foreground" title={dt.toLocaleString(locale())}>
                                                 <div className="aia:whitespace-nowrap">{dt.toLocaleDateString(locale())}</div>
                                                 <div className="aia:whitespace-nowrap">{dt.toLocaleTimeString(locale())}</div>
@@ -112,7 +112,10 @@ export default function Logs({ filters, requests, users, models, keepDays }: Pro
                                                 <div className="aia:truncate aia:text-xs aia:text-muted-foreground">{r.ip}</div>
                                             </TableCell>
                                             <TableCell className="aia:min-w-0">
-                                                <div className="aia:truncate" title={r.prompt ?? undefined}>{r.prompt}</div>
+                                                <button type="button" onClick={() => show(r.id)} title={r.prompt ?? undefined} aria-haspopup="dialog"
+                                                    className="aia:block aia:max-w-full aia:cursor-pointer aia:truncate aia:rounded-sm aia:text-left aia:font-medium aia:underline-offset-4 aia:hover:underline">
+                                                    {r.prompt || t('Request #:id', { id: r.id })}
+                                                </button>
                                                 {r.error && <div className="aia:truncate aia:text-xs aia:text-destructive" title={r.error}>{r.error}</div>}
                                             </TableCell>
                                             <TableCell><StatusBadge status={r.status} /></TableCell>

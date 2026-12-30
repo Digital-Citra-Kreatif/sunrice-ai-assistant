@@ -4,9 +4,9 @@ import { DefaultChatTransport, type FileUIPart, type UIMessage } from 'ai';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
-    Button, Dialog, DialogContent, DialogHeader, DialogTitle, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent, TooltipTrigger, toast, useBreadcrumbs,
+    Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Label, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent, TooltipTrigger, toast, useBreadcrumbs,
 } from '@imajiner/admin-sdk/ui';
-import { ArrowUp, File as FileIcon, FileJson, FileSpreadsheet, FileText, MessageSquarePlus, MessagesSquare, Paperclip, Search, ShieldCheck, Square, X } from 'lucide-react';
+import { ArrowUp, File as FileIcon, FileJson, FileSpreadsheet, FileText, LoaderCircle, MessageSquarePlus, MessagesSquare, Paperclip, Search, ShieldCheck, Square, X } from 'lucide-react';
 import { ChangeCard } from '../components/ChangeCard';
 import { AnswerEnd, AnswerRow, AnswerText, Avatar, type Ended, FIELD, OwnText, PANE, Retry, Start, TEXT, Waiting, chatRow } from '../components/chat';
 import { ConfirmationCard } from '../components/ConfirmationCard';
@@ -54,7 +54,9 @@ export default function Chat(props: Props) {
     const [search, setSearch] = useState('');
     const [listing, setListing] = useState(false);
     const [tier, setTier] = useState(() => storedTier(props.tiers, props.defaultTier));
-    const current = props.conversation;
+    // A chat that starts here gets its id with the first answer.
+    const [open, setOpen] = useState(props.conversation?.id);
+    const [renaming, setRenaming] = useState(false);
 
     const refresh = async (query = search) => {
         try {
@@ -82,6 +84,7 @@ export default function Chat(props: Props) {
     };
 
     const menu = [
+        ...(open ? [{ label: t('Rename this chat'), onSelect: () => setRenaming(true) }] : []),
         ...(props.canViewLogs ? [
             { label: t('Assistant log'), href: adminUrl('ai-assistant/logs') },
             { label: t('Usage'), href: adminUrl('ai-assistant/usage') },
@@ -91,7 +94,7 @@ export default function Chat(props: Props) {
     const list = (
         <>
             <div className="aia:p-2 aia:space-y-2 aia:border-b aia:border-border">
-                <Button asChild variant={current ? 'outline' : 'secondary'} className="aia:w-full aia:justify-start">
+                <Button asChild variant={open ? 'outline' : 'secondary'} className="aia:w-full aia:justify-start">
                     <Link href={props.urls.base}><MessageSquarePlus className="aia:size-4" /> {t('New chat')}</Link>
                 </Button>
                 <label className="aia:relative aia:block">
@@ -106,7 +109,7 @@ export default function Chat(props: Props) {
                 )}
                 {conversations.map((c, index) => (
                     <Link key={c.id} href={`${props.urls.base}/c/${c.id}`} preserveScroll
-                        className={chatRow(c.id === current?.id)}
+                        className={chatRow(c.id === open)}
                         style={{ '--i': index } as CSSProperties}>
                         <span className="aia:flex-1 aia:truncate">{c.title || t('Untitled')}</span>
                         <span className="aia:shrink-0 aia:text-xs aia:text-muted-foreground">{when(c.updated_at)}</span>
@@ -129,7 +132,7 @@ export default function Chat(props: Props) {
                 )} />
             <div className="aia-chat aia:flex aia:gap-4">
                 <aside className="aia:hidden aia:md:flex aia:w-64 aia:shrink-0 aia:flex-col aia:rounded-xl aia:border aia:border-border aia:bg-card aia:shadow-card aia:overflow-hidden">{list}</aside>
-                <ChatPane key={current?.id ?? 'new'} {...props} tier={tier} onTier={chooseTier} onSaved={() => refresh()} />
+                <ChatPane key={props.conversation?.id ?? 'new'} {...props} tier={tier} onTier={chooseTier} onSaved={(id) => { setOpen(id ?? open); refresh(); }} />
             </div>
             <Dialog open={listing} onOpenChange={setListing}>
                 {/* The focus is on the dialog, not in the search: that would open the keyboard of a phone. */}
@@ -138,7 +141,50 @@ export default function Chat(props: Props) {
                     <div className="aia:flex aia:max-h-[60dvh] aia:min-w-0 aia:flex-col">{list}</div>
                 </DialogContent>
             </Dialog>
+            {open && renaming && (
+                <RenameDialog url={`${props.urls.base}/conversations/${open}`} title={conversations.find((c) => c.id === open)?.title ?? props.conversation?.title ?? ''}
+                    onClose={() => setRenaming(false)} onRenamed={() => refresh()} />
+            )}
         </div>
+    );
+}
+
+function RenameDialog({ url, title, onClose, onRenamed }: { url: string; title: string; onClose: () => void; onRenamed: () => void }) {
+    const [name, setName] = useState(title);
+    const [error, setError] = useState<string>();
+    const [busy, setBusy] = useState(false);
+    const save = async (e: FormEvent) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+            await request(url, { method: 'PATCH', body: JSON.stringify({ title: name }) });
+            toast.success(t('Saved.'));
+            onRenamed();
+            onClose();
+        } catch (e) {
+            setError((e as Error).message);
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Dialog open onOpenChange={onClose}>
+            <DialogContent aria-describedby={undefined}>
+                <form onSubmit={save} noValidate className="aia:grid aia:gap-4">
+                    <DialogHeader><DialogTitle>{t('Rename this chat')}</DialogTitle></DialogHeader>
+                    <div className="aia:grid aia:gap-2">
+                        <Label htmlFor="chat-name">{t('Name')}</Label>
+                        <Input id="chat-name" value={name} onChange={(e: { target: { value: string } }) => { setName(e.target.value); setError(undefined); }} maxLength={120}
+                            aria-invalid={error ? true : undefined} aria-describedby={error ? 'chat-name-error' : undefined} />
+                        {error && <p id="chat-name-error" role="alert" className="aia:text-sm aia:text-destructive">{error}</p>}
+                    </div>
+                    <DialogFooter>
+                        <Button type="button" variant="ghost" onClick={onClose}>{t('Cancel')}</Button>
+                        <Button type="submit" disabled={busy}>{busy && <LoaderCircle className="aia:size-4 aia:animate-spin" />} {t('Save')}</Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -160,7 +206,7 @@ function UsageFooter({ usage }: { usage: Usage }) {
     );
 }
 
-type PaneProps = Props & { tier: string; onTier: (key: string) => void; onSaved: () => void };
+type PaneProps = Props & { tier: string; onTier: (key: string) => void; onSaved: (id: string | null) => void };
 
 function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, settingsUrl, hasProvider, attachments, areas, showToolCalls }: PaneProps) {
     const idRef = useRef<string | null>(conversation?.id ?? null);
@@ -195,11 +241,11 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
                 window.history.replaceState(window.history.state, '', `${urls.base}/c/${id}`);
             }
             if (isAbort) setMessages((all) => all.map((m) => (m.id === message.id && m.role === 'assistant' ? { ...m, metadata: { ...m.metadata, ended: 'stopped' } } : m)));
-            onSaved();
+            onSaved(idRef.current);
         },
         onError: (e) => {
             toast.error(e.message || t('The assistant could not answer.'));
-            onSaved();
+            onSaved(idRef.current);
         },
     });
 
