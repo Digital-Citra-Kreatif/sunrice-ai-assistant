@@ -98,6 +98,17 @@ it('does nothing after Cancel, and shows each card\'s state when the chat is reo
     expect($result)->toHaveKey('needs_confirmation', true);
 });
 
+it('says on the card that a change has no Undo, for the tools the configuration names', function () {
+    $card = fn (string $feature): array => useTool('commerce_set_store_feature', ['feature' => $feature, 'on' => ! app(Features::class)->switchedOn($feature)])['confirmation'];
+    expect($card('wishlist'))->not->toHaveKey('undoable');
+
+    config()->set('ai-assistant.tools.irreversible', ['commerce_set_store_feature']);
+    $asked = $card('vouchers');
+
+    expect($asked['undoable'])->toBeFalse()
+        ->and(app(ConfirmationGate::class)->find(auth()->user(), $asked['id'])['undoable'])->toBeFalse();
+});
+
 it('keeps each admin\'s cards to themselves', function () {
     $card = useTool('commerce_set_store_feature', ['feature' => 'wishlist', 'on' => ! wishlistOn()])['confirmation'];
 

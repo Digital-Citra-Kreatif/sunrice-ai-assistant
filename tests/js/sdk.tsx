@@ -6,3 +6,10 @@ const Plain = ({ children }: { children?: ReactNode }) => <>{children}</>;
 export const t = (text: string, replace: Record<string, string> = {}) => Object.entries(replace).reduce((all, [key, value]) => all.replace(`:${key}`, value), text);
 export const adminUrl = (path = '') => `/admin${path ? `/${path}` : ''}`;
 export { Plain as Button, Plain as Dialog, Plain as DialogContent, Plain as DialogDescription, Plain as DialogFooter, Plain as DialogHeader, Plain as DialogTitle };
+
+export const useBreadcrumbs = () => {};
+export const toast = { error: () => {}, success: () => {} };
+export const PageHeader = ({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) => <header><h1>{title}</h1><p>{description}</p>{actions}</header>;
+export {
+    Plain as Badge, Plain as Select, Plain as SelectContent, Plain as SelectItem, Plain as SelectTrigger, Plain as SelectValue, Plain as Tooltip, Plain as TooltipContent, Plain as TooltipTrigger,
+};

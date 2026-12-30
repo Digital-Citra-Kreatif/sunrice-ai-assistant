@@ -4,11 +4,11 @@ import { DefaultChatTransport, type FileUIPart, type UIMessage } from 'ai';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
-    Button, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent, TooltipTrigger, toast, useBreadcrumbs,
+    Button, Dialog, DialogContent, DialogHeader, DialogTitle, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent, TooltipTrigger, toast, useBreadcrumbs,
 } from '@imajiner/admin-sdk/ui';
-import { ArrowUp, File as FileIcon, FileJson, FileSpreadsheet, FileText, MessageSquarePlus, Paperclip, Search, ShieldCheck, Square, X } from 'lucide-react';
+import { ArrowUp, File as FileIcon, FileJson, FileSpreadsheet, FileText, MessageSquarePlus, MessagesSquare, Paperclip, Search, ShieldCheck, Square, X } from 'lucide-react';
 import { ChangeCard } from '../components/ChangeCard';
-import { AnswerEnd, AnswerRow, AnswerText, Avatar, type Ended, FIELD, OwnText, PANE, Start, TEXT, Waiting, chatRow } from '../components/chat';
+import { AnswerEnd, AnswerRow, AnswerText, Avatar, type Ended, FIELD, OwnText, PANE, Retry, Start, TEXT, Waiting, chatRow } from '../components/chat';
 import { ConfirmationCard } from '../components/ConfirmationCard';
 import { ToolCard, type ToolPart } from '../components/ToolCard';
 import {
@@ -52,6 +52,7 @@ export default function Chat(props: Props) {
     const [conversations, setConversations] = useState(props.conversations);
     const [usage, setUsage] = useState(props.usage);
     const [search, setSearch] = useState('');
+    const [listing, setListing] = useState(false);
     const [tier, setTier] = useState(() => storedTier(props.tiers, props.defaultTier));
     const current = props.conversation;
 
@@ -87,39 +88,56 @@ export default function Chat(props: Props) {
         ] : []),
     ];
 
+    const list = (
+        <>
+            <div className="aia:p-2 aia:space-y-2 aia:border-b aia:border-border">
+                <Button asChild variant={current ? 'outline' : 'secondary'} className="aia:w-full aia:justify-start">
+                    <Link href={props.urls.base}><MessageSquarePlus className="aia:size-4" /> {t('New chat')}</Link>
+                </Button>
+                <label className="aia:relative aia:block">
+                    <Search className="aia:absolute aia:left-2.5 aia:top-1/2 aia:-translate-y-1/2 aia:size-3.5 aia:text-muted-foreground" aria-hidden />
+                    <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search chats')} aria-label={t('Search chats')}
+                        className="aia:h-8 aia:w-full aia:rounded-md aia:border aia:border-input aia:bg-background aia:pl-8 aia:pr-2 aia:text-sm aia:outline-none aia:focus-visible:ring-4 aia:focus-visible:ring-ring-glow aia:focus-visible:border-ring" />
+                </label>
+            </div>
+            <nav className="aia:min-h-0 aia:flex-1 aia:overflow-y-auto aia:p-1.5" aria-label={t('Chats')}>
+                {conversations.length === 0 && (
+                    <p className="aia:px-2 aia:py-6 aia:text-center aia:text-xs aia:text-muted-foreground">{search ? t('No chats match.') : t('Your chats show here.')}</p>
+                )}
+                {conversations.map((c, index) => (
+                    <Link key={c.id} href={`${props.urls.base}/c/${c.id}`} preserveScroll
+                        className={chatRow(c.id === current?.id)}
+                        style={{ '--i': index } as CSSProperties}>
+                        <span className="aia:flex-1 aia:truncate">{c.title || t('Untitled')}</span>
+                        <span className="aia:shrink-0 aia:text-xs aia:text-muted-foreground">{when(c.updated_at)}</span>
+                    </Link>
+                ))}
+            </nav>
+            <UsageFooter usage={usage} />
+        </>
+    );
+
     return (
         <div className="aia:flex aia:flex-col aia:gap-6">
-            <PageHeader title={t('AI assistant')} description={t('Ask about sales, stock and orders, or have it edit products, pages, menus and the theme. Every change shows here with an Undo button.')}
-                menu={menu.length ? menu : undefined} />
+            <PageHeader title={t('AI assistant')} description={t('Ask about sales, stock and orders, or have it edit products, pages, menus and the theme. Changes show here, with an Undo button where they can be undone.')}
+                menu={menu.length ? menu : undefined}
+                actions={(
+                    <>
+                        <Button variant="outline" className="aia:md:hidden" onClick={() => setListing(true)}><MessagesSquare className="aia:size-4" /> {t('Your chats')}</Button>
+                        <Button asChild variant="outline" className="aia:md:hidden"><Link href={props.urls.base}><MessageSquarePlus className="aia:size-4" /> {t('New chat')}</Link></Button>
+                    </>
+                )} />
             <div className="aia-chat aia:flex aia:gap-4">
-                <aside className="aia:hidden aia:md:flex aia:w-64 aia:shrink-0 aia:flex-col aia:rounded-xl aia:border aia:border-border aia:bg-card aia:shadow-card aia:overflow-hidden">
-                    <div className="aia:p-2 aia:space-y-2 aia:border-b aia:border-border">
-                        <Button asChild variant={current ? 'outline' : 'secondary'} className="aia:w-full aia:justify-start">
-                            <Link href={props.urls.base}><MessageSquarePlus className="aia:size-4" /> {t('New chat')}</Link>
-                        </Button>
-                        <label className="aia:relative aia:block">
-                            <Search className="aia:absolute aia:left-2.5 aia:top-1/2 aia:-translate-y-1/2 aia:size-3.5 aia:text-muted-foreground" aria-hidden />
-                            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search chats')} aria-label={t('Search chats')}
-                                className="aia:h-8 aia:w-full aia:rounded-md aia:border aia:border-input aia:bg-background aia:pl-8 aia:pr-2 aia:text-sm aia:outline-none aia:focus-visible:ring-4 aia:focus-visible:ring-ring-glow aia:focus-visible:border-ring" />
-                        </label>
-                    </div>
-                    <nav className="aia:flex-1 aia:overflow-y-auto aia:p-1.5" aria-label={t('Chats')}>
-                        {conversations.length === 0 && (
-                            <p className="aia:px-2 aia:py-6 aia:text-center aia:text-xs aia:text-muted-foreground">{search ? t('No chats match.') : t('Your chats show here.')}</p>
-                        )}
-                        {conversations.map((c, index) => (
-                            <Link key={c.id} href={`${props.urls.base}/c/${c.id}`} preserveScroll
-                                className={chatRow(c.id === current?.id)}
-                                style={{ '--i': index } as CSSProperties}>
-                                <span className="aia:flex-1 aia:truncate">{c.title || t('Untitled')}</span>
-                                <span className="aia:shrink-0 aia:text-[11px] aia:text-muted-foreground">{when(c.updated_at)}</span>
-                            </Link>
-                        ))}
-                    </nav>
-                    <UsageFooter usage={usage} />
-                </aside>
+                <aside className="aia:hidden aia:md:flex aia:w-64 aia:shrink-0 aia:flex-col aia:rounded-xl aia:border aia:border-border aia:bg-card aia:shadow-card aia:overflow-hidden">{list}</aside>
                 <ChatPane key={current?.id ?? 'new'} {...props} tier={tier} onTier={chooseTier} onSaved={() => refresh()} />
             </div>
+            <Dialog open={listing} onOpenChange={setListing}>
+                {/* The focus is on the dialog, not in the search: that would open the keyboard of a phone. */}
+                <DialogContent aria-describedby={undefined} onOpenAutoFocus={(e: Event) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}>
+                    <DialogHeader><DialogTitle>{t('Your chats')}</DialogTitle></DialogHeader>
+                    <div className="aia:flex aia:max-h-[60dvh] aia:min-w-0 aia:flex-col">{list}</div>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }
@@ -185,10 +203,12 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
         },
     });
 
+    const disabled = !enabled || !hasProvider;
     const busy = status === 'submitted' || status === 'streaming';
     const last = messages[messages.length - 1];
 
     useEffect(() => {
+        if (messages.length === 0) return; // What it is for is read from the top.
         bottom.current?.scrollIntoView({ block: 'end', behavior: status === 'streaming' ? 'auto' : 'smooth' });
     }, [messages, status]);
 
@@ -258,13 +278,14 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
         return current.filter((file) => file.key !== key);
     });
 
+    const question = messages.filter((message) => message.role === 'user').at(-1);
+    const again = question && !busy && !disabled ? () => sendMessage({ text: textOf(question), files: filesOf(question) }) : undefined;
     const updateChange = (change: Change) => setChanges((current) => ({ ...current, [change.id]: change }));
     const answered = (card: Confirmation, approved: boolean) => {
         setConfirmations((current) => ({ ...current, [card.id]: card.status }));
         if (approved && !busy) sendMessage({ text: t('Confirmed, go ahead.') });
     };
     const selected = tiers.find((option) => option.key === tier);
-    const disabled = !enabled || !hasProvider;
 
     return (
         <section className={PANE} aria-label={t('Chat')}>
@@ -273,9 +294,9 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
                     {messages.length === 0 && <Welcome areas={areas} onPick={(text) => { setInput(text); textarea.current?.focus(); }} />}
                     {messages.map((message) => (
                         <MessageView key={message.id} message={message} changes={changes} onChange={updateChange} confirmations={confirmations} onAnswer={answered}
-                            showToolCalls={showToolCalls} streaming={busy && message === last} failed={status === 'error' && message === last} />
+                            showToolCalls={showToolCalls} streaming={busy && message === last} failed={status === 'error' && message === last} onRetry={message === last ? again : undefined} />
                     ))}
-                    {last?.role === 'user' && !busy && status !== 'error' && <AnswerEnd />}
+                    {last?.role === 'user' && !busy && status !== 'error' && <AnswerEnd onRetry={again} />}
                     {status === 'submitted' && (
                         <div className="aia:flex aia:items-center aia:gap-2 aia:text-sm aia:text-muted-foreground">
                             <Avatar /> <span className="aia:animate-pulse">{t('Thinking…')}</span>
@@ -284,6 +305,7 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
                     {error && status === 'error' && (
                         <div className="aia:rounded-lg aia:border aia:border-destructive/40 aia:bg-destructive/5 aia:px-3 aia:py-2 aia:text-sm aia:text-destructive">
                             {error.message || t('The assistant could not answer. Try again.')}
+                            {last && !hasAnswer(last) && again && <div className="aia:mt-2"><Retry onClick={again} /></div>}
                         </div>
                     )}
                     <div ref={bottom} />
@@ -339,8 +361,8 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
                                     </SelectContent>
                                 </Select>
                             )}
-                            <span className="aia:ml-auto aia:hidden aia:sm:flex aia:items-center aia:gap-1 aia:text-[11px] aia:text-muted-foreground">
-                                <ShieldCheck className="aia:size-3" aria-hidden /> {t('Changes apply at once and can be undone')}
+                            <span className="aia:ml-auto aia:hidden aia:sm:flex aia:items-center aia:gap-1 aia:text-xs aia:text-muted-foreground">
+                                <ShieldCheck className="aia:size-3" aria-hidden /> {t('Changes apply at once. Some can\'t be undone.')}
                             </span>
                             {busy ? (
                                 <Button type="button" size="icon" variant="secondary" onClick={() => stop()} aria-label={t('Stop')} className="aia:ml-auto aia:sm:ml-2 aia:rounded-full">
@@ -408,7 +430,7 @@ function FileChip({ name, size, mediaType, thumb, href, progress, onRemove }: {
             </span>
             <span className="aia:min-w-0 aia:text-left aia:leading-tight">
                 <span className="aia:block aia:truncate aia:text-xs aia:font-medium">{name}</span>
-                <span className="aia:block aia:text-[11px] aia:text-muted-foreground">{[extension.toUpperCase(), size ? readableSize(size) : ''].filter(Boolean).join(' · ')}</span>
+                <span className="aia:block aia:text-xs aia:text-muted-foreground">{[extension.toUpperCase(), size ? readableSize(size) : ''].filter(Boolean).join(' · ')}</span>
             </span>
         </>
     );
@@ -434,13 +456,23 @@ function FileChip({ name, size, mediaType, thumb, href, progress, onRemove }: {
     );
 }
 
-function MessageView({ message, changes, onChange, confirmations, onAnswer, showToolCalls, streaming, failed }: {
+const textOf = (message: Message) => message.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n');
+const filesOf = (message: Message) => message.parts.filter((p): p is FileUIPart => p.type === 'file');
+
+/** Whether something of an answer came. One that fails at once leaves an empty message. */
+const hasAnswer = (message: Message) => message.role === 'assistant' && message.parts.some((part) => {
+    if (part.type === 'text') return part.text !== '';
+    const output = parseOutput((part as { output?: unknown }).output);
+    return Boolean(output?.change || output?.confirmation);
+});
+
+function MessageView({ message, changes, onChange, confirmations, onAnswer, showToolCalls, streaming, failed, onRetry }: {
     message: Message; changes: Record<number, Change>; onChange: (c: Change) => void;
-    confirmations: Record<string, string>; onAnswer: (card: Confirmation, approved: boolean) => void; showToolCalls: boolean; streaming: boolean; failed: boolean;
+    confirmations: Record<string, string>; onAnswer: (card: Confirmation, approved: boolean) => void; showToolCalls: boolean; streaming: boolean; failed: boolean; onRetry?: () => void;
 }) {
     if (message.role === 'user') {
-        const text = message.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n');
-        const files = message.parts.filter((p): p is FileUIPart => p.type === 'file');
+        const text = textOf(message);
+        const files = filesOf(message);
         return (
             <div className="aia-message-in aia:flex aia:flex-col aia:items-end aia:gap-2">
                 {files.length > 0 && (
@@ -482,7 +514,7 @@ function MessageView({ message, changes, onChange, confirmations, onAnswer, show
     }).filter(Boolean);
 
     // A failure that happens now has its own message below.
-    const end = !streaming && !failed && <AnswerEnd empty={rendered.length === 0} ended={message.metadata?.ended} />;
+    const end = !streaming && !failed && <AnswerEnd empty={rendered.length === 0} ended={message.metadata?.ended} onRetry={onRetry} />;
     if (rendered.length === 0 && !streaming) return end || null;
 
     return <AnswerRow>{rendered.length > 0 ? rendered : <Waiting>{t('Thinking…')}</Waiting>}{end}</AnswerRow>;
@@ -499,7 +531,7 @@ const SUGGESTIONS: { text: string; area?: Area }[] = [
 
 function Welcome({ areas, onPick }: { areas: Record<Area, boolean>; onPick: (text: string) => void }) {
     return (
-        <Start title={t('How can I help with the store?')} text={t('Answers come from your store\'s own data. Changes go live at once, are logged, and each one can be undone.')}>
+        <Start title={t('How can I help with the store?')} text={t('Answers come from your store\'s own data. Changes are logged, and most go live at once. Some can\'t be undone, and their card says so.')}>
             <div className="aia:mt-6 aia:grid aia:w-full aia:max-w-xl aia:gap-2 aia:sm:grid-cols-2">
                 {SUGGESTIONS.filter((s) => !s.area || areas[s.area]).map((s, index) => (
                     <button key={s.text} type="button" onClick={() => onPick(t(s.text))} style={{ '--i': index } as CSSProperties}

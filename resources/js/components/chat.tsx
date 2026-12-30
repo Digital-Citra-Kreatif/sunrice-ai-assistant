@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { t } from '@imajiner/admin-sdk';
-import { Bot } from 'lucide-react';
+import { Button } from '@imajiner/admin-sdk/ui';
+import { Bot, RotateCcw } from 'lucide-react';
 import { Answer } from './Answer';
 
 /* What the chats of staff and of customers look like alike. */
@@ -43,12 +44,22 @@ export function Waiting({ children }: { children: ReactNode }) {
 export type Ended = 'stopped' | 'error' | 'length';
 
 /** One line under an answer that isn't whole, or in its place when nothing came. */
-export function AnswerEnd({ empty = true, ended }: { empty?: boolean; ended?: Ended | null }) {
+export function AnswerEnd({ empty = true, ended, onRetry }: { empty?: boolean; ended?: Ended | null; onRetry?: () => void }) {
     const text = ended === 'stopped' ? t('This answer was stopped.')
-        : empty ? t('No answer came. Try again, or ask it in smaller parts.')
+        : empty ? t('No answer came. Ask it again, or in smaller parts.')
             : ended === 'length' ? t('This answer was cut off because it got too long. Ask for the rest.')
                 : ended === 'error' ? t('Something went wrong, so this answer isn\'t complete.') : null;
-    return text && <p className="aia:text-xs aia:text-muted-foreground">{text}</p>;
+    return text && (
+        <div className="aia:flex aia:flex-wrap aia:items-center aia:gap-2">
+            <p className="aia:text-xs aia:text-muted-foreground">{text}</p>
+            {empty && ended !== 'stopped' && onRetry && <Retry onClick={onRetry} />}
+        </div>
+    );
+}
+
+/** Sends the question again. */
+export function Retry({ onClick }: { onClick: () => void }) {
+    return <Button type="button" variant="outline" size="sm" onClick={onClick}><RotateCcw className="aia:size-3.5" /> {t('Try again')}</Button>;
 }
 
 /** A chat without messages: what it is for. */
