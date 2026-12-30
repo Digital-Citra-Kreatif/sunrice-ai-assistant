@@ -6,7 +6,7 @@ import { monthName, number } from '../../lib';
 type Props = { workspace: { id: number; name: string }; month: string; months: string[]; people: { name: string; credits: number }[]; total: number };
 
 export default function People({ workspace, month, months, people, total }: Props) {
-    useBreadcrumbs([{ label: t('AI assistant'), href: adminUrl('assistant') }, { label: workspace.name }]);
+    useBreadcrumbs([{ label: t('AI assistant'), href: adminUrl('assistant') }, { label: t('Workspaces'), href: adminUrl('assistant/workspaces') }, { label: workspace.name }]);
     const right = 'aia:text-right aia:tabular-nums';
 
     return (

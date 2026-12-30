@@ -7,6 +7,7 @@ namespace Sunrice\AiAssistant\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * A logged chat request.
@@ -46,6 +47,9 @@ class AssistantRequest extends Model
 
     public const PENDING = 'pending';
 
+    /** The error of a request that came while no AI provider has a key. */
+    public const NO_PROVIDER = 'No provider with a key';
+
     protected $table = 'ai_assistant_requests';
 
     protected $guarded = [];
@@ -53,6 +57,27 @@ class AssistantRequest extends Model
     protected function casts(): array
     {
         return ['tool_calls' => 'array', 'tokens_in' => 'integer', 'tokens_out' => 'integer', 'fallback_index' => 'integer', 'latency_ms' => 'integer', 'counts_toward_limits' => 'boolean'];
+    }
+
+    /** Why there is no answer, or only a part of one, for staff; `error` has it for developers. */
+    public function reason(): ?string
+    {
+        $error = (string) $this->error;
+
+        return match ($this->status) {
+            self::STOPPED => __('The person who asked stopped it or closed the page.'),
+            self::REFUSED => str_ends_with($error, 'secrets') ? __('It was about code, the system or secrets.') : __('It wasn\'t about the store.'),
+            // Already a sentence: what the person who asked was told.
+            self::BLOCKED => $error === self::NO_PROVIDER ? __('The AI assistant isn\'t set up yet.') : $this->error,
+            self::ERROR => match (Str::before($error, ':')) {
+                'RateLimitedException', 'ProviderOverloadedException' => __('The AI provider was too busy.'),
+                'InsufficientCreditsException' => __('The credit at the AI provider has run out.'),
+                'InvalidApiKeyException' => __('The AI provider didn\'t accept the key of this site.'),
+                'ProviderConnectionException', 'ConnectionException' => __('The AI provider couldn\'t be reached.'),
+                default => __('Something went wrong while answering.'),
+            },
+            default => null,
+        };
     }
 
     /** @return HasMany<AssistantChange, $this> */

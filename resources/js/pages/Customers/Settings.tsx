@@ -2,6 +2,7 @@ import type { ChangeEvent, FormEvent } from 'react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SettingsLayout, useBreadcrumbs, useUnsavedChanges, type SettingsNavEntry } from '@imajiner/admin-sdk/ui';
 import { useForm } from '@inertiajs/react';
+import { LoaderCircle } from 'lucide-react';
 import { number } from '../../lib';
 import { Choice, Field, Problem, Warning } from '../../components/form';
 
@@ -27,7 +28,8 @@ export default function Settings({ values, tiers, allowed, on, settingsNav }: Pr
     return (
         <SettingsLayout items={settingsNav} current="ai-customers">
             <form className="aia:flex aia:flex-col aia:gap-6" onSubmit={(event: FormEvent) => { event.preventDefault(); save(); }}>
-                <PageHeader title={t('AI for customers')} description={t('An assistant that answers customers about their own workspaces.')} />
+                <PageHeader title={t('AI for customers')} description={t('An assistant that answers customers about their own workspaces.')}
+                    primary={<Button type="submit" disabled={form.processing}>{form.processing && <LoaderCircle className="aia:animate-spin" />} {t('Save')}</Button>} />
                 {!allowed && <Warning>{t('The AI assistant is switched off in the setup of this site. The switch below only works once your developer turns it on there.')}</Warning>}
                 {allowed && values.enabled && !on && <Warning>{t('Customers can\'t use it now: the chosen model doesn\'t work. Choose another one, or ask your developer to check its key.')}</Warning>}
 
@@ -62,16 +64,14 @@ export default function Settings({ values, tiers, allowed, on, settingsNav }: Pr
                     </CardHeader>
                     <CardContent className="aia:grid aia:gap-5 aia:sm:grid-cols-2">
                         <Field id="ceiling" label={t('Credits a month for all customers together')} error={errors.ceiling} help={t('Once they are used up, the assistant stops for everyone until the next month.')}>
-                            <Input id="ceiling" type="number" min={1} max={1_000_000_000} step={1} inputMode="numeric" value={data.ceiling} aria-invalid={errors.ceiling !== undefined} onChange={(event: ChangeEvent<HTMLInputElement>) => form.setData('ceiling', event.target.value)} />
+                            <Input id="ceiling" inputMode="numeric" value={data.ceiling} aria-invalid={errors.ceiling !== undefined} onChange={(event: ChangeEvent<HTMLInputElement>) => form.setData('ceiling', event.target.value)} />
                         </Field>
                         <Field id="keepDays" label={t('Delete chats after this many days without a message')} error={errors.keepDays} help={t('This can\'t be undone. Leave it empty to keep them until the customer deletes them.')}>
-                            <Input id="keepDays" type="number" min={1} max={3650} step={1} inputMode="numeric" value={data.keepDays} aria-invalid={errors.keepDays !== undefined} onChange={(event: ChangeEvent<HTMLInputElement>) => form.setData('keepDays', event.target.value)} />
+                            <Input id="keepDays" inputMode="numeric" value={data.keepDays} aria-invalid={errors.keepDays !== undefined} onChange={(event: ChangeEvent<HTMLInputElement>) => form.setData('keepDays', event.target.value)} />
                         </Field>
                         {tier?.answer != null && data.ceiling !== '' && Number(data.ceiling) < tier.answer && <div className="aia:sm:col-span-2"><Warning>{t('With so few AI credits a month the assistant can\'t answer. One answer needs :count or more.', { count: number(tier.answer) })}</Warning></div>}
                     </CardContent>
                 </Card>
-
-                <div><Button type="submit" disabled={form.processing}>{t('Save')}</Button></div>
             </form>
         </SettingsLayout>
     );

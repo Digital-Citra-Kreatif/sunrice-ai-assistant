@@ -15,12 +15,12 @@ type Props = {
 };
 
 export default function Workspaces({ workspaces, open, included, companies }: Props) {
-    useBreadcrumbs([{ label: t('AI assistant') }]);
+    useBreadcrumbs([{ label: t('AI assistant'), href: adminUrl('assistant') }, { label: t('Workspaces') }]);
     const visit = (page: number) => router.get(adminUrl('assistant/workspaces'), { page });
 
     return (
         <div className="aia:flex aia:flex-col aia:gap-6">
-            <PageHeader back={{ href: adminUrl('assistant'), label: t('Your chats') }} title={t('AI assistant')} description={t('Choose the workspaces where the assistant may be used. You can only do this for workspaces you own.')} />
+            <PageHeader back={{ href: adminUrl('assistant'), label: t('Your chats') }} title={t('Workspaces')} description={t('Choose the workspaces where the assistant may be used. You can only do this for workspaces you own.')} />
             {!open ? <Warning>{t('The assistant is off for now.')}</Warning> : !included && <Warning>{t('Your plan does not include the assistant.')}</Warning>}
             {companies.length > 0 && <p className="aia:text-sm aia:text-muted-foreground">{t('Your messages and the data needed to answer go to :companies. Don\'t share passwords.', { companies: companies.join(', ') })}</p>}
             {workspaces.data.length === 0 && <p className="aia:text-sm aia:text-muted-foreground">{t('You don\'t own a workspace.')}</p>}

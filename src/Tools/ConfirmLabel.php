@@ -22,6 +22,26 @@ use Throwable;
  */
 final class ConfirmLabel
 {
+    /**
+     * What Commerce says it will do ("This will {sentence}. Ask the user
+     * first, …"), always in English: the title in Indonesian, with what
+     * the sentence names, and what the card's button says.
+     *
+     * @var array<string, array{0: string, 1: string, 2: string}> pattern => [title, button in English, button in Indonesian]
+     */
+    private const COMMERCE = [
+        '/^record a refund of (.+) on order (.+)$/' => ['Catat pengembalian dana $1 untuk pesanan $2', 'Record refund', 'Catat pengembalian dana'],
+        '/^cancel order (.+)$/' => ['Batalkan pesanan $1', 'Cancel order', 'Batalkan pesanan'],
+        '/^mark order (.+) as paid$/' => ['Tandai pesanan $1 lunas', 'Mark as paid', 'Tandai lunas'],
+        '/^approve the payment for order (.+)$/' => ['Setujui pembayaran pesanan $1', 'Approve payment', 'Setujui pembayaran'],
+        '/^reject the payment for order (.+)$/' => ['Tolak pembayaran pesanan $1', 'Reject payment', 'Tolak pembayaran'],
+        '/^switch on "(.+)"$/' => ['Aktifkan “$1”', 'Switch on', 'Aktifkan'],
+        '/^switch off "(.+)"$/' => ['Matikan “$1”', 'Switch off', 'Matikan'],
+        '/^save an active pricing rule that changes prices of every product$/' => ['Simpan aturan harga aktif yang mengubah harga semua produk', 'Save pricing rule', 'Simpan aturan harga'],
+        '/^save an active pricing rule that changes prices of the chosen .+$/' => ['Simpan aturan harga aktif yang mengubah harga produk pilihan', 'Save pricing rule', 'Simpan aturan harga'],
+        '/^save an active flash sale that changes the prices of (\d+) item\(s\)$/' => ['Simpan flash sale aktif yang mengubah harga $1 produk', 'Save flash sale', 'Simpan flash sale'],
+    ];
+
     /** @param  array<string, mixed>  $arguments */
     public function for(string $tool, array $arguments, ?string $error = null, string $language = 'en', ?string $kind = null): string
     {
@@ -37,10 +57,38 @@ final class ConfirmLabel
             'cms_trash_entry' => $this->trashing($trash, $this->entry($arguments['id'] ?? null), $id ? 'entri' : 'entry'),
             'manage_media' => $this->trashing($trash, $this->media($arguments['id'] ?? null), 'file'),
             'delete_record' => $this->trashing($trash, $this->record($arguments['resource'] ?? null, $arguments['id'] ?? null), $id ? 'data' : 'record'),
-            default => $this->fromError($error),
+            default => $this->fromError($error, $id),
         };
 
         return $label ?? ($id ? 'Konfirmasi perubahan ini' : 'Confirm this change');
+    }
+
+    /**
+     * The card's button, which says what it does ("Move to trash",
+     * "Record refund"), and whether that is into the trash. "Confirm" when
+     * the tool doesn't say what it will do.
+     *
+     * @return array{action: string, trash?: true}
+     */
+    public function button(?string $error = null, string $language = 'en', ?string $kind = null): array
+    {
+        $id = $language === 'id';
+        if ($kind !== null) {
+            return match ($kind) {
+                'trash' => ['action' => $id ? 'Pindahkan ke tempat sampah' : 'Move to trash', 'trash' => true],
+                'restore' => ['action' => $id ? 'Pulihkan' : 'Restore'],
+                'publish' => ['action' => $id ? 'Terbitkan' : 'Publish'],
+                default => ['action' => $id ? 'Pasang di situs' : 'Put on the site'],
+            };
+        }
+        $sentence = (string) self::sentence($error);
+        foreach (self::COMMERCE as $pattern => [, $english, $indonesian]) {
+            if (preg_match($pattern, $sentence) === 1) {
+                return ['action' => $id ? $indonesian : $english];
+            }
+        }
+
+        return ['action' => $id ? 'Konfirmasi' : 'Confirm'];
     }
 
     /**
@@ -164,13 +212,24 @@ final class ConfirmLabel
     /**
      * Commerce asks in a sentence: "This will cancel order #1042. Ask the user first, …" → "Cancel order #1042".
      */
-    private function fromError(?string $error): ?string
+    private function fromError(?string $error, bool $id): ?string
     {
-        if ($error === null || preg_match('/This will (.+?)\.\s*Ask the user/s', $error, $m) !== 1) {
+        $sentence = self::sentence($error);
+        if ($sentence === null) {
             return null;
         }
+        foreach ($id ? self::COMMERCE : [] as $pattern => [$title]) {
+            if (preg_match($pattern, $sentence) === 1) {
+                return Str::limit((string) preg_replace($pattern, $title, $sentence), 120);
+            }
+        }
 
-        return Str::ucfirst(Str::limit(trim($m[1]), 120));
+        return Str::ucfirst(Str::limit($sentence, 120));
+    }
+
+    private static function sentence(?string $error): ?string
+    {
+        return $error !== null && preg_match('/This will (.+?)\.\s*Ask the user/s', $error, $m) === 1 ? trim($m[1]) : null;
     }
 
     /** @return array{0: string, 1: ?string}|null */

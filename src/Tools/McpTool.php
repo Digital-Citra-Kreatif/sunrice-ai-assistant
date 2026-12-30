@@ -118,7 +118,7 @@ final class McpTool extends AssistantTool
                 $this->repeatConfirmed($gate, $user, $arguments);
                 $title = $this->confirmTitle($arguments);
 
-                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $title, $title, $asks === 'code' ? $this->policy->siteCode($this->name(), $arguments) : null), $arguments);
+                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $title, $title, $asks === 'code' ? $this->policy->siteCode($this->name(), $arguments) : null, $this->confirmButton($asks)), $arguments);
             }
             // What runs is the call the admin confirmed; a tool's own "ask first" (publishing over editor changes) is answered too.
             $arguments = [...$approved['arguments'], 'confirm' => true];
@@ -137,7 +137,7 @@ final class McpTool extends AssistantTool
             if ($approved === null) {
                 $this->repeatConfirmed($gate, $user, $arguments);
 
-                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $this->trashWhat($arguments), $this->confirmTitle($arguments)), $arguments);
+                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, $this->trashWhat($arguments), $this->confirmTitle($arguments), button: $this->confirmButton($asks)), $arguments);
             }
             $arguments = $approved['arguments'];
         } elseif ($user instanceof Authenticatable) {
@@ -171,7 +171,7 @@ final class McpTool extends AssistantTool
 
         if (! $result->ok && $journal->isEmpty()) {
             if ($user instanceof Authenticatable && ConfirmationGate::asksToConfirm($result->error)) {
-                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, (string) $result->error, $this->confirmTitle($arguments, $result->error)), $arguments);
+                return $this->askToConfirm($gate->request($user, $this->name(), $arguments, (string) $result->error, $this->confirmTitle($arguments, $result->error), button: $this->confirmButton($asks, $result->error)), $arguments);
             }
             throw new ToolRefusal($failed ? 'The confirmed call failed: '.$result->error.' '.self::FAILED_NOTE : (string) $result->error);
         }
@@ -183,7 +183,7 @@ final class McpTool extends AssistantTool
         $data = $result->data;
         $named = is_array($data) ? ($data['title'] ?? $data['name'] ?? $data['label'] ?? null) : null;
         $labels = $labels !== '' ? $labels : (is_string($named) ? Str::limit($named, 80) : '');
-        $label = app(ConfirmLabel::class)->done($this->name(), $arguments, $this->policy->asksFirst($this->name(), $arguments), app(AssistantContext::class)->language, $labels);
+        $label = app(ConfirmLabel::class)->done($this->name(), $arguments, $this->policy->asksFirst($this->name(), $arguments), app()->getLocale(), $labels);
         $undoable = ! $this->policy->irreversible($this->name()) && ! app(UndoPolicy::class)->deletesForGood($journal);
         $url = is_array($data) && is_string($data['url'] ?? null) ? $data['url'] : null;
         // A CMS entry saved as a draft isn't on the site yet.
@@ -225,7 +225,13 @@ final class McpTool extends AssistantTool
     /** @param  array<string, mixed>  $arguments */
     private function confirmTitle(array $arguments, ?string $error = null): string
     {
-        return app(ConfirmLabel::class)->for($this->name(), $arguments, $error, app(AssistantContext::class)->language, $this->policy->asksFirst($this->name(), $arguments));
+        return app(ConfirmLabel::class)->for($this->name(), $arguments, $error, app()->getLocale(), $this->policy->asksFirst($this->name(), $arguments));
+    }
+
+    /** @return array{action: string, trash?: true} */
+    private function confirmButton(?string $asks, ?string $error = null): array
+    {
+        return app(ConfirmLabel::class)->button($error, app()->getLocale(), $asks);
     }
 
     /**

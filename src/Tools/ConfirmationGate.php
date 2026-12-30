@@ -42,9 +42,10 @@ final class ConfirmationGate
      *
      * @param  array<string, mixed>  $arguments
      * @param  list<array{name: string, code: string, new: list<string>}>|null  $code  what it puts on the site, for the card to show
-     * @return array{id: string, tool: string, what: string, title?: string, status: string, code?: bool, undoable?: bool}
+     * @param  array{action?: string, trash?: true}  $button  what the card's button says (ConfirmLabel::button())
+     * @return array{id: string, tool: string, what: string, title?: string, status: string, code?: bool, undoable?: bool, action?: string, trash?: bool}
      */
-    public function request(Authenticatable $user, string $tool, array $arguments, string $what, ?string $title = null, ?array $code = null): array
+    public function request(Authenticatable $user, string $tool, array $arguments, string $what, ?string $title = null, ?array $code = null, array $button = []): array
     {
         // Asked again (the call without confirm) after the admin pressed Confirm: the approval stands.
         $existing = $this->cardFor($user, $tool, $arguments);
@@ -53,7 +54,7 @@ final class ConfirmationGate
         }
         // One card for a call that still waits; a new one, with its own Confirm, once that was answered.
         $id = $existing !== null && $existing['status'] === self::PENDING ? $existing['id'] : bin2hex(random_bytes(20));
-        $card = ['id' => $id, 'tool' => $tool, 'what' => $what, 'title' => $title ?? $what, 'status' => self::PENDING, ...($code === null ? [] : ['code' => true]),
+        $card = ['id' => $id, 'tool' => $tool, 'what' => $what, 'title' => $title ?? $what, 'status' => self::PENDING, ...$button, ...($code === null ? [] : ['code' => true]),
             // Said before the Confirm: a change of this tool has no Undo.
             ...(app(ToolPolicy::class)->irreversible($tool) ? ['undoable' => false] : [])];
         $this->put($user, $card);
@@ -89,7 +90,7 @@ final class ConfirmationGate
     /**
      * The card, if it's the admin's.
      *
-     * @return array{id: string, tool: string, what: string, title?: string, status: string, code?: bool, undoable?: bool}|null
+     * @return array{id: string, tool: string, what: string, title?: string, status: string, code?: bool, undoable?: bool, action?: string, trash?: bool}|null
      */
     public function find(Authenticatable $user, string $id): ?array
     {

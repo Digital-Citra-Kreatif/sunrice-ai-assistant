@@ -82,7 +82,7 @@ it('says when no provider has a key', function () {
     StoreAssistant::fake(['x']);
     admin('ai-assistant.use');
 
-    expect(streamedText($this->post('/admin/ai-assistant/chat', chatBody('Hello'))->streamedContent()))->toContain('OPENROUTER_API_KEY');
+    expect(streamedText($this->post('/admin/ai-assistant/chat', chatBody('Hello'))->streamedContent()))->toContain('isn\'t set up yet')->not->toContain('OPENROUTER_API_KEY');
 });
 
 it('refuses file content sent in the message itself', function () {
