@@ -297,7 +297,7 @@
     "With so few AI credits a month the assistant can't answer. One answer needs :count or more.": "Kredit AI ini terlalu sedikit untuk asisten. Satu jawaban butuh :count kredit atau lebih.",
     "Where the old version is": "Lokasi versi lama",
     "Add the key of an AI provider to .env, then clear the config cache.": "Isi kunci layanan AI di .env, lalu bersihkan cache konfigurasi.",
-    "You can restore it from the trash.": "Anda bisa memulihkannya dari sampah.",
+    "You can restore it from the trash.": "Anda bisa memulihkannya dari tempat sampah.",
     "Back to the log": "Kembali ke log",
     "No answer.": "Tidak ada jawaban.",
     "The person who asked stopped it or closed the page.": "Dihentikan oleh penanya, atau halamannya ditutup.",
