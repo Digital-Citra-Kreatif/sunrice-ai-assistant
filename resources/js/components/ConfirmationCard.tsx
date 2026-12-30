@@ -42,6 +42,7 @@ export function ConfirmationCard({ confirmation, onAnswer }: { confirmation: Con
                 <ShieldQuestion className="aia:mt-0.5 aia:size-4 aia:shrink-0 aia:text-amber-600" aria-hidden />
                 <div className="aia:min-w-0 aia:flex-1">
                     <div className="aia:text-sm aia:font-medium aia:break-words">{confirmation.title || t('Confirm this change')}</div>
+                    {pending && confirmation.undoable === false && <p className="aia:mt-0.5 aia:text-sm aia:text-amber-700 aia:dark:text-amber-400">{t('This change can\'t be undone.')}</p>}
                 </div>
                 {!pending && <Badge variant="secondary">{status[confirmation.status] ?? confirmation.status}</Badge>}
             </div>

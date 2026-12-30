@@ -42,7 +42,7 @@ final class ConfirmationGate
      *
      * @param  array<string, mixed>  $arguments
      * @param  list<array{name: string, code: string, new: list<string>}>|null  $code  what it puts on the site, for the card to show
-     * @return array{id: string, tool: string, what: string, title?: string, status: string, code?: bool}
+     * @return array{id: string, tool: string, what: string, title?: string, status: string, code?: bool, undoable?: bool}
      */
     public function request(Authenticatable $user, string $tool, array $arguments, string $what, ?string $title = null, ?array $code = null): array
     {
@@ -53,7 +53,9 @@ final class ConfirmationGate
         }
         // One card for a call that still waits; a new one, with its own Confirm, once that was answered.
         $id = $existing !== null && $existing['status'] === self::PENDING ? $existing['id'] : bin2hex(random_bytes(20));
-        $card = ['id' => $id, 'tool' => $tool, 'what' => $what, 'title' => $title ?? $what, 'status' => self::PENDING, ...($code === null ? [] : ['code' => true])];
+        $card = ['id' => $id, 'tool' => $tool, 'what' => $what, 'title' => $title ?? $what, 'status' => self::PENDING, ...($code === null ? [] : ['code' => true]),
+            // Said before the Confirm: a change of this tool has no Undo.
+            ...(app(ToolPolicy::class)->irreversible($tool) ? ['undoable' => false] : [])];
         $this->put($user, $card);
         // Read by the page itself (code()): a tool's answer is masked, and goes to the model.
         $code === null || Cache::put(self::key($user, $id).':code', $code, self::expiry());
@@ -87,7 +89,7 @@ final class ConfirmationGate
     /**
      * The card, if it's the admin's.
      *
-     * @return array{id: string, tool: string, what: string, title?: string, status: string, code?: bool}|null
+     * @return array{id: string, tool: string, what: string, title?: string, status: string, code?: bool, undoable?: bool}|null
      */
     public function find(Authenticatable $user, string $id): ?array
     {

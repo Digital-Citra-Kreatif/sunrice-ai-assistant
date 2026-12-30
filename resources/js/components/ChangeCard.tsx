@@ -18,6 +18,8 @@ export function ChangeCard({ change, onChange, compact = false }: { change: Chan
     const Icon = change.kind === 'journal' ? AREA_ICONS[change.area] ?? History : ICONS[change.kind as keyof typeof ICONS] ?? FileText;
     const undoable = change.after?.undoable !== false;
     const url = typeof change.after?.url === 'string' ? change.after.url : null;
+    // Its label is what happened to it: "Published: product “Sofa Oslo”".
+    const name = change.label.match(/“(.+)”/)?.[1] ?? change.label;
     const draft = change.after?.live === false;
     const backup = typeof change.after?.backup === 'string' ? change.after.backup : null;
 
@@ -54,12 +56,12 @@ export function ChangeCard({ change, onChange, compact = false }: { change: Chan
                     ? <Badge variant="secondary">{t('Undone')}</Badge>
                     : <Badge variant="outline" className="aia:border-emerald-500/40 aia:text-emerald-700 aia:dark:text-emerald-400">{t('Applied')}</Badge>}
                 {url && !change.reverted && (
-                    <Button asChild variant="ghost" size="icon" title={t('Open on the site')}>
-                        <a href={url} target="_blank" rel="noreferrer"><ExternalLink className="aia:size-4" /></a>
+                    <Button asChild variant="ghost" size="icon">
+                        <a href={url} target="_blank" rel="noreferrer" title={t('Open on the site')} aria-label={t('Open :name on the site', { name })}><ExternalLink className="aia:size-4" /></a>
                     </Button>
                 )}
                 {!change.reverted && !undoable && (
-                    <span className="aia:text-xs aia:text-muted-foreground" title={t('Changes like this (orders, payments, uploads) are undone in the admin, not here.')}>{t('Can\'t be undone here')}</span>
+                    <span className="aia:text-xs aia:text-muted-foreground">{t('Can\'t be undone here')}</span>
                 )}
                 {!change.reverted && undoable && onChange && (
                     <Button variant="outline" size="sm" onClick={undo} disabled={busy} data-undo={change.id}>
@@ -128,7 +130,7 @@ function ChangeBody({ change, compact = false }: { change: Change; compact?: boo
             {rows.length > limit && (
                 <div className="aia:border-t aia:border-border aia:bg-muted/20 aia:px-3 aia:py-1.5">
                     <button type="button" onClick={() => setExpanded((v) => !v)} data-toggle-rows
-                        className="aia:text-xs aia:font-medium aia:text-primary hover:aia:underline">
+                        className="aia:text-xs aia:font-medium aia:text-primary aia:hover:underline">
                         {hiddenCount > 0 ? t('Show :count more changes', { count: hiddenCount }) : t('Show fewer')}
                     </button>
                 </div>
