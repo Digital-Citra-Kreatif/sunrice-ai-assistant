@@ -12,6 +12,7 @@ let server;
 let Chat;
 let ConfirmationCard;
 let ChangeCard;
+let Logs;
 
 before(async () => {
     const sdk = fileURLToPath(new URL('./sdk.tsx', import.meta.url));
@@ -26,6 +27,7 @@ before(async () => {
     ({ default: Chat } = await server.ssrLoadModule('/resources/js/pages/Chat.tsx'));
     ({ ConfirmationCard } = await server.ssrLoadModule('/resources/js/components/ConfirmationCard.tsx'));
     ({ ChangeCard } = await server.ssrLoadModule('/resources/js/components/ChangeCard.tsx'));
+    ({ default: Logs } = await server.ssrLoadModule('/resources/js/pages/Logs.tsx'));
     globalThis.document = { documentElement: { lang: 'en' } }; // For its language.
 });
 
@@ -72,6 +74,19 @@ test('the last question without an answer has a button to try again', () => {
 test('the link to the site names the page it opens', () => {
     const change = { id: 1, area: 'products', kind: 'journal', label: 'Published: product “Sofa Oslo”', subject: 'x', before: null, after: { url: 'https://shop.test/sofa' }, reverted: false, reverted_at: null, created_at: '2026-01-01T00:00:00Z' };
     assert.ok(html(ChangeCard, { change }).includes('aria-label="Open Sofa Oslo on the site"'));
+});
+
+test('an open chat can be renamed, and a new one not yet', () => {
+    assert.ok(page([said('user', 'Hi')]).includes('<i>Rename this chat</i>'));
+    assert.ok(!page(null).includes('Rename this chat'));
+});
+
+test('each request in the log opens with a button, in the table and in the list of a phone', () => {
+    const row = { user: 'Rina', user_id: 1, ip: null, status: 'ok', provider: null, model: null, requested_model: null, fallback: null, error: null, tokens_in: 1, tokens_out: 1, latency_ms: 1, created_at: '2026-01-01T00:00:00Z' };
+    const shown = html(Logs, { filters: {}, users: [], models: [], keepDays: null, requests: { data: [{ ...row, id: 1, prompt: 'How many sofas?' }, { ...row, id: 2, prompt: null }], current_page: 1, last_page: 1, total: 2 } });
+    const buttons = [...shown.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].map(([, inside]) => inside.replace(/<[^>]*>/g, ' ').trim());
+    assert.equal(buttons.filter((text) => text.startsWith('How many sofas?')).length, 2);
+    assert.ok(buttons.includes('Request #2'));
 });
 
 test('each class has the prefix first, or it does nothing', () => {

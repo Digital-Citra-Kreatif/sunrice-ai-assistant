@@ -9,6 +9,8 @@
 - On a phone, staff reach their earlier chats, the search and a new chat with **Your chats** and **New chat** above the chat, and the field to write in is on the screen at once.
 - The assistant no longer says that every change can be undone. The card that asks before a change that can't be (a tool in `tools.irreversible`, such as a refund) says so above **Confirm**.
 - A question that got no answer has a **Try again** button, also after a reload.
+- Staff can give a chat another name, in the menu of the chat.
+- In the table of the log, the question of a request opens it. It works with the keyboard too; the rest of the row no longer opens anything.
 - For screen readers, the button on a change card that opens the site names the page it opens.
 
 ## 0.2.4 (2026-12-25)

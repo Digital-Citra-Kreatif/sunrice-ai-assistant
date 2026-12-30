@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Laravel\Ai\Models\Conversation;
 use Sunrice\AiAssistant\Agent\ModelChain;
 use Sunrice\AiAssistant\Agent\StoreAssistant;
 use Sunrice\AiAssistant\Models\AssistantRequest;
@@ -89,4 +90,16 @@ it('can mix providers in a tier: Meta direct first, OpenRouter after', function 
 
     expect($providers)->toBe(['ai-assistant-0' => 'muse-ember-1.1', 'ai-assistant-1' => 'meta/muse-ember-1.1:free'])
         ->and(config('ai.providers.ai-assistant-0'))->toMatchArray(['driver' => 'openai-compatible', 'url' => 'https://api.meta.ai/v1', 'key' => 'meta-test-key']);
+});
+
+it('gives a chat another name', function () {
+    StoreAssistant::fake(['Twelve.']);
+    superAdmin();
+    $this->post('/admin/ai-assistant/chat', chatBody('How many sofas?'))->streamedContent();
+    $url = '/admin/ai-assistant/conversations/'.Conversation::query()->sole()->id;
+
+    $this->patchJson($url, ['title' => ''])->assertUnprocessable()->assertJsonValidationErrors(['title' => 'The Name field is required.']);
+    $this->patchJson($url, ['title' => 'Stock'])->assertOk();
+
+    $this->getJson('/admin/ai-assistant/conversations')->assertJsonPath('conversations.0.title', 'Stock');
 });
