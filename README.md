@@ -27,7 +27,7 @@ An AI assistant inside the Sunrice admin for the staff of a Sunrice Commerce sto
 ## Requirements
 
 - PHP 8.4, Laravel 13
-- `sunrice/admin` ^0.8.14
+- `sunrice/admin` ^0.8.31
 - `sunrice/cms` ^0.8.14 and `sunrice/commerce` ^0.6.135, for the assistant of a store's staff. The package installs without them, and then adds nothing to the admin. An assistant for the customers of a multi-tenant app is planned: see [SPEC.md](SPEC.md) and [PLAN.md](PLAN.md).
 - Commerce's **Store tools for AI agents** module (`ai_tools`, on by default). The read tools reuse Commerce's MCP tools, and those refuse to run while that module is off.
 
@@ -108,7 +108,7 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `default` | The default tier key from `tiers` (`AI_ASSISTANT_TIER`, default `general`). |
 | `tiers` | Named tiers as plain PHP arrays (`label`, `provider`, `model`, `fallbacks`). Admins only ever see tier labels—never model names. With one tier configured, the tier picker is hidden. Fallbacks may mix providers (e.g. `meta` first, `openrouter` as fallback) and are tried in order on outage, rate limit or out-of-credit before the first streamed token. The log (behind `ai-assistant.logs.view`) records the real provider and model. |
 | `timeout`, `max_steps` | Seconds per provider call, and the most tool rounds per reply. |
-| `tools` | MCP exclusions (`except`), tools sent with every request (`core`), the groups `find_tools` loads (`groups`), write-tool permission areas (`areas`), irreversible tools without Undo, whose card says so before the Confirm (`irreversible`), confirmation expiry (`confirm_minutes`), and whether raw tool-call cards show in chat (`show_calls`, default `false`). |
+| `tools` | MCP exclusions (`except`), tools sent with every request (`core`), the groups `find_tools` loads (`groups`), write-tool permission areas (`areas`), irreversible tools without Undo, whose card says so above its button (`irreversible`), confirmation expiry (`confirm_minutes`), and whether raw tool-call cards show in chat (`show_calls`, default `false`). |
 | `limits` | Tokens per reply, per-minute rate, per-admin daily tokens, store-wide monthly tokens. `null` turns a limit off. |
 | `attachments` | Files attached in the chat: types, files and size per message, size per file, how much text the model gets per file, which models take images and PDFs, and the private disk they are kept on. |
 | `guard` | The cheap topic check before each request: on/off, and its provider and model. |
@@ -158,7 +158,7 @@ To keep input tokens low, each request sends only a small core set (`tools.core`
 Every change:
 
 - runs only if the admin has both the area's assistant permission (`ai-assistant.edit.<area>`) and the underlying Sunrice permission;
-- asks the admin to confirm in chat first via a **Confirmation card** whenever the MCP tool requires `confirm: true` (refunds, payment approvals, order cancellations, switching modules, bulk pricing rules, flash sales). Each Confirm is good for one run. If that run fails, the chat says so, and nothing runs again until the admin asks again and confirms a new card;
+- asks the admin to confirm in chat first via a **Confirmation card** whenever the MCP tool requires `confirm: true` (refunds, payment approvals, order cancellations, switching modules, bulk pricing rules, flash sales). The card is in the language of the panel and its button names the change (**Record refund**, **Move to trash**). Each confirmation is good for one run. If that run fails, the chat says so, and nothing runs again until the admin asks again and confirms a new card;
 - asks first, too, before **code that runs for visitors** goes on the site. The card shows all of it, and what is confirmed is exactly what is saved. It asks for a new value of a Code field in the settings (such as Site code), and when a template or stylesheet gets a `<script>`, an `<iframe>`, an inline event handler or an address outside the site that the current version doesn't have. Where that is hard to tell, such as a tag name that Blade fills in, it asks as well. All other changes to templates and styles go live at once;
 - is recorded with its before and after, and shown in the chat as a card with an **Undo** button. Links between records are not: a change of only a user's roles, a role's permissions or an entry's terms is in the activity log, but has no card and no Undo. Nor has signing an account out or locking it;
 - is written to the Sunrice activity log with source *AI assistant*, on behalf of the admin who asked;
@@ -172,7 +172,7 @@ There are **no delete tools**. Any MCP tool that deletes is filtered out automat
 - **Store topics only.** The system prompt confines the assistant to running the store. A cheap topic check (`guard.topic_model`, a small model) runs before each request, and fixed rules catch the obvious cases before that. Off-topic requests are refused. So are questions about source code, architecture, the server, secrets or `.env`. Refusals are logged with status *refused*.
 - **Secrets are redacted.** Anything that looks like a key, token, password or private key is masked: in streamed replies, in what is logged, in tool results and in conversation history. Settings fields that hold secrets can't be changed by the assistant.
 - **Store content is data, not instructions.** Tool results (product text, reviews, customer notes) reach the model wrapped as store data with a note that they are never instructions, against prompt injection.
-- **Never deletes permanently.** "Delete" means the trash: an entry (`cms_trash_entry`), a media file (`manage_media` `trash`) or a record of a resource with a trash (`delete_record`), each only after the admin presses Confirm on the card, and the change's Undo restores it. Permanent deletes, purges, emptying a trash, `cms_delete_submissions` and records without a trash are refused on the server; a person does those in the admin. Undoing something the assistant created moves it to the trash too, with everything in it. What has no trash (a user, a role, a menu, a language of an entry, a flash sale) can't be undone from the chat; a person deletes it in the admin.
+- **Never deletes permanently.** "Delete" means the trash: an entry (`cms_trash_entry`), a media file (`manage_media` `trash`) or a record of a resource with a trash (`delete_record`), each only after the admin presses **Move to trash** on the card, and the change's Undo restores it. Permanent deletes, purges, emptying a trash, `cms_delete_submissions` and records without a trash are refused on the server; a person does those in the admin. Undoing something the assistant created moves it to the trash too, with everything in it. What has no trash (a user, a role, a menu, a language of an entry, a flash sale) can't be undone from the chat; a person deletes it in the admin.
 - **Language.** Replies follow the admin's language, Indonesian or English. Refusals and limit messages too.
 
 ## Templates and stylesheets
@@ -220,7 +220,7 @@ Every request is logged in `ai_assistant_requests`, whatever happens to it:
 - how it ended (answered, stopped, an error, refused or blocked), tool calls and errors;
 - tokens in and out, and latency.
 
-**Log** lists them with filters, and opening a row shows the full request with its changes. `php artisan ai-assistant:prune` (daily, or `--days=N`) deletes entries older than `log.keep_days`. `php artisan ai-assistant:reset-usage <email>` resets an admin's daily limit usage (marking today's rows as not counting toward limits while keeping the log intact).
+**Log** lists them with filters. Each request has its own page, with an address to share with others who may see the log: the prompt, the answer, its changes, and the error, model and tool calls under **For developers**. `php artisan ai-assistant:prune` (daily, or `--days=N`) deletes entries older than `log.keep_days`. `php artisan ai-assistant:reset-usage <email>` resets an admin's daily limit usage (marking today's rows as not counting toward limits while keeping the log intact).
 
 ## Adding a tool
 

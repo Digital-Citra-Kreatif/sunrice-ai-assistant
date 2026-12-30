@@ -4,7 +4,7 @@ import { DefaultChatTransport, type FileUIPart, type UIMessage } from 'ai';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import {
-    Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Label, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent, TooltipTrigger, toast, useBreadcrumbs,
+    Button, DeveloperHelp, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Label, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Tooltip, TooltipContent, TooltipTrigger, toast, useBreadcrumbs,
 } from '@imajiner/admin-sdk/ui';
 import { ArrowUp, Bot, File as FileIcon, FileJson, FileSpreadsheet, FileText, LoaderCircle, MessageSquarePlus, MessagesSquare, Paperclip, RotateCcw, Search, ShieldCheck, Square, X } from 'lucide-react';
 import { ChangeCard } from '../components/ChangeCard';
@@ -363,14 +363,15 @@ function ChatPane({ conversation, urls, tiers, tier, onTier, onSaved, enabled, s
             <form onSubmit={submit} className="aia:border-t aia:border-border aia:bg-background/60 aia:p-3">
                 <div className="aia:mx-auto aia:max-w-3xl">
                     {disabled && (
-                        <p className="aia:mb-2 aia:rounded-md aia:bg-muted aia:px-3 aia:py-2 aia:text-sm aia:text-muted-foreground">
+                        <div className="aia:mb-2 aia:rounded-md aia:bg-muted aia:px-3 aia:py-2 aia:text-sm aia:text-muted-foreground">
                             {!enabled ? (
                                 <>
                                     {t('The AI assistant is off. You can still read your chats.')}
                                     {settingsUrl && <>{' '}<Link href={settingsUrl} className="aia:underline aia:underline-offset-4">{t('Turn it on in Settings')}</Link></>}
                                 </>
-                            ) : t('No AI provider is set up yet: add OPENROUTER_API_KEY (or another provider\'s key) to .env.')}
-                        </p>
+                            ) : t('The AI assistant isn\'t set up yet, so it can\'t answer. Ask your developer to finish this.')}
+                            {enabled && <DeveloperHelp className="aia:mt-1" text={t('Add the key of an AI provider to .env, then clear the config cache.')} code="OPENROUTER_API_KEY=" />}
+                        </div>
                     )}
                     <div className="aia:rounded-xl aia:border aia:border-input aia:bg-background aia:shadow-card aia:transition-shadow aia:focus-within:border-ring aia:focus-within:ring-4 aia:focus-within:ring-ring-glow"
                         onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}>

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+**After you update:** this version needs `sunrice/admin` 0.8.31 or later. There is nothing to migrate. Publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
+
+- The log is a list like the others in the panel: the total, the page size, and the admin, the model and the dates under **Filters**. It says whether there is nothing yet or nothing that matches.
+- Each request in the log has its own page, with an address to reload or share. Who may see it is the same as before.
+- The log says in a sentence why a request got no answer. The error itself, the provider, the model and the tool calls are under **For developers**, closed at first.
+- The card that asks before a change names it on its button, such as **Move to trash** or **Record refund**, instead of **Confirm**. For the trash the button is red, and the card says the change can be restored.
+- The card is in the language of the panel, also for a refund, an order, a payment, a module, a pricing rule and a flash sale.
+- A change card names its fields in words, and keeps the folder of the backup under **For developers**.
+- Without an AI provider, the chat says who can fix it, and has the key to set under **For developers**.
+- Statuses have the colors of the rest of the panel, and dates and times its format.
+
 ## 0.2.5 (2026-12-30)
 
 **After you update:** there is nothing to migrate. Publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
