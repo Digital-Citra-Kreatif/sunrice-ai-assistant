@@ -53,3 +53,11 @@ it('has no customers without sunrice/saas, and says so to who adds the plugin fo
     expect(AiCustomers::staff($panel))->toBe($panel)->and($panel->hasPlugin(CustomerAssistantStaffPlugin::ID))->toBeFalse()
         ->and(fn () => $panel->plugin(CustomerAssistantPlugin::make())->boot())->toThrow(PanelMisconfigured::class, 'needs sunrice/saas, which isn\'t installed: run "composer require sunrice/saas"');
 })->skip(fn (): bool => class_exists(Saas::class), 'sunrice/saas is installed.');
+
+it('translates shared assistant labels without the store', function (string $text, string $translation) {
+    expect(__($text, [], 'id'))->toBe($translation);
+})->with([
+    ['Conversation', 'Percakapan'],
+    ['Running', 'Berjalan'],
+    ['Something went wrong.', 'Terjadi kesalahan.'],
+]);
