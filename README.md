@@ -269,4 +269,4 @@ npm run build       # the admin bundle in dist/ (committed)
 
 Tests use `laravel/ai`'s fakes, never a real provider.
 
-Every text on a screen needs an Indonesian one in `lang/id.json`; a test names the missing ones. Write what a good Indonesian product would say there, not the English word by word: short, active, "Anda" only where needed. One word for one thing: Undo = Urungkan, trash = tempat sampah, draft = draf, live = tayang, published = terbit, log = log, usage = pemakaian, limit = batas, on/off = aktif/nonaktif, AI provider = layanan AI.
+Every text on a screen needs an Indonesian one in `lang/id.json`; a test names the missing ones. Write what a good Indonesian product would say there, not the English word by word: short, active, "Anda" only where needed. One word for one thing: Conversation = Percakapan in the request log, Running = Berjalan while a tool runs, Undo = Urungkan, trash = tempat sampah, draft = draf, live = tayang, published = terbit, log = log, usage = pemakaian, limit = batas, on/off = aktif/nonaktif, AI provider = layanan AI.
