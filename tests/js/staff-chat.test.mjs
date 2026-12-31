@@ -12,6 +12,7 @@ let server;
 let Chat;
 let ConfirmationCard;
 let ChangeCard;
+let Log;
 let Logs;
 
 before(async () => {
@@ -21,13 +22,14 @@ before(async () => {
         logLevel: 'error',
         server: { middlewareMode: true, ws: false },
         optimizeDeps: { noDiscovery: true },
-        resolve: { alias: [{ find: /^@imajiner\/admin-sdk(\/ui)?$/, replacement: sdk }] },
+        resolve: { alias: [{ find: /^@imajiner\/admin-sdk(\/ui)?$/, replacement: sdk }, { find: /^@inertiajs\/react$/, replacement: fileURLToPath(new URL('./inertia.tsx', import.meta.url)) }] },
         esbuild: { jsx: 'automatic' },
     });
     ({ default: Chat } = await server.ssrLoadModule('/resources/js/pages/Chat.tsx'));
     ({ ConfirmationCard } = await server.ssrLoadModule('/resources/js/components/ConfirmationCard.tsx'));
     ({ ChangeCard } = await server.ssrLoadModule('/resources/js/components/ChangeCard.tsx'));
     ({ default: Logs } = await server.ssrLoadModule('/resources/js/pages/Logs.tsx'));
+    ({ default: Log } = await server.ssrLoadModule('/resources/js/pages/Log.tsx'));
     globalThis.document = { documentElement: { lang: 'en' } }; // For its language.
 });
 
@@ -81,12 +83,50 @@ test('an open chat can be renamed, and a new one not yet', () => {
     assert.ok(!page(null).includes('Rename this chat'));
 });
 
-test('each request in the log opens with a button, in the table and in the list of a phone', () => {
-    const row = { user: 'Rina', user_id: 1, ip: null, status: 'ok', provider: null, model: null, requested_model: null, fallback: null, error: null, tokens_in: 1, tokens_out: 1, latency_ms: 1, created_at: '2026-01-01T00:00:00Z' };
-    const shown = html(Logs, { filters: {}, users: [], models: [], keepDays: null, requests: { data: [{ ...row, id: 1, prompt: 'How many sofas?' }, { ...row, id: 2, prompt: null }], current_page: 1, last_page: 1, total: 2 } });
-    const buttons = [...shown.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].map(([, inside]) => inside.replace(/<[^>]*>/g, ' ').trim());
-    assert.equal(buttons.filter((text) => text.startsWith('How many sofas?')).length, 2);
-    assert.ok(buttons.includes('Request #2'));
+const row = { user: 'Rina', status: 'ok', reason: null, tokens_in: 1, tokens_out: 1, latency_ms: 1, created_at: '2026-01-01T00:00:00Z' };
+const log = (data, filters = {}) => html(Logs, {
+    filters, users: [], models: [], keepDays: null, perPageOptions: [50], preferences: { key: 'x', columns: null, perPage: null },
+    requests: { data, from: 1, to: data.length, total: data.length, page: 1, pages: 1, prevUrl: null, nextUrl: null, perPage: 50 },
+});
+
+test('each request in the log links to its own page', () => {
+    const links = [...log([{ ...row, id: 1, prompt: 'How many sofas?' }, { ...row, id: 2, prompt: null }]).matchAll(/<a[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gs)].map(([, href, text]) => [href, text]);
+    assert.deepEqual(links, [['/admin/ai-assistant/logs/1', 'How many sofas?'], ['/admin/ai-assistant/logs/2', 'Request #2']]);
+});
+
+test('an empty log says whether there is nothing yet or nothing that matches', () => {
+    assert.ok(log([]).includes('Nothing logged yet.') && !log([]).includes('Clear filters'));
+    const none = log([], { search: 'sofa' });
+    assert.ok(none.includes('Nothing matches.') && none.includes('Clear filters') && !none.includes('Nothing logged yet.'));
+});
+
+test('the page of a request has the reason in words, and the error for developers', () => {
+    const shown = html(Log, { changes: [], request: { ...row, id: 7, prompt: 'Hi', status: 'error', reason: 'The AI provider was too busy.', response: null, error: 'RateLimitedException: x', tool_calls: [], ip: null } });
+    assert.ok(shown.includes('Request #7') && shown.includes('data-badge="destructive"'));
+    assert.ok(shown.indexOf('The AI provider was too busy.') < shown.indexOf('RateLimitedException: x'));
+});
+
+test('the button of a card names what it does, and is red only for the trash', () => {
+    const shown = (more) => html(ConfirmationCard, { confirmation: { ...card, ...more }, onAnswer: () => {} });
+    assert.ok(shown({ action: 'Record refund' }).includes('<b data-variant="default">Record refund</b>'));
+    const trash = shown({ action: 'Move to trash', trash: true });
+    assert.ok(trash.includes('<b data-variant="destructive">Move to trash</b>') && trash.includes('You can restore it from the trash.'));
+    // A card from before this had no name for it.
+    assert.ok(shown({}).includes('>Confirm</b>'));
+});
+
+test('a change card names its fields and keeps the folder of the backup for developers', () => {
+    const change = { id: 1, area: 'layout', kind: 'journal', label: 'Updated', subject: 'x', before: { rows: [{ field: 'Sofa · seo.meta_title', before: 'a', after: 'b' }] }, after: { backup: 'storage/app/ai-backups/2026' }, reverted: false, reverted_at: null, created_at: '2026-01-01T00:00:00Z' };
+    const shown = html(ChangeCard, { change });
+    assert.ok(shown.includes('Sofa · SEO › Meta title'));
+    assert.match(shown, /<details>[^<]*storage\/app\/ai-backups\/2026<\/details>/);
+    assert.equal(shown.split('ai-backups').length, 2);
+});
+
+test('a chat without an AI provider says who can fix it, and keeps the key for developers', () => {
+    const shown = page(null, { hasProvider: false });
+    assert.ok(shown.includes('Ask your developer to finish this.'));
+    assert.match(shown, /<details>.*OPENROUTER_API_KEY=<\/details>/);
 });
 
 test('each class has the prefix first, or it does nothing', () => {

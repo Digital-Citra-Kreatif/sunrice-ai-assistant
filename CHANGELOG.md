@@ -2,10 +2,18 @@
 
 ## Unreleased
 
-**After you update:** run `php artisan migrate` (five tables that stay empty in a store) and publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
+**After you update:** this version needs `sunrice/admin` 0.8.31 or later. Run `php artisan migrate` (five tables that stay empty in a store) and publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
 
 - An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, the one way to a tool, a chat that reads, changes that a person confirms on a card, credits per person for the owner of a workspace, and `AssistantIsolation::check()` to test an app's tools. The model knows which day it is in the time zone of the panel, and costs are shown in the currency of your prices (`customers.currency`). Staff are told when a plan has too few credits for one answer, and so is the customer. The page of the assistant asks for all workspaces at once, and the usage page finds a month by an index. One person or owner can't take all places for answers (`customers.at_once_per_person`, `at_once_per_owner`). All of it is off until staff turn it on, put it in a plan, and the owner of a workspace turns it on there. A store sees nothing of it.
 - A customer keeps the question and the words of an answer that broke halfway, and one line says why an answer isn't whole.
+- The log is a list like the others in the panel: the total, the page size, and the admin, the model and the dates under **Filters**. It says whether there is nothing yet or nothing that matches.
+- Each request in the log has its own page, with an address to reload or share. Who may see it is the same as before.
+- The log says in a sentence why a request got no answer. The error itself, the provider, the model and the tool calls are under **For developers**, closed at first.
+- The card that asks before a change names it on its button, such as **Move to trash** or **Record refund**, instead of **Confirm**. For the trash the button is red, and the card says the change can be restored.
+- The card is in the language of the panel, also for a refund, an order, a payment, a module, a pricing rule and a flash sale.
+- A change card names its fields in words, and keeps the folder of the backup under **For developers**.
+- Without an AI provider, the chat says who can fix it, and has the key to set under **For developers**.
+- Statuses have the colors of the rest of the panel, and dates and times its format.
 
 ## 0.2.5 (2026-12-30)
 

@@ -1,5 +1,5 @@
 import { adminUrl, t } from '@imajiner/admin-sdk';
-import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
+import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, formatDateTime, PageHeader, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { router } from '@inertiajs/react';
 import { locale, monthName, number } from '../../lib';
 
@@ -20,6 +20,7 @@ type Props = {
     log: { data: Step[]; current_page: number; last_page: number };
 };
 
+const tone = { held: 'secondary', settled: 'success', failed: 'destructive', expired: 'secondary' } as const;
 const right = 'aia:text-right aia:tabular-nums';
 const name = 'aia:whitespace-normal aia:[overflow-wrap:anywhere]';
 const wide = 'aia:hidden aia:sm:table-cell';
@@ -84,16 +85,16 @@ export default function Usage({ month, months, currency, ceiling, used, held, to
                             {log.data.length === 0 && <Empty columns={6} />}
                             {log.data.map((step) => (
                                 <TableRow key={step.id}>
-                                    <TableCell className="aia:whitespace-normal aia:sm:whitespace-nowrap">{step.at === null ? '—' : new Date(step.at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</TableCell>
+                                    <TableCell className="aia:whitespace-normal aia:sm:whitespace-nowrap">{step.at === null ? '—' : formatDateTime(step.at)}</TableCell>
                                     <TableCell className={name}>
                                         {step.owner}
                                         <div className="aia:text-xs aia:text-muted-foreground">{step.workspace}</div>
-                                        {step.status !== 'settled' && <Badge variant="outline" className="aia:mt-1 aia:lg:hidden">{status[step.status]}</Badge>}
+                                        {step.status !== 'settled' && <Badge variant={tone[step.status]} className="aia:mt-1 aia:lg:hidden">{status[step.status]}</Badge>}
                                     </TableCell>
                                     <TableCell className={`${name} ${wider}`}>{step.model ?? '—'}</TableCell>
                                     <TableCell className={right}>{number(step.credits)}</TableCell>
                                     <TableCell className={`${right} ${wide}`}>{money(step.cost)}</TableCell>
-                                    <TableCell className={wider}><Badge variant={step.status === 'settled' ? 'secondary' : 'outline'}>{status[step.status]}</Badge></TableCell>
+                                    <TableCell className={wider}><Badge variant={tone[step.status]}>{status[step.status]}</Badge></TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>

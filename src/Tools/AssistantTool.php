@@ -276,7 +276,7 @@ abstract class AssistantTool implements Tool
         if ($card['code'] ?? false) {
             return [
                 'needs_confirmation' => true,
-                'note' => 'Nothing done yet. This puts code on the site that runs for visitors, so the admin already sees a Confirm/Cancel card with the whole code: don\'t ask again or explain; reply with nothing (or one short line, no question) and stop. After their Confirm message, call this tool again with the same arguments: what is saved is the code on the card.',
+                'note' => 'Nothing done yet. This puts code on the site that runs for visitors, so the admin already sees a card with the whole code, a button that names the action, and Cancel: don\'t ask again or explain; reply with nothing (or one short line, no question) and stop. After their Confirm message, call this tool again with the same arguments: what is saved is the code on the card.',
                 'confirmation' => $card,
             ];
         }
@@ -285,7 +285,7 @@ abstract class AssistantTool implements Tool
             'needs_confirmation' => true,
             // The card is for exactly these arguments: one added after Confirm (even a default) makes it another call.
             'call_after_confirm' => [...$arguments, 'confirm' => true],
-            'note' => 'Nothing done yet. The admin already sees a Confirm/Cancel card for this call: don\'t ask again or explain; reply with nothing (or one short line, no question) and stop. After their Confirm message, call this tool again with exactly call_after_confirm.',
+            'note' => 'Nothing done yet. The admin already sees a card for this call, with a button that names the action, and Cancel: don\'t ask again or explain; reply with nothing (or one short line, no question) and stop. After their Confirm message, call this tool again with exactly call_after_confirm.',
             'confirmation' => $card,
         ];
     }

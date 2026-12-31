@@ -1,4 +1,5 @@
 import { t } from '@imajiner/admin-sdk';
+import { formatDate, formatTime } from '@imajiner/admin-sdk/ui';
 
 export type Area = 'products' | 'orders' | 'promotions' | 'content' | 'layout' | 'settings' | 'other';
 
@@ -19,7 +20,7 @@ export type Change = {
 export type Tier = { key: string; label: string; available: boolean };
 
 /** A card asking the admin before a tool that needs confirming runs. */
-export type Confirmation = { id: string; tool: string; what: string; title?: string; status: 'pending' | 'approved' | 'cancelled' | 'used' | 'expired' | string; code?: boolean; undoable?: boolean };
+export type Confirmation = { id: string; tool: string; what: string; title?: string; status: 'pending' | 'approved' | 'cancelled' | 'used' | 'expired' | string; code?: boolean; undoable?: boolean; action?: string; trash?: boolean };
 
 /** Code that a card asks about: whole, and what the current version doesn't have. */
 export type SiteCode = { name: string; code: string; new: string[] };
@@ -79,10 +80,10 @@ export function when(iso: string | null): string {
     const date = new Date(iso);
     const days = (Date.now() - date.getTime()) / 86_400_000;
     if (days < 1 && date.getDate() === new Date().getDate()) {
-        return date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+        return formatTime(date);
     }
     if (days < 6) return date.toLocaleDateString(locale(), { weekday: 'short' });
-    return date.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+    return formatDate(date);
 }
 
 /** A tool's name as a person reads it: "update_product" → "Update product". */
