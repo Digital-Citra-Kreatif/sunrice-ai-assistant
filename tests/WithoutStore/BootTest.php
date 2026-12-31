@@ -42,3 +42,11 @@ it('says which package the assistant for staff misses', function () {
 
     expect(fn () => $panel->boot())->toThrow(PanelMisconfigured::class, 'needs sunrice/cms, which isn\'t installed: run "composer require sunrice/cms"');
 })->skip(fn (): bool => class_exists(CmsPlugin::class) || class_exists(CommercePlugin::class), 'The CMS and Commerce are installed.');
+
+it('translates shared assistant labels without the store', function (string $text, string $translation) {
+    expect(__($text, [], 'id'))->toBe($translation);
+})->with([
+    ['Conversation', 'Percakapan'],
+    ['Running', 'Berjalan'],
+    ['Something went wrong.', 'Terjadi kesalahan.'],
+]);

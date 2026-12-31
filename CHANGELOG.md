@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- In Indonesian, the request log now says **Percakapan**, screen readers announce **Berjalan** while a tool runs, and errors without a message say **Terjadi kesalahan.**
+
 ## 0.2.6 (2026-12-31)
 
 **After you update:** this version needs `sunrice/admin` 0.8.31 or later. There is nothing to migrate. Publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
