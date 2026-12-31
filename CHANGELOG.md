@@ -6,6 +6,7 @@
 
 - An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, the one way to a tool, a chat that reads, changes that a person confirms on a card, credits per person for the owner of a workspace, and `AssistantIsolation::check()` to test an app's tools. The model knows which day it is in the time zone of the panel, and costs are shown in the currency of your prices (`customers.currency`). Staff are told when a plan has too few credits for one answer, and so is the customer. The page of the assistant asks for all workspaces at once, and the usage page finds a month by an index. One person or owner can't take all places for answers (`customers.at_once_per_person`, `at_once_per_owner`). All of it is off until staff turn it on, put it in a plan, and the owner of a workspace turns it on there. A store sees nothing of it.
 - A customer keeps the question and the words of an answer that broke halfway, and one line says why an answer isn't whole.
+- In Indonesian, the request log now says **Percakapan**, screen readers announce **Berjalan** while a tool runs, and errors without a message say **Terjadi kesalahan.**
 
 ## 0.2.6 (2026-12-31)
 

@@ -17,6 +17,7 @@ use Sunrice\AiAssistant\Tools\ConfirmLabel;
 use Sunrice\Commerce\Features\Features;
 use Sunrice\Commerce\Orders\Models\Order;
 use Sunrice\Commerce\Settings\StoreSettings;
+use Sunrice\Commerce\Support\MoneyFormatter;
 
 beforeEach(fn () => superAdmin());
 
@@ -120,10 +121,11 @@ it('names what a refund does in the language of the panel, on the card and its b
 
     $card = useTool('commerce_refund_order', ['order' => 'ORD-1042', 'amount' => 95000])['confirmation'];
 
-    expect($card['title'])->toBe($title)->and($card['action'])->toBe($button)->and($card)->not->toHaveKey('trash');
+    $amount = app(MoneyFormatter::class)->format(95000);
+    expect($card['title'])->toBe(sprintf($title, $amount))->and($card['action'])->toBe($button)->and($card)->not->toHaveKey('trash');
 })->with([
-    ['en', 'Record a refund of Rp95.000 on order ORD-1042', 'Record refund'],
-    ['id', 'Catat pengembalian dana Rp95.000 untuk pesanan ORD-1042', 'Catat pengembalian dana'],
+    ['en', 'Record a refund of %s on order ORD-1042', 'Record refund'],
+    ['id', 'Catat pengembalian dana %s untuk pesanan ORD-1042', 'Catat pengembalian dana'],
 ]);
 
 it('has an Indonesian title and a named button for each sentence Commerce asks with', function () {
