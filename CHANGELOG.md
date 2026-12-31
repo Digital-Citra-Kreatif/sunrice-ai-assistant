@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.7 (2026-12-31)
+
+**After you update:** No migration or asset update is needed.
 
 - In Indonesian, the request log now says **Percakapan**, screen readers announce **Berjalan** while a tool runs, and errors without a message say **Terjadi kesalahan.**
 
