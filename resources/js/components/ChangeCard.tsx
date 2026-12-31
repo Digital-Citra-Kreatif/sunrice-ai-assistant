@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
-import { Badge, Button, toast } from '@imajiner/admin-sdk/ui';
+import { Badge, Button, DeveloperHelp, toast } from '@imajiner/admin-sdk/ui';
 import { ExternalLink, FileCode2, FileText, History, LayoutList, Package, RotateCcw, Settings2 } from 'lucide-react';
 import { type Change, type DiffLine, foldDiff, lineDiff, request, when } from '../lib';
 
@@ -46,15 +46,11 @@ export function ChangeCard({ change, onChange, compact = false }: { change: Chan
                     <div className="aia:text-xs aia:text-muted-foreground">
                         {change.reverted ? t('Undone :when', { when: when(change.reverted_at) }) : draft ? t('Saved :when as a draft · not on the site yet', { when: when(change.created_at) }) : t('Applied :when · live now', { when: when(change.created_at) })}
                     </div>
-                    {backup && (
-                        <div className="aia:truncate aia:text-xs aia:text-muted-foreground" title={backup} data-backup>
-                            {t('Old version backed up in :folder', { folder: backup.split('/').pop() ?? backup })}
-                        </div>
-                    )}
+                    {backup && <div className="aia:text-xs aia:text-muted-foreground">{t('The old version is backed up.')}</div>}
                 </div>
                 {change.reverted
                     ? <Badge variant="secondary">{t('Undone')}</Badge>
-                    : <Badge variant="outline" className="aia:border-emerald-500/40 aia:text-emerald-700 aia:dark:text-emerald-400">{t('Applied')}</Badge>}
+                    : <Badge variant="success">{t('Applied')}</Badge>}
                 {url && !change.reverted && (
                     <Button asChild variant="ghost" size="icon">
                         <a href={url} target="_blank" rel="noreferrer" title={t('Open on the site')} aria-label={t('Open :name on the site', { name })}><ExternalLink className="aia:size-4" /></a>
@@ -72,6 +68,7 @@ export function ChangeCard({ change, onChange, compact = false }: { change: Chan
             <div className={compact ? 'aia:max-h-48 aia:overflow-auto' : 'aia:max-h-96 aia:overflow-auto'}>
                 <ChangeBody change={change} compact={compact} />
             </div>
+            {backup && <DeveloperHelp text={t('Where the old version is')} code={backup} className="aia:border-t aia:border-border aia:px-3 aia:py-2" />}
         </div>
     );
 }
@@ -117,7 +114,7 @@ function ChangeBody({ change, compact = false }: { change: Change; compact?: boo
                     )}
                     {visibleRows.map((row) => (
                         <tr key={row.field} className="aia:border-t aia:border-border aia:align-top">
-                            <td className="aia:px-3 aia:py-1.5 aia:text-muted-foreground aia:break-all">{row.field}</td>
+                            <td className="aia:px-3 aia:py-1.5 aia:text-muted-foreground aia:[overflow-wrap:anywhere]">{fieldLabel(row.field)}</td>
                             <td className="aia:px-3 aia:py-1.5 aia:break-words"><Value value={row.before} kind="del" /></td>
                             <td className="aia:px-3 aia:py-1.5 aia:break-words"><Value value={row.after} kind="ins" /></td>
                         </tr>
@@ -137,6 +134,13 @@ function ChangeBody({ change, compact = false }: { change: Change; compact?: boo
             )}
         </div>
     );
+}
+
+/** A field as a person reads it: "seo.meta_title" → "SEO › Meta title", also after the name of its record ("Sofa · price"). */
+function fieldLabel(field: string): string {
+    const [name = '', ...record] = field.split(' · ').reverse();
+    const words = name.split('.').map((part) => (part === 'seo' ? 'SEO' : t(part.replace(/_/g, ' ').replace(/^./, (first) => first.toUpperCase())))).join(' › ');
+    return [...record.reverse(), words].join(' · ');
 }
 
 function Value({ value, kind }: { value: string | null; kind: 'del' | 'ins' }) {

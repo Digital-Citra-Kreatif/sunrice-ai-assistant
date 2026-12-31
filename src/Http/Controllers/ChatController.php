@@ -128,9 +128,9 @@ final class ChatController
         $steps = $chain->chain($choice);
         if ($steps === []) {
             $reply = $language === 'id'
-                ? 'Layanan AI belum disiapkan. Pemilik toko perlu mengisi OPENROUTER_API_KEY (atau kunci penyedia lain) di .env.'
-                : 'No AI provider is set up yet. The store owner needs to set OPENROUTER_API_KEY (or another provider\'s key) in .env.';
-            $log->update(['status' => AssistantRequest::BLOCKED, 'error' => 'No provider with a key', 'response' => $reply]);
+                ? 'Asisten AI belum disiapkan, jadi belum bisa menjawab. Hubungi developer Anda untuk menyelesaikannya.'
+                : 'The AI assistant isn\'t set up yet, so it can\'t answer. Ask your developer to finish this.';
+            $log->update(['status' => AssistantRequest::BLOCKED, 'error' => AssistantRequest::NO_PROVIDER, 'response' => $reply]);
 
             return CannedReply::response($reply, $metadata + ['blocked' => true]);
         }

@@ -11,8 +11,11 @@ use Sunrice\AiAssistant\Guard\TopicCheckAgent;
 use Sunrice\AiAssistant\Limits\UsageLimiter;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Models\AssistantRequest;
+use Sunrice\AiAssistant\Support\AssistantContext;
 use Sunrice\AiAssistant\Tools\ConfirmationGate;
+use Sunrice\AiAssistant\Tools\ConfirmLabel;
 use Sunrice\Commerce\Features\Features;
+use Sunrice\Commerce\Orders\Models\Order;
 use Sunrice\Commerce\Settings\StoreSettings;
 
 beforeEach(fn () => superAdmin());
@@ -107,6 +110,44 @@ it('says on the card that a change has no Undo, for the tools the configuration 
 
     expect($asked['undoable'])->toBeFalse()
         ->and(app(ConfirmationGate::class)->find(auth()->user(), $asked['id'])['undoable'])->toBeFalse();
+});
+
+it('names what a refund does in the language of the panel, on the card and its button', function (string $locale, string $title, string $button) {
+    app()->setLocale($locale);
+    // The language of the question doesn't change what is on the screen.
+    app(AssistantContext::class)->language = $locale === 'id' ? 'en' : 'id';
+    Order::query()->forceCreate(['number' => 'ORD-1042', 'email' => 'budi@example.com', 'status' => 'processing', 'currency' => 'IDR', 'order_key' => 'key', 'payment_status' => 'paid', 'fulfillment_status' => 'unfulfilled']);
+
+    $card = useTool('commerce_refund_order', ['order' => 'ORD-1042', 'amount' => 95000])['confirmation'];
+
+    expect($card['title'])->toBe($title)->and($card['action'])->toBe($button)->and($card)->not->toHaveKey('trash');
+})->with([
+    ['en', 'Record a refund of Rp95.000 on order ORD-1042', 'Record refund'],
+    ['id', 'Catat pengembalian dana Rp95.000 untuk pesanan ORD-1042', 'Catat pengembalian dana'],
+]);
+
+it('has an Indonesian title and a named button for each sentence Commerce asks with', function () {
+    $label = app(ConfirmLabel::class);
+    $sentences = [
+        'record a refund of Rp 1 on order A', 'cancel order A', 'mark order A as paid', 'approve the payment for order A', 'reject the payment for order A',
+        'switch on "Wishlist"', 'switch off "Wishlist"', 'save an active pricing rule that changes prices of every product',
+        'save an active pricing rule that changes prices of the chosen products', 'save an active flash sale that changes the prices of 3 item(s)',
+    ];
+    foreach ($sentences as $sentence) {
+        $error = "This will {$sentence}. Ask the user first, then call again with confirm: true.";
+        expect($label->for('x', [], $error, 'id'))->not->toBe(ucfirst($sentence))->not->toContain('$')
+            ->and($label->button($error, 'id')['action'])->not->toBe('Konfirmasi')
+            ->and($label->button($error)['action'])->not->toBe('Confirm');
+    }
+    // One it doesn't know stays in the words of the tool.
+    expect($label->for('x', [], 'This will do more. Ask the user first', 'id'))->toBe('Do more')->and($label->button('This will do more. Ask the user first', 'id'))->toBe(['action' => 'Konfirmasi']);
+});
+
+it('names the action on the button of a card, and says that the trash can be undone', function () {
+    $id = product()->entry_id;
+
+    expect(useTool('cms_trash_entry', ['id' => $id])['confirmation'])->toMatchArray(['action' => 'Move to trash', 'trash' => true])
+        ->and(useTool('cms_publish_entry', ['id' => $id])['confirmation'])->toHaveKey('action', 'Publish')->not->toHaveKey('trash');
 });
 
 it('keeps each admin\'s cards to themselves', function () {

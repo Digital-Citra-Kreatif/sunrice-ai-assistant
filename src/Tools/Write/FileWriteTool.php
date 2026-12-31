@@ -73,9 +73,9 @@ abstract class FileWriteTool extends AssistantTool
         if ($code !== null) {
             $user = app(AssistantContext::class)->user ?? auth()->user();
             $user instanceof Authenticatable || throw new ToolRefusal('This needs the admin\'s Confirm in the chat; nothing was changed.');
-            $title = app(ConfirmLabel::class)->for($this->name(), ['path' => $path], null, app(AssistantContext::class)->language, 'code');
+            $title = app(ConfirmLabel::class)->for($this->name(), ['path' => $path], null, app()->getLocale(), 'code');
 
-            return $this->askToConfirm(app(ConfirmationGate::class)->request($user, $this->name(), $request->all(), $title, $title, $code), $request->all());
+            return $this->askToConfirm(app(ConfirmationGate::class)->request($user, $this->name(), $request->all(), $title, $title, $code, app(ConfirmLabel::class)->button(null, app()->getLocale(), 'code')), $request->all());
         }
 
         $paths = array_values(array_filter([...(array) config('ai-assistant.templates.check_paths', ['/']), $checkPath], fn ($p) => is_string($p) && str_starts_with($p, '/')));

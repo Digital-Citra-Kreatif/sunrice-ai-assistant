@@ -9,7 +9,9 @@ use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Responses\TextResponse;
+use Sunrice\Admin\Preferences\Preferences;
 use Sunrice\AiAssistant\Agent\StoreAssistant;
+use Sunrice\AiAssistant\Http\Controllers\LogController;
 use Sunrice\AiAssistant\Models\AssistantChange;
 use Sunrice\AiAssistant\Models\AssistantRequest;
 
@@ -140,10 +142,11 @@ it('shows the log and one request\'s details to those who may see them', functio
         ->has('requests.data', 1)
         ->where('requests.data.0.prompt', 'Hi')
         ->missing('requests.data.0.cost'));
-    $this->getJson("/admin/ai-assistant/logs/{$id}")->assertOk()
-        ->assertJsonPath('response', 'Hello there')
-        ->assertJsonPath('user_agent', 'Symfony')
-        ->assertJsonMissingPath('cost');
+    // Each request has its own address.
+    $this->get("/admin/ai-assistant/logs/{$id}")->assertOk()->assertInertia(fn ($page) => $page->component('AiAssistant/Log')
+        ->where('request.response', 'Hello there')
+        ->where('request.user_agent', 'Symfony')
+        ->missing('request.cost'));
     $this->get('/admin/ai-assistant/usage')->assertOk()->assertInertia(fn ($page) => $page
         ->where('usage.today.requests', 1)
         ->missing('usage.today.cost')
@@ -153,6 +156,35 @@ it('shows the log and one request\'s details to those who may see them', functio
         ->missing('days.0.cost')
         ->missing('byUser.0.cost')
         ->missing('byModel.0.cost'));
+});
+
+it('says in a sentence why there is no answer, and keeps the error for developers', function (string $status, string $error, ?string $reason) {
+    admin('ai-assistant.logs.view');
+    $id = AssistantRequest::query()->create(['status' => $status, 'prompt' => 'Hi', 'error' => $error])->id;
+
+    $this->get('/admin/ai-assistant/logs')->assertInertia(fn ($page) => $page->where('requests.data.0.reason', $reason)->missing('requests.data.0.error'));
+    $this->get("/admin/ai-assistant/logs/{$id}")->assertInertia(fn ($page) => $page->where('request.reason', $reason)->where('request.error', $error));
+})->with([
+    ['error', 'RateLimitedException: AI provider [openrouter] is rate limiting. | Failed over: openrouter (a/b): x', 'The AI provider was too busy.'],
+    ['error', 'RuntimeException: boom', 'Something went wrong while answering.'],
+    ['refused', 'Refused: system, code or secrets', 'It was about code, the system or secrets.'],
+    ['refused', 'Refused: not about the store', 'It wasn\'t about the store.'],
+    ['blocked', AssistantRequest::NO_PROVIDER, 'The AI assistant isn\'t set up yet.'],
+    ['blocked', 'Too many requests. Try again in 5 seconds.', 'Too many requests. Try again in 5 seconds.'],
+    ['ok', 'Failed over: openrouter (a/b): x', null],
+]);
+
+it('says which requests the log shows, in the page size the person chose', function () {
+    $user = admin('ai-assistant.logs.view');
+    foreach (range(1, 60) as $n) {
+        AssistantRequest::query()->create(['status' => $n > 30 ? 'ok' : 'error', 'prompt' => "Question {$n}"]);
+    }
+
+    $this->get('/admin/ai-assistant/logs?page=2')->assertInertia(fn ($page) => $page->where('requests.from', 51)->where('requests.to', 60)->where('requests.total', 60)->where('requests.nextUrl', null));
+    app(Preferences::class)->set($user, LogController::PREFERENCES, ['columns' => null, 'perPage' => 25]);
+    $this->get('/admin/ai-assistant/logs?status=ok')->assertInertia(fn ($page) => $page->where('requests.perPage', 25)->where('requests.pages', 2)
+        ->where('requests.nextUrl', fn (string $url): bool => str_contains($url, 'status=ok')));
+    $this->get('/admin/ai-assistant/logs?per_page=100')->assertInertia(fn ($page) => $page->where('requests.perPage', 100)->has('requests.data', 60));
 });
 
 it('prunes log entries older than the retention period', function () {
