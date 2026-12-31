@@ -211,7 +211,7 @@ it('matches the usage page summary totals with the sum of the by-admin and by-mo
     AssistantRequest::query()->create(['user_id' => $viewer->id, 'user_name' => $viewer->name, 'status' => 'ok', 'model' => 'meta/muse-ember-1.1:free', 'tokens_in' => 50000, 'tokens_out' => 2000, 'counts_toward_limits' => false]);
 
     // Last month's request must not be included in this month's totals.
-    AssistantRequest::query()->create(['user_id' => $viewer->id, 'user_name' => $viewer->name, 'status' => 'ok', 'model' => 'meta/muse-ember-1.1:free', 'tokens_in' => 99000, 'tokens_out' => 1000, 'counts_toward_limits' => true, 'created_at' => now()->subMonth()->startOfMonth()]);
+    AssistantRequest::query()->create(['user_id' => $viewer->id, 'user_name' => $viewer->name, 'status' => 'ok', 'model' => 'meta/muse-ember-1.1:free', 'tokens_in' => 99000, 'tokens_out' => 1000, 'counts_toward_limits' => true, 'created_at' => now()->startOfMonth()->subMonth()]);
 
     $this->get('/admin/ai-assistant/usage')->assertOk()->assertInertia(function ($page) {
         $props = $page->toArray()['props'];
