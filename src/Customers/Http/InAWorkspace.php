@@ -7,6 +7,7 @@ namespace Sunrice\AiAssistant\Customers\Http;
 use Closure;
 use Illuminate\Http\Request;
 use Sunrice\AiAssistant\Customers\AiCustomers;
+use Sunrice\AiAssistant\Customers\Chat\Turn;
 use Sunrice\Saas\Workspaces\Workspace;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -16,7 +17,12 @@ final class InAWorkspace
     /** @param  Closure(Request): Response  $next */
     public function handle(Request $request, Closure $next): Response
     {
-        abort_unless(AiCustomers::hasChatTables() && Workspace::query()->accessibleTo($request->user())->exists(), 404);
+        $user = $request->user();
+        abort_unless(Workspace::query()->accessibleTo($user)->exists(), 404);
+        if ($request->routeIs('*.assistant.chats.answer')) {
+            Turn::try((int) $user?->getAuthIdentifier()); // Before even checking the assistant tables.
+        }
+        abort_unless(AiCustomers::hasChatTables(), 404);
 
         return $next($request);
     }
