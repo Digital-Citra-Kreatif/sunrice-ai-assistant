@@ -1,15 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2027-01-01)
 
 **To update:** an app that requires `^0.2` stays on 0.2, so run `composer require sunrice/ai-assistant:^0.3 -W`.
 
 **After you update:** this version needs `sunrice/admin` 0.8.31 or later. Run `php artisan migrate` (five tables that stay empty in a store) and publish the assets again with `php artisan vendor:publish --tag=ai-assistant-assets --force`.
 
-- An assistant for the customers of a multi-tenant app is being built and is **not ready to use** ([README](README.md#for-customers-not-ready-yet)). So far: a settings page for staff, a switch for owners of a workspace, the cleanup, credits a month in a plan, a page for staff with use and cost, the one way to a tool, a chat that reads, changes that a person confirms on a card, credits per person for the owner of a workspace, and `AssistantIsolation::check()` to test an app's tools. The model knows which day it is in the time zone of the panel, and costs are shown in the currency of your prices (`customers.currency`). Staff are told when a plan has too few credits for one answer, and so is the customer. The page of the assistant asks for all workspaces at once, and the usage page finds a month by an index. One person or owner can't take all places for answers (`customers.at_once_per_person`, `at_once_per_owner`). All of it is off until staff turn it on, put it in a plan, and the owner of a workspace turns it on there. A store sees nothing of it.
-- Between the update and `php artisan migrate`, the page with the use of a plan opens, and an account can be deleted or anonymized.
-- Someone who was removed from a workspace while a chat was open reads that the chat can't be used any more, also when they press **Confirm change**. It said that the connection was lost, or showed a page that wasn't found.
-- A customer keeps the question and the words of an answer that broke halfway, and one line says why an answer isn't whole.
+- **Beta: an assistant for the customers of a multi-tenant app** ([README](README.md#for-customers-beta)), with `sunrice/saas` ^0.4.3. It was tested with a stand-in for the AI provider, and not yet with a real one.
+  - It is off until staff turn it on, put it in a plan, and the owner of a workspace turns it on there. A store sees nothing of it.
+  - A chat stays in one workspace, or in the things that the customer chooses there. What someone may see or do is checked again at every step, so a person who is removed loses it at once.
+  - It works with the tools of your app and no others. A change waits on a card until the customer confirms it. `AssistantIsolation::check()` tests your tools.
+  - A plan gives AI credits a month, and staff set a ceiling for the whole app. Staff see use and cost, in the currency of your prices (`customers.currency`), and owners of a workspace see credits per person. Neither can read the chats of others.
+  - One person or owner can't take all places for answers (`customers.at_once_per_person`, `at_once_per_owner`).
 
 ## 0.2.7 (2026-12-31)
 
