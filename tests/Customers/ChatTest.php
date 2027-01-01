@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Laravel\Ai\Events\StartingStep;
 use Laravel\Ai\Events\StepCompleted;
@@ -446,4 +447,14 @@ it('tells the model which day it is where the business is', function () {
     ask(($this->chat)());
 
     CustomerAgent::assertPrompted(fn ($prompt): bool => str_contains((string) $prompt->agent->instructions(), 'Today is Friday, 1 January 2027.'));
+});
+
+it('keeps the customer panel available until the assistant tables exist', function () {
+    Schema::swap($schema = Mockery::mock(Schema::getFacadeRoot()));
+    $schema->shouldReceive('hasTable')->andReturnUsing(fn (string $table): bool => ! str_starts_with($table, 'ai_customer'));
+
+    $navigation = $this->get('/app')->assertOk()->original->getData()['page']['props']['navigation'];
+    expect(json_encode($navigation))->not->toContain('"ai-customers.chat"');
+    $this->get('/app/assistant')->assertNotFound();
+    ($this->start)($this->a->id)->assertNotFound();
 });

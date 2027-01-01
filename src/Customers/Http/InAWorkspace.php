@@ -6,6 +6,7 @@ namespace Sunrice\AiAssistant\Customers\Http;
 
 use Closure;
 use Illuminate\Http\Request;
+use Sunrice\AiAssistant\Customers\AiCustomers;
 use Sunrice\Saas\Workspaces\Workspace;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -15,7 +16,7 @@ final class InAWorkspace
     /** @param  Closure(Request): Response  $next */
     public function handle(Request $request, Closure $next): Response
     {
-        abort_unless(Workspace::query()->accessibleTo($request->user())->exists(), 404);
+        abort_unless(AiCustomers::hasChatTables() && Workspace::query()->accessibleTo($request->user())->exists(), 404);
 
         return $next($request);
     }
