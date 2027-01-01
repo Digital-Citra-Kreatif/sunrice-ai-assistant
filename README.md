@@ -430,11 +430,13 @@ final class CustomerPanelProvider extends \Sunrice\Saas\CustomerPanelProvider
 }
 ```
 
+The texts on the card are those of your tool. For a panel in Indonesian, put them in `lang/id.json` of your app, such as `"Rename this site?": "Ganti nama situs ini?"`.
+
 `about()` tells the model what your app is for. A panel with tools needs `aiAccess()`, which also lets customers connect AI programs of their own. To keep one of these tools from the assistant only, add `->except('rename_site')` after `about()`. It takes the names of tools that the panel has, and stops the app at any other name.
 
 Now add the [test of your tools](#test-your-tools).
 
-**4. A model and its key.** Put the key in `.env` and name the model in `tiers` of `config/ai-assistant.php`. Use a paid one: free models may keep what they get, and the one that is there by default is free. Think of `fallbacks` too, as those companies also get the messages. A provider can say with `company` which company is behind it. Look at `customers` in the same file: how many answers at once your server can bear, what a credit is, and your prices, to see costs.
+**4. A model and its key.** Put the key in `.env` and name the model in `tiers` of `config/ai-assistant.php`. Use a paid one: free models may keep what they get, and the one that is there by default is free. Think of `fallbacks` too, as those companies also get the messages. A provider can say with `company` which company is behind it. Look at `customers` in the same file: how many answers at once your server can bear, what a credit is, and your prices, to see costs. A file that you published before this version doesn't have that part, and step 1 leaves the file as it is: copy all of `customers` from `vendor/sunrice/ai-assistant/config/ai-assistant.php`, as a part of it would replace the whole.
 
 **5. The server.** Run Laravel's scheduler, which cleans up every day. Use a cache that all servers of the app share, such as `database` or `redis`, never `array`. PHP needs more workers than `customers.at_once`. If you cache the config, run `php artisan config:cache` again.
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { adminUrl, t } from '@imajiner/admin-sdk';
 import { Button } from '@imajiner/admin-sdk/ui';
 import { Ban, Check, CircleHelp, Clock, LoaderCircle, type LucideIcon, RefreshCw } from 'lucide-react';
-import { request } from '../lib';
+import { isOver, request } from '../lib';
 
 /** `full` when the line isn't all of it. */
 type Text = { text: string; full: string | null };
@@ -50,8 +50,9 @@ export function CustomerCard({ card, onChange, arrived = false }: { card: Card; 
     const [pressed, setPressed] = useState(false);
     const [lost, setLost] = useState(false);
     const [failed, setFailed] = useState(false);
+    const [over, setOver] = useState<string>();
     const box = useRef<HTMLDivElement>(null);
-    const waiting = card.status === 'waiting' && !pressed && !lost;
+    const waiting = card.status === 'waiting' && !pressed && !lost && !over;
     const running = card.status === 'running' || pressed || lost;
 
     // It is read out and Tab goes to its buttons, but no key presses one by accident.
@@ -71,8 +72,9 @@ export function CustomerCard({ card, onChange, arrived = false }: { card: Card; 
         setFailed(false);
         try {
             onChange((await request<{ card: Card }>(adminUrl(`assistant/changes/${card.id}/${what}`), { method: 'POST' })).card);
-        } catch {
-            setLost(true); // It may have arrived.
+        } catch (error) {
+            if (isOver(error)) setOver((error as Error).message);
+            else setLost(true); // It may have arrived.
         } finally {
             setPressed(false);
             box.current?.focus({ preventScroll: true }); // The button is gone.
@@ -83,26 +85,26 @@ export function CustomerCard({ card, onChange, arrived = false }: { card: Card; 
     useEffect(() => {
         if (!asking) return;
         let timer = 0;
-        let over = false; // An answer that comes after a newer one says nothing.
+        let old = false; // An answer that comes after a newer one says nothing.
         const ask = async () => {
             try {
                 const now = (await request<{ card: Card }>(adminUrl(`assistant/changes/${card.id}`))).card;
-                if (over) return;
+                if (old) return;
                 setLost(false);
                 setFailed(now.status === 'waiting');
                 onChange(now);
             } catch (error) {
-                if (over) return;
+                if (old) return;
                 if (!(error instanceof TypeError)) { // Otherwise still offline.
                     setLost(false);
                     onChange({ ...card, status: 'unknown' });
                 }
             }
-            if (!over) timer = window.setTimeout(ask, 2000); // One at a time.
+            if (!old) timer = window.setTimeout(ask, 2000); // One at a time.
         };
         timer = window.setTimeout(ask, 2000);
         return () => {
-            over = true;
+            old = true;
             window.clearTimeout(timer);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -140,7 +142,8 @@ export function CustomerCard({ card, onChange, arrived = false }: { card: Card; 
                             <LoaderCircle className="aia:size-4 aia:shrink-0 aia:animate-spin" aria-hidden /> {lost ? t('The connection was lost. Checking whether this was saved…') : t('One moment…')}
                         </p>
                     )}
-                    {Icon && !running && <p className={`aia:flex aia:items-start aia:gap-2 ${tone}`}><Icon className="aia:mt-0.5 aia:size-4 aia:shrink-0" aria-hidden /> <span className="aia:min-w-0 aia:[overflow-wrap:anywhere]">{said(card)}</span></p>}
+                    {over && <p className="aia:flex aia:items-start aia:gap-2 aia:text-amber-800 aia:dark:text-amber-300"><Ban className="aia:mt-0.5 aia:size-4 aia:shrink-0" aria-hidden /> {over}</p>}
+                    {Icon && !running && !over && <p className={`aia:flex aia:items-start aia:gap-2 ${tone}`}><Icon className="aia:mt-0.5 aia:size-4 aia:shrink-0" aria-hidden /> <span className="aia:min-w-0 aia:[overflow-wrap:anywhere]">{said(card)}</span></p>}
                 </div>
                 {waiting && (
                     <div className="aia:flex aia:flex-wrap aia:gap-2">

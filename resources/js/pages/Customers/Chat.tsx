@@ -9,7 +9,7 @@ import { AnswerEnd, AnswerRow, AnswerText, type Ended, FIELD, OwnText, PANE, Sta
 import { Warning } from '../../components/form';
 import { type Card, CustomerCard } from '../../components/customer-card';
 import { type Choice, type Scope, ScopeBar, ScopeDialog } from '../../components/scope';
-import { number, request, when, xsrfToken } from '../../lib';
+import { isOver, number, request, when, xsrfToken } from '../../lib';
 
 type Row = { id: string; title: string; workspace: string; at: string | null };
 type Stopped = { why: string; message: string };
@@ -102,6 +102,7 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
     const bottom = useRef<HTMLDivElement>(null);
     const waited = useRef(false);
     const sending = useRef('');
+    const over = useRef(false);
     const tell = useRef(told);
     tell.current = told;
 
@@ -117,9 +118,15 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
         transport,
         onData: (part) => {
             if (part.type === 'data-looking') setLooking(true);
-            if (part.type === 'data-stopped') setProblem(part.data.message);
+            if (part.type === 'data-stopped') {
+                over.current = part.data.why === 'gone';
+                setProblem(part.data.message);
+            }
         },
-        onError: (error) => setProblem(said(error)),
+        onError: (error) => {
+            over.current = isOver(error);
+            setProblem(said(error));
+        },
     });
     const answering = status === 'submitted' || status === 'streaming';
     const busy = starting || answering;
@@ -146,7 +153,8 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
         const card = last && cardsOf(last).at(-1);
         if (card) setArrived(card.id); // It takes the focus.
         else field.current?.focus();
-        router.reload({ only: ['chats', 'credits', 'companies', 'free'] });
+        // The page of a chat that is over isn't there any more: it would take what this one says away.
+        if (!over.current) router.reload({ only: ['chats', 'credits', 'companies', 'free'] });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [answering]);
 
@@ -163,6 +171,7 @@ function Pane({ me, chat, workspaces, on, owns, companies, free, onStarted }: Pr
         setProblem(undefined);
         setHalted(false);
         sending.current = text;
+        over.current = false;
         if (!id.current) {
             setStarting(true);
             try {

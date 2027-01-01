@@ -60,9 +60,20 @@ export async function request<T>(url: string, init: RequestInit = {}): Promise<T
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-        throw new Error((data as { message?: string }).message || t('Something went wrong.'));
+        const { message, why } = data as { message?: string; why?: string };
+        throw Object.assign(new Error(message || t('Something went wrong.')), { why });
     }
     return data as T;
+}
+
+/** The server says that this chat of a customer can't be used any more: of request(), or of an answer, which has it as text. */
+export function isOver(error: unknown): boolean {
+    if (!(error instanceof Error)) return false;
+    try {
+        return ('why' in error ? error.why : (JSON.parse(error.message) as { why?: string } | null)?.why) === 'gone';
+    } catch {
+        return false;
+    }
 }
 
 export function compact(value: number): string {
