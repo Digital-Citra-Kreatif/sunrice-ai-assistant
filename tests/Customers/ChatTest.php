@@ -457,4 +457,23 @@ it('keeps the customer panel available until the assistant tables exist', functi
     expect(json_encode($navigation))->not->toContain('"ai-customers.chat"');
     $this->get('/app/assistant')->assertNotFound();
     ($this->start)($this->a->id)->assertNotFound();
+
+    // Nor does anything else ask for them: the use in their plan, and what goes with an account.
+    $asked = [];
+    DB::listen(function ($query) use (&$asked): void {
+        str_contains($query->sql, 'ai_customer_') && $asked[] = $query->sql;
+    });
+    $this->actingAs($this->olga, 'account')->get('/app/usage')->assertOk();
+    person('Gone')->delete();
+    expect($asked)->toBe([]);
+});
+
+it('says that the chat is over to someone who was removed while it was open', function () {
+    CustomerAgent::fake(['Never.']);
+    $chat = ($this->chat)();
+    $this->a->members()->where('user_id', $this->mia->id)->delete();
+
+    $this->postJson("/app/assistant/chats/{$chat->id}/messages", ['message' => 'And now?', 'companies' => []])
+        ->assertNotFound()->assertExactJson(['why' => 'gone', 'message' => 'This chat can no longer be used. Start a new one.']);
+    CustomerAgent::assertNeverPrompted();
 });

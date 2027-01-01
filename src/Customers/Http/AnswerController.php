@@ -23,6 +23,7 @@ use Sunrice\AiAssistant\Customers\CreditLedger;
 use Sunrice\AiAssistant\Customers\CustomerAssistantPlugin;
 use Sunrice\AiAssistant\Customers\CustomerSettings;
 use Sunrice\AiAssistant\Customers\EightQuestions;
+use Sunrice\AiAssistant\Customers\Refusal;
 use Sunrice\AiAssistant\Support\AssistantContext;
 use Sunrice\Saas\Workspaces\Workspace;
 use Symfony\Component\HttpFoundation\Response;
@@ -45,7 +46,7 @@ final readonly class AnswerController
             'companies' => ['present', 'array', 'max:50'],
             'companies.*' => ['string', 'max:200'],
         ]);
-        $found = $this->chats->find($user, $chat) ?? abort(404);
+        $found = $this->chats->find($user, $chat) ?? throw NotNow::refused(Refusal::NotFound);
         $why = $this->questions->ask($user, $found);
         $why === null || throw NotNow::refused($why);
         $chain = app(CustomerSettings::class)->chain();
