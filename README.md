@@ -22,7 +22,7 @@ An AI assistant inside the Sunrice admin for the staff of a Sunrice Commerce sto
 - [Limits and usage](#limits-and-usage)
 - [Logs](#logs)
 - [Adding a tool](#adding-a-tool)
-- [For customers: not ready yet](#for-customers-not-ready-yet)
+- [For customers (beta)](#for-customers-beta)
 - [Development](#development)
 
 ## Requirements
@@ -30,7 +30,7 @@ An AI assistant inside the Sunrice admin for the staff of a Sunrice Commerce sto
 - PHP 8.4, Laravel 13
 - `sunrice/admin` ^0.8.31
 - `sunrice/cms` ^0.8.14 and `sunrice/commerce` ^0.6.135, for the assistant of a store's staff. The package installs without them, and then adds nothing to the admin.
-- For the assistant for customers, which is being built: `sunrice/saas` ^0.4.3 in multi-tenant, and no CMS or Commerce. It has [steps of its own](#set-it-up).
+- For the assistant for customers (beta): `sunrice/saas` ^0.4.3 in multi-tenant, and no CMS or Commerce. It has [steps of its own](#set-it-up).
 - For staff: Commerce's **Store tools for AI agents** module (`ai_tools`, on by default). The read tools reuse Commerce's MCP tools, and those refuse to run while that module is off.
 
 ## Install
@@ -118,7 +118,7 @@ Everything is in `config/ai-assistant.php`. Publish it to change it.
 | `guard` | The cheap topic check before each request: on/off, and its provider and model. |
 | `templates`, `styles` | The folders the assistant may edit. See [Templates and stylesheets](#templates-and-stylesheets). |
 | `chats` | `keep_days` (`AI_ASSISTANT_CHAT_DAYS`): days to keep a chat after its last message. `null` by default: chats are kept. See [Chats](#chats). |
-| `customers` | For [customers](#for-customers-not-ready-yet): `per_minute` (10), messages of one person; `at_once` (5), answers at the same time in the whole app, of which `at_once_per_person` (2) and `at_once_per_owner` (3); `max_steps` (12) and `max_tokens_per_step` (2000) of one answer; `keep_numbers_months` (24), how long the numbers of what they used are kept; `weights`, the credits for 1,000 tokens in and out by model (1 and 4); `prices`, what 1,000,000 tokens cost you by model, and `currency` (`USD`), of those prices; both shown to staff only. |
+| `customers` | For [customers](#for-customers-beta): `per_minute` (10), messages of one person; `at_once` (5), answers at the same time in the whole app, of which `at_once_per_person` (2) and `at_once_per_owner` (3); `max_steps` (12) and `max_tokens_per_step` (2000) of one answer; `keep_numbers_months` (24), how long the numbers of what they used are kept; `weights`, the credits for 1,000 tokens in and out by model (1 and 4); `prices`, what 1,000,000 tokens cost you by model, and `currency` (`USD`), of those prices; both shown to staff only. |
 | `log` | `keep_days` (retention of the log for the prune command) and `max_chars` (prompt and reply length kept). |
 
 ## Chats
@@ -262,9 +262,9 @@ app(\Sunrice\AiAssistant\Tools\ToolRegistry::class)->add('shipping_zones', Shipp
 
 MCP tools registered on the Sunrice panel (`$panel->tools(...)`) are picked up automatically by `McpRegistry` without registering them here.
 
-## For customers: not ready yet
+## For customers (beta)
 
-**Don't use this in an app yet.** An assistant for the customers of a multi-tenant app ([sunrice/saas](https://packagist.org/packages/sunrice/saas) ^0.4.3) is being built in steps ([SPEC.md](SPEC.md), [PLAN.md](PLAN.md)), and no release has it. In a store, in single tenant and without `sunrice/saas` nothing of it exists: no page, route, permission or setting, and its tables stay empty.
+**Beta.** An assistant for the customers of a multi-tenant app ([sunrice/saas](https://packagist.org/packages/sunrice/saas) ^0.4.3). It was tested with a stand-in for the AI provider, and not yet with a real one. Before you open it to customers, try it with your own model and an account of your own, compare the credits with the bill of the provider, and start with few credits a month for all customers together (step 6). How it works inside is in [SPEC.md](SPEC.md). In a store, in single tenant and without `sunrice/saas` nothing of it exists: no page, route, permission or setting, and its tables stay empty.
 
 A customer asks about what they have in one workspace, and can have it changed after they confirm it on a card. It works with the tools of your app, and with no others. A store, the CMS and `AiAssistantPlugin` aren't needed.
 

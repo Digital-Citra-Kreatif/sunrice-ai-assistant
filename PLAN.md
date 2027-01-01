@@ -4,11 +4,11 @@ Belongs to [SPEC.md](SPEC.md); "spec 5.2" is a section there. Two repositories: 
 ## Order
 ```
 S1 narrowing ──┐
-S2 amounts ────┼─► A2 base ─► A3 reading chat ─► A4 changes ─► A5 security review ─► 0.2.0
+S2 amounts ────┼─► A2 base ─► A3 reading chat ─► A4 changes ─► A5 security review ─► 0.3.0
 A1 no store ───┘
 ```
 
-S1, S2 and A1 don't wait for each other. Each pull request can be merged alone and changes nothing for existing apps. Until A5 is done, the customer plugin is marked as not ready in the README, and no release has it.
+S1, S2 and A1 don't wait for each other. Each pull request can be merged alone and changes nothing for existing apps. The customer plugin is in 0.3.0 as a beta, and stays one until the trial of A5 is done.
 
 Rules for all:
 - Tests use a fake provider. No key, and no request to a real one.
@@ -100,14 +100,14 @@ Tried first: the change of a tool inside the transaction of the card, with the l
 ### A5. Security review and release
 By someone who wrote none of it, with the list below. They get the spec, the code and a test app, not our conclusions.
 
-Done: the review. The boundary between workspaces held. What it found is fixed with tests (SPEC 5.4, 5.5, 7.3, 8), but for how closed answers are counted: the trial decides that (SPEC 7.2). To do: the trial, and the release.
+Done: the review. The boundary between workspaces held. What it found is fixed with tests (SPEC 5.4, 5.5, 7.3, 8), but for how closed answers are counted: the trial decides that (SPEC 7.2). The owner chose to release 0.3.0 as a beta before the trial, after a rehearsal with a stand-in for the provider. To do: the trial.
 
 Accepted when:
 - Every point has a written answer: what was tried, and what happened.
 - Each finding is fixed with a test, or accepted by the owner in writing.
 - One full run of all tests on the final code.
 - With the consent of the owner, a short trial with a real provider, a test account and invented data: how far the estimate of tokens is off (Indonesian too), what a broken connection reports, and the hostile texts below. The hold is adjusted if a step costs over 10 percent more than its hold.
-- After that 0.2.0, first in one app with a small ceiling.
+- After that it is no longer a beta. First in one app with a small ceiling.
 
 ### Later, each on its own
 Files in the chat (with `PrivateFiles`), undo that passes the same roles, buying credits.

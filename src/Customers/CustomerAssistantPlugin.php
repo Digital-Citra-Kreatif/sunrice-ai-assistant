@@ -29,7 +29,7 @@ use Throwable;
  *
  *     $panel->aiAccess()->tools(ListSites::class)->plugin(CustomerAssistantPlugin::make());
  *
- * Not ready: no release has it until its security review is done.
+ * Beta: not yet tried with a real provider.
  */
 final class CustomerAssistantPlugin extends BasePlugin
 {
