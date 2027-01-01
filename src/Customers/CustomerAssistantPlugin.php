@@ -86,7 +86,7 @@ final class CustomerAssistantPlugin extends BasePlugin
         AiCustomers::declare();
         $panel->navigation(
             NavigationItem::make(self::ID.'.chat')->label('AI assistant')->url('assistant')->icon('bot')->sort(195)
-                ->visible(fn (Authorizable $user): bool => $user instanceof Authenticatable && app(Chats::class)->concern($user)),
+                ->visible(fn (Authorizable $user): bool => $user instanceof Authenticatable && AiCustomers::hasChatTables() && app(Chats::class)->concern($user)),
         );
         $panel->routes(function (): void {
             Route::middleware([KeepChatsPrivate::class.':AiCustomers/Private', InAWorkspace::class])->prefix('assistant')->name('assistant.')->group(function (): void {

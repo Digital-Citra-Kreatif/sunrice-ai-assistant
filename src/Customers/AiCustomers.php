@@ -46,6 +46,12 @@ final class AiCustomers
         return Schema::hasTable('ai_customer_usage') && Schema::hasTable('ai_customer_requests');
     }
 
+    /** The first and last tables created by the customer migration. */
+    public static function hasChatTables(): bool
+    {
+        return Schema::hasTable('ai_customer_conversations') && Schema::hasTable('ai_customer_workspaces');
+    }
+
     /** @internal */
     public static function requireSaas(string $plugin): void
     {

@@ -40,7 +40,6 @@ final readonly class AnswerController
     public function __invoke(Request $request, string $chat): Response
     {
         $user = $request->user();
-        Turn::try((int) $user?->getAuthIdentifier());
         $values = $request->validate([
             'message' => ['required', 'string', 'max:8000'],
             'companies' => ['present', 'array', 'max:50'],
